@@ -23,26 +23,34 @@ export function getDashboardRoute(role: UserRole): string {
   }
 }
 
+function cleanEnvValue(value?: string): string {
+  if (!value) return "";
+  return value.trim().replace(/^["']|["']$/g, "");
+}
+
 function parseServiceAccount(): ServiceAccount | null {
-  const rawJson = process.env.FIREBASE_SERVICE_ACCOUNT_KEY;
-  if (rawJson && rawJson.trim().length > 0) {
+  const rawJson = cleanEnvValue(process.env.FIREBASE_SERVICE_ACCOUNT_KEY);
+  if (rawJson.length > 0) {
     try {
-      const parsed = rawJson.trim().startsWith("{")
+      const parsed = rawJson.startsWith("{")
         ? JSON.parse(rawJson)
-        : JSON.parse(Buffer.from(rawJson.trim(), "base64").toString("utf8"));
+        : JSON.parse(Buffer.from(rawJson, "base64").toString("utf8"));
       return {
         projectId: parsed.project_id || parsed.projectId,
         clientEmail: parsed.client_email || parsed.clientEmail,
-        privateKey: (parsed.private_key || parsed.privateKey || "").replace(/\\n/g, "\n"),
+        privateKey: String(parsed.private_key || parsed.privateKey || "").replace(
+          /\\n/g,
+          "\n"
+        ),
       };
     } catch {
       return null;
     }
   }
 
-  const projectId = process.env.FIREBASE_PROJECT_ID;
-  const clientEmail = process.env.FIREBASE_CLIENT_EMAIL;
-  const privateKey = process.env.FIREBASE_PRIVATE_KEY;
+  const projectId = cleanEnvValue(process.env.FIREBASE_PROJECT_ID);
+  const clientEmail = cleanEnvValue(process.env.FIREBASE_CLIENT_EMAIL);
+  const privateKey = cleanEnvValue(process.env.FIREBASE_PRIVATE_KEY);
 
   if (
     projectId &&
@@ -79,10 +87,14 @@ export function getAdminApp(): App | null {
     return null;
   }
 
-  cachedAdminApp = initializeApp({
-    credential: cert(serviceAccount),
-  });
-  return cachedAdminApp;
+  try {
+    cachedAdminApp = initializeApp({
+      credential: cert(serviceAccount),
+    });
+    return cachedAdminApp;
+  } catch {
+    return null;
+  }
 }
 
 export function getAdminAuth(): Auth | null {

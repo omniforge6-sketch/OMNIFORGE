@@ -1,11 +1,29 @@
 import { v2 as cloudinary } from "cloudinary";
 
-const cloudName = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME || "";
-const apiKey = process.env.CLOUDINARY_API_KEY || "";
-const apiSecret = process.env.CLOUDINARY_API_SECRET || "";
-const defaultFolder = process.env.CLOUDINARY_FOLDER || "omniforge";
+function getCloudinaryCredentials() {
+  let cloudName = (process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME || "").trim();
+  let apiKey = (process.env.CLOUDINARY_API_KEY || "").trim();
+  let apiSecret = (process.env.CLOUDINARY_API_SECRET || "").trim();
+  const defaultFolder = (process.env.CLOUDINARY_FOLDER || "omniforge").trim();
+
+  // Also support single CLOUDINARY_URL=cloudinary://api_key:api_secret@cloud_name
+  const cloudinaryUrl = (process.env.CLOUDINARY_URL || "").trim();
+  if (cloudinaryUrl.startsWith("cloudinary://")) {
+    try {
+      const parsed = new URL(cloudinaryUrl);
+      if (!apiKey && parsed.username) apiKey = decodeURIComponent(parsed.username);
+      if (!apiSecret && parsed.password) apiSecret = decodeURIComponent(parsed.password);
+      if (!cloudName && parsed.hostname) cloudName = parsed.hostname;
+    } catch {
+      // Ignore malformed CLOUDINARY_URL
+    }
+  }
+
+  return { cloudName, apiKey, apiSecret, defaultFolder };
+}
 
 export function isCloudinaryConfigured(): boolean {
+  const { cloudName, apiKey, apiSecret } = getCloudinaryCredentials();
   return Boolean(
     cloudName &&
       apiKey &&
@@ -16,6 +34,7 @@ export function isCloudinaryConfigured(): boolean {
 }
 
 function configureCloudinary() {
+  const { cloudName, apiKey, apiSecret } = getCloudinaryCredentials();
   cloudinary.config({
     cloud_name: cloudName,
     api_key: apiKey,
@@ -41,10 +60,11 @@ export async function uploadBufferToCloudinary(
   }
 ): Promise<CloudinaryUploadResult> {
   if (!isCloudinaryConfigured()) {
-    throw new Error("Cloudinary credentials are not configured in .env.local.");
+    throw new Error("Cloudinary credentials are not configured.");
   }
 
   configureCloudinary();
+  const { defaultFolder } = getCloudinaryCredentials();
 
   const targetFolder = options?.folder
     ? `${defaultFolder}/${options.folder}`
@@ -79,9 +99,11 @@ export async function uploadBufferToCloudinary(
 
 export function createCloudinarySignature(folderSubpath = "uploads") {
   if (!isCloudinaryConfigured()) {
-    throw new Error("Cloudinary credentials are not configured in .env.local.");
+    throw new Error("Cloudinary credentials are not configured.");
   }
   configureCloudinary();
+  const { cloudName, apiKey, apiSecret, defaultFolder } =
+    getCloudinaryCredentials();
   const timestamp = Math.round(Date.now() / 1000);
   const folder = `${defaultFolder}/${folderSubpath}`;
   const signature = cloudinary.utils.api_sign_request(

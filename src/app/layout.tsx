@@ -32,9 +32,13 @@ export default function RootLayout({
   return (
     <html
       lang="en"
+      suppressHydrationWarning
       className={`${inter.variable} ${jakarta.variable} ${mono.variable} dark`}
     >
-      <body className="min-h-screen bg-[#0B0C10] text-gray-100 antialiased selection:bg-violet-600/40 selection:text-white">
+      <body
+        suppressHydrationWarning
+        className="min-h-screen bg-[#0B0C10] text-gray-100 antialiased selection:bg-violet-600/40 selection:text-white"
+      >
         <AuthProvider>{children}</AuthProvider>
       </body>
     </html>
