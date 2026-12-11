@@ -89,7 +89,7 @@ export function ServicesShowcase({
                 const matchingProjects = projects.filter(
                   (p) =>
                     p.serviceId === svc.id ||
-                    p.category.toLowerCase() === svc.category.toLowerCase()
+                    (p.category || "").toLowerCase() === (svc.category || "").toLowerCase()
                 ).length;
 
                 return (

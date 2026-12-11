@@ -15,16 +15,49 @@ import type {
   SiteSettings,
 } from "@/types/domain";
 
-export async function getSiteSettings(): Promise<SiteSettings> {
-  const db = getAdminDb();
-  if (!db) return DEFAULT_SITE_SETTINGS;
+function toPlainValue(value: unknown): unknown {
+  if (value === null || value === undefined) return value;
+  if (value instanceof Date) return value.toISOString();
+  if (
+    typeof value === "object" &&
+    "toDate" in (value as Record<string, unknown>) &&
+    typeof (value as { toDate?: unknown }).toDate === "function"
+  ) {
+    try {
+      return (value as { toDate: () => Date }).toDate().toISOString();
+    } catch {
+      return new Date().toISOString();
+    }
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => toPlainValue(item));
+  }
+  if (typeof value === "object") {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (v !== undefined) {
+        out[k] = toPlainValue(v);
+      }
+    }
+    return out;
+  }
+  return value;
+}
 
+export async function getSiteSettings(): Promise<SiteSettings> {
   try {
+    const db = getAdminDb();
+    if (!db) return DEFAULT_SITE_SETTINGS;
     const doc = await db.collection("site_settings").doc("main").get();
     if (!doc.exists) return DEFAULT_SITE_SETTINGS;
+    const plain = toPlainValue(doc.data()) as Partial<SiteSettings>;
     return {
       ...DEFAULT_SITE_SETTINGS,
-      ...(doc.data() as Partial<SiteSettings>),
+      ...plain,
+      notificationEmails: Array.isArray(plain.notificationEmails)
+        ? plain.notificationEmails
+        : [],
+      clientLogos: Array.isArray(plain.clientLogos) ? plain.clientLogos : [],
     };
   } catch {
     return DEFAULT_SITE_SETTINGS;
@@ -32,35 +65,37 @@ export async function getSiteSettings(): Promise<SiteSettings> {
 }
 
 export async function getPublicShowcaseData(): Promise<PublicShowcasePayload> {
-  const db = getAdminDb();
   const firebaseAdminConfigured = isFirebaseAdminConfigured();
   const firebaseClientConfigured = isFirebaseClientConfigured();
   const cloudinaryConfigured = isCloudinaryConfigured();
   const mailerConfigured = isMailerConfigured();
 
-  if (!db) {
-    return {
-      settings: DEFAULT_SITE_SETTINGS,
-      services: [],
-      projects: [],
-      feedback: [],
-      stats: {
-        activeServices: 0,
-        projectsDelivered: 0,
-        averageRating: 0,
-        reviewCount: 0,
-      },
-      systemStatus: {
-        firebaseClientConfigured,
-        firebaseAdminConfigured,
-        cloudinaryConfigured,
-        mailerConfigured,
-        hasAdmins: false,
-      },
-    };
-  }
+  const fallbackPayload: PublicShowcasePayload = {
+    settings: DEFAULT_SITE_SETTINGS,
+    services: [],
+    projects: [],
+    feedback: [],
+    stats: {
+      activeServices: 0,
+      projectsDelivered: 0,
+      averageRating: 0,
+      reviewCount: 0,
+    },
+    systemStatus: {
+      firebaseClientConfigured,
+      firebaseAdminConfigured,
+      cloudinaryConfigured,
+      mailerConfigured,
+      hasAdmins: false,
+    },
+  };
 
   try {
+    const db = getAdminDb();
+    if (!db) {
+      return fallbackPayload;
+    }
+
     const [settings, servicesSnap, projectsSnap, feedbackSnap, hasAdmins] =
       await Promise.all([
         getSiteSettings(),
@@ -71,16 +106,47 @@ export async function getPublicShowcaseData(): Promise<PublicShowcasePayload> {
       ]);
 
     const services = servicesSnap.docs
-      .map((d) => ({ id: d.id, ...(d.data() as Omit<ServiceItem, "id">) }))
+      .map((d) => {
+        const plain = toPlainValue(d.data()) as Partial<ServiceItem>;
+        return {
+          ...(plain as Omit<ServiceItem, "id">),
+          id: d.id,
+          deliverables: Array.isArray(plain.deliverables) ? plain.deliverables : [],
+        };
+      })
       .sort((a, b) => (a.order ?? 999) - (b.order ?? 999));
 
     const projects = projectsSnap.docs
-      .map((d) => ({ id: d.id, ...(d.data() as Omit<ProjectItem, "id">) }))
-      .sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""));
+      .map((d) => {
+        const plain = toPlainValue(d.data()) as Partial<ProjectItem>;
+        return {
+          ...(plain as Omit<ProjectItem, "id">),
+          id: d.id,
+          media: Array.isArray(plain.media) ? plain.media : [],
+          tags: Array.isArray(plain.tags) ? plain.tags : [],
+          assignedMemberEmails: Array.isArray(plain.assignedMemberEmails)
+            ? plain.assignedMemberEmails
+            : [],
+          progressNotes: Array.isArray(plain.progressNotes)
+            ? plain.progressNotes
+            : [],
+        };
+      })
+      .sort((a, b) =>
+        String(b.createdAt || "").localeCompare(String(a.createdAt || ""))
+      );
 
     const feedback = feedbackSnap.docs
-      .map((d) => ({ id: d.id, ...(d.data() as Omit<FeedbackItem, "id">) }))
-      .sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""));
+      .map((d) => {
+        const plain = toPlainValue(d.data()) as Partial<FeedbackItem>;
+        return {
+          ...(plain as Omit<FeedbackItem, "id">),
+          id: d.id,
+        };
+      })
+      .sort((a, b) =>
+        String(b.createdAt || "").localeCompare(String(a.createdAt || ""))
+      );
 
     const reviewCount = feedback.length;
     const averageRating =
@@ -113,25 +179,7 @@ export async function getPublicShowcaseData(): Promise<PublicShowcasePayload> {
       },
     };
   } catch {
-    return {
-      settings: DEFAULT_SITE_SETTINGS,
-      services: [],
-      projects: [],
-      feedback: [],
-      stats: {
-        activeServices: 0,
-        projectsDelivered: 0,
-        averageRating: 0,
-        reviewCount: 0,
-      },
-      systemStatus: {
-        firebaseClientConfigured,
-        firebaseAdminConfigured,
-        cloudinaryConfigured,
-        mailerConfigured,
-        hasAdmins: false,
-      },
-    };
+    return fallbackPayload;
   }
 }
 

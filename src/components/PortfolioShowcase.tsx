@@ -50,7 +50,7 @@ export function PortfolioShowcase({
   const filteredProjects = useMemo(() => {
     if (selectedCategory === "All") return projects;
     return projects.filter(
-      (p) => p.category.toLowerCase() === selectedCategory.toLowerCase()
+      (p) => (p.category || "").toLowerCase() === selectedCategory.toLowerCase()
     );
   }, [projects, selectedCategory]);
 

@@ -157,7 +157,7 @@ export function HeroSection({
                     />
                   )}
                 </div>
-              ) : featuredProject && featuredProject.media[0]?.url ? (
+              ) : featuredProject && featuredProject.media?.[0]?.url ? (
                 <div className="space-y-4">
                   <div className="overflow-hidden rounded-2xl border border-white/10 bg-black aspect-[16/10]">
                     {featuredProject.media[0].type === "video" ? (

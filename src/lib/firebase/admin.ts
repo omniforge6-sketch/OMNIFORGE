@@ -98,13 +98,21 @@ export function getAdminApp(): App | null {
 }
 
 export function getAdminAuth(): Auth | null {
-  const app = getAdminApp();
-  return app ? getAuth(app) : null;
+  try {
+    const app = getAdminApp();
+    return app ? getAuth(app) : null;
+  } catch {
+    return null;
+  }
 }
 
 export function getAdminDb(): Firestore | null {
-  const app = getAdminApp();
-  return app ? getFirestore(app) : null;
+  try {
+    const app = getAdminApp();
+    return app ? getFirestore(app) : null;
+  } catch {
+    return null;
+  }
 }
 
 function getInitialAdminEmails(): string[] {
@@ -116,15 +124,19 @@ function getInitialAdminEmails(): string[] {
 }
 
 export async function hasAnyAdminInDb(): Promise<boolean> {
-  const db = getAdminDb();
-  if (!db) return false;
-  const snapshot = await db
-    .collection("role_assignments")
-    .where("role", "==", "admin")
-    .where("active", "==", true)
-    .limit(1)
-    .get();
-  return !snapshot.empty;
+  try {
+    const db = getAdminDb();
+    if (!db) return false;
+    const snapshot = await db
+      .collection("role_assignments")
+      .where("role", "==", "admin")
+      .where("active", "==", true)
+      .limit(1)
+      .get();
+    return !snapshot.empty;
+  } catch {
+    return false;
+  }
 }
 
 export async function resolveRoleForEmail(

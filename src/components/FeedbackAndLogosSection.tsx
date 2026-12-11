@@ -19,10 +19,12 @@ export function FeedbackAndLogosSection({
 }: FeedbackAndLogosSectionProps) {
   // Combine explicit site client logos with unique client names/logos from projects
   const combinedLogos = useMemo(() => {
-    const items: ClientLogoItem[] = [...clientLogos];
-    const seen = new Set(items.map((l) => l.name.toLowerCase()));
+    const items: ClientLogoItem[] = [...(clientLogos || [])];
+    const seen = new Set(
+      items.map((l) => (l.name || "").toLowerCase()).filter(Boolean)
+    );
 
-    projects.forEach((p) => {
+    (projects || []).forEach((p) => {
       if (p.clientName && !seen.has(p.clientName.toLowerCase())) {
         seen.add(p.clientName.toLowerCase());
         items.push({
