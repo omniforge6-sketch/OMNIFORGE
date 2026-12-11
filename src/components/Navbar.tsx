@@ -2,7 +2,14 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { ArrowUpRight, LogOut, Menu, UserCheck, X } from "lucide-react";
+import {
+  ArrowUpRight,
+  LogOut,
+  Menu,
+  Settings,
+  UserCheck,
+  X,
+} from "lucide-react";
 import { getDashboardPathForRole, useAuth } from "@/context/AuthContext";
 
 interface NavbarProps {
@@ -27,7 +34,7 @@ export function Navbar({
       ? "Admin Panel"
       : user?.role === "member"
         ? "Member Area"
-        : "Client Portal";
+        : "Settings & Track";
 
   return (
     <header className="sticky top-0 z-40 border-b border-white/[0.07] bg-[#0B0C10]/80 backdrop-blur-xl">
@@ -80,7 +87,11 @@ export function Navbar({
                 href={dashboardHref}
                 className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-white/10 bg-[#141720] hover:border-violet-500/50 text-xs font-medium text-gray-200 transition"
               >
-                <UserCheck className="w-3.5 h-3.5 text-violet-400" />
+                {user.role === "client" ? (
+                  <Settings className="w-3.5 h-3.5 text-violet-400" />
+                ) : (
+                  <UserCheck className="w-3.5 h-3.5 text-violet-400" />
+                )}
                 <span>{roleLabel}</span>
               </Link>
               <button

@@ -11,7 +11,7 @@ import {
   Mail,
   User,
 } from "lucide-react";
-import { getDashboardPathForRole, useAuth } from "@/context/AuthContext";
+import { getPostLoginPathForRole, useAuth } from "@/context/AuthContext";
 
 export default function LoginPage() {
   const {
@@ -33,7 +33,7 @@ export default function LoginPage() {
 
   useEffect(() => {
     if (!loading && user) {
-      router.replace(getDashboardPathForRole(user.role));
+      router.replace(getPostLoginPathForRole(user.role));
     }
   }, [user, loading, router]);
 
@@ -119,8 +119,8 @@ export default function LoginPage() {
               {mode === "signin" ? "Sign in to your portal" : "Create your account"}
             </h1>
             <p className="text-xs sm:text-sm text-gray-400">
-              Your email role in Firestore automatically routes you to the Admin
-              Panel, Member Area, or Client Portal.
+              Clients go straight to our Services showcase (with Settings to track
+              requests); Team Members and Admins route to their workspaces.
             </p>
           </div>
 

@@ -225,7 +225,11 @@ export function LandingPageClient({
                     className="inline-flex items-center gap-2 px-6 py-3.5 rounded-2xl border border-white/15 bg-white/[0.04] hover:bg-white/[0.08] text-sm font-medium text-gray-200 transition"
                   >
                     <ShieldCheck className="w-4 h-4 text-violet-400" />
-                    {user ? "Open My Portal" : "Client & Team Sign In"}
+                    {user
+                      ? user.role === "client"
+                        ? "Track Services & Settings"
+                        : "Open My Portal"
+                      : "Client & Team Sign In"}
                   </Link>
                 </div>
               </div>
@@ -258,7 +262,7 @@ export function LandingPageClient({
               Member Area
             </Link>
             <Link href="/client" className="hover:text-gray-300 transition">
-              Client Portal
+              Settings & Track
             </Link>
             <Link href="/setup" className="hover:text-gray-300 transition">
               Setup

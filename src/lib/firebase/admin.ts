@@ -23,7 +23,7 @@ export function getDashboardRoute(role: UserRole): string {
       return "/member";
     case "client":
     default:
-      return "/client";
+      return "/#services";
   }
 }
 

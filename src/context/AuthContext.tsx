@@ -23,7 +23,7 @@ import {
   googleProvider,
   isFirebaseClientConfigured,
 } from "@/lib/firebase/client";
-import { doc, onSnapshot } from "firebase/firestore";
+import { doc, getDoc, onSnapshot } from "firebase/firestore";
 import type { AppUser, RoleAssignment, UserRole } from "@/types/domain";
 
 export interface SessionUser {
@@ -62,48 +62,107 @@ export function getDashboardPathForRole(role?: UserRole): string {
   return "/client";
 }
 
+export function getPostLoginPathForRole(role?: UserRole): string {
+  if (role === "admin") return "/admin";
+  if (role === "member") return "/member";
+  return "/#services";
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<SessionUser | null>(null);
   const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
   const [loading, setLoading] = useState(true);
   const firebaseConfigured = isFirebaseClientConfigured();
 
-  const syncWithBackend = useCallback(async (fbUser: FirebaseUser) => {
-    const idToken = await fbUser.getIdToken(true);
-    const res = await fetch("/api/auth/session", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ idToken }),
-    });
+  const resolveRoleFromClientFirestore = useCallback(
+    async (email: string): Promise<UserRole> => {
+      const db = getFirebaseDb();
+      if (!db || !email) return "client";
+      try {
+        const snap = await getDoc(doc(db, "role_assignments", email));
+        if (snap.exists()) {
+          const data = snap.data() as Partial<RoleAssignment>;
+          if (
+            data.active !== false &&
+            (data.role === "admin" ||
+              data.role === "member" ||
+              data.role === "client")
+          ) {
+            return data.role;
+          }
+        }
+      } catch {
+        // Ignore if rules block client read
+      }
+      return "client";
+    },
+    []
+  );
 
-    const data = await res.json();
-    if (res.status === 503) {
-      // Client Firebase Auth succeeded, but server Firebase Admin SDK keys are not in .env.local yet
-      const fallbackUser: SessionUser = {
-        uid: fbUser.uid,
-        email: (fbUser.email || "").toLowerCase(),
-        displayName:
-          fbUser.displayName || fbUser.email?.split("@")[0] || "User",
-        photoURL: fbUser.photoURL || "",
-        role: "client",
-      };
-      setUser(fallbackUser);
-      return {
-        user: fallbackUser,
-        redirectTo: "/setup",
-      };
-    }
+  const syncWithBackend = useCallback(
+    async (fbUser: FirebaseUser) => {
+      const normalizedEmail = (fbUser.email || "").trim().toLowerCase();
+      try {
+        const idToken = await fbUser.getIdToken(true);
+        const res = await fetch("/api/auth/session", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ idToken }),
+        });
 
-    if (!res.ok) {
-      throw new Error(data.error || "Unable to verify user role.");
-    }
+        const data = await res.json();
+        if (res.ok && data?.user) {
+          const syncedUser = data.user as SessionUser;
+          setUser(syncedUser);
+          return {
+            user: syncedUser,
+            redirectTo:
+              (data.redirectTo as string) ||
+              getPostLoginPathForRole(syncedUser.role),
+          };
+        }
 
-    setUser(data.user as SessionUser);
-    return {
-      user: data.user as SessionUser,
-      redirectTo: (data.redirectTo as string) || getDashboardPathForRole(data.user?.role),
-    };
-  }, []);
+        if (res.status === 503 || res.status >= 500) {
+          const role = await resolveRoleFromClientFirestore(normalizedEmail);
+          const fallbackUser: SessionUser = {
+            uid: fbUser.uid,
+            email: normalizedEmail,
+            displayName:
+              fbUser.displayName || normalizedEmail.split("@")[0] || "User",
+            photoURL: fbUser.photoURL || "",
+            role,
+          };
+          setUser(fallbackUser);
+          return {
+            user: fallbackUser,
+            redirectTo: getPostLoginPathForRole(role),
+          };
+        }
+
+        throw new Error(data?.error || "Unable to verify user role.");
+      } catch (err) {
+        if (err instanceof TypeError) {
+          // Network/transient error after Firebase Auth succeeded
+          const role = await resolveRoleFromClientFirestore(normalizedEmail);
+          const fallbackUser: SessionUser = {
+            uid: fbUser.uid,
+            email: normalizedEmail,
+            displayName:
+              fbUser.displayName || normalizedEmail.split("@")[0] || "User",
+            photoURL: fbUser.photoURL || "",
+            role,
+          };
+          setUser(fallbackUser);
+          return {
+            user: fallbackUser,
+            redirectTo: getPostLoginPathForRole(role),
+          };
+        }
+        throw err;
+      }
+    },
+    [resolveRoleFromClientFirestore]
+  );
 
   const refreshSession = useCallback(async (): Promise<SessionUser | null> => {
     const auth = getFirebaseAuth();

@@ -1,13 +1,16 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import {
+  ArrowUpRight,
   FolderKanban,
   Inbox,
   Loader2,
   MessageSquarePlus,
   Plus,
   Radio,
+  Settings,
   Star,
   Trash2,
 } from "lucide-react";
@@ -36,7 +39,7 @@ import type {
 } from "@/types/domain";
 
 function ClientPortalContent() {
-  const { user, firebaseUser } = useAuth();
+  const { user, firebaseUser, signOut } = useAuth();
   const [activeTab, setActiveTab] = useState("inquiries");
   const [loading, setLoading] = useState(true);
   const [leads, setLeads] = useState<LeadItem[]>([]);
@@ -165,7 +168,7 @@ function ClientPortalContent() {
   const tabs: DashboardTabItem[] = [
     {
       id: "inquiries",
-      label: "My Project Briefs",
+      label: "Track Services",
       icon: <Inbox className="w-4 h-4" />,
       badge: leads.length,
     },
@@ -180,12 +183,17 @@ function ClientPortalContent() {
       label: "Browse Projects",
       icon: <FolderKanban className="w-4 h-4" />,
     },
+    {
+      id: "settings",
+      label: "Account & Settings",
+      icon: <Settings className="w-4 h-4" />,
+    },
   ];
 
   return (
     <DashboardShell
-      title="Client Portal"
-      subtitle="Live Firestore sync: track project requests, briefs & reviews"
+      title="Client Settings & Service Tracker"
+      subtitle="Track booked services, manage your account & post project reviews"
       tabs={tabs}
       activeTab={activeTab}
       onTabChange={setActiveTab}
@@ -410,6 +418,74 @@ function ClientPortalContent() {
                     </button>
                   </div>
                 ))}
+              </div>
+            </div>
+          )}
+
+          {activeTab === "settings" && (
+            <div className="space-y-6">
+              <div>
+                <h2 className="font-display text-2xl font-bold text-white">
+                  Account & Settings
+                </h2>
+                <p className="text-xs sm:text-sm text-gray-400">
+                  Manage your signed-in client session and jump back to studio
+                  services anytime.
+                </p>
+              </div>
+
+              <div className="rounded-3xl border border-white/[0.08] bg-[#11131A] p-6 space-y-5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="rounded-2xl border border-white/[0.06] bg-[#0B0C10] p-4">
+                    <p className="text-[11px] uppercase tracking-wider text-gray-500">
+                      Signed-in Name
+                    </p>
+                    <p className="text-sm font-semibold text-white mt-1">
+                      {user?.displayName || "Client"}
+                    </p>
+                  </div>
+                  <div className="rounded-2xl border border-white/[0.06] bg-[#0B0C10] p-4">
+                    <p className="text-[11px] uppercase tracking-wider text-gray-500">
+                      Email Address
+                    </p>
+                    <p className="text-sm font-semibold text-violet-300 mt-1">
+                      {user?.email}
+                    </p>
+                  </div>
+                  <div className="rounded-2xl border border-white/[0.06] bg-[#0B0C10] p-4">
+                    <p className="text-[11px] uppercase tracking-wider text-gray-500">
+                      Account Role
+                    </p>
+                    <p className="text-sm font-semibold text-emerald-300 uppercase mt-1">
+                      {user?.role}
+                    </p>
+                  </div>
+                  <div className="rounded-2xl border border-white/[0.06] bg-[#0B0C10] p-4">
+                    <p className="text-[11px] uppercase tracking-wider text-gray-500">
+                      Tracked Service Briefs
+                    </p>
+                    <p className="text-sm font-semibold text-white mt-1">
+                      {leads.length} Active / Submitted
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-white/[0.06]">
+                  <Link
+                    href="/#services"
+                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-xs sm:text-sm font-semibold text-white transition"
+                  >
+                    Explore Home Services
+                    <ArrowUpRight className="w-4 h-4" />
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => signOut()}
+                    className="px-4 py-2.5 rounded-xl border border-white/15 hover:border-rose-500/40 text-xs font-medium text-gray-300 hover:text-rose-200 transition cursor-pointer"
+                  >
+                    Sign Out
+                  </button>
+                </div>
               </div>
             </div>
           )}
