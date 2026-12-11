@@ -19,10 +19,12 @@ import {
 } from "firebase/auth";
 import {
   getFirebaseAuth,
+  getFirebaseDb,
   googleProvider,
   isFirebaseClientConfigured,
 } from "@/lib/firebase/client";
-import type { UserRole } from "@/types/domain";
+import { doc, onSnapshot } from "firebase/firestore";
+import type { AppUser, RoleAssignment, UserRole } from "@/types/domain";
 
 export interface SessionUser {
   uid: string;
@@ -154,6 +156,73 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     return () => unsubscribe();
   }, [syncWithBackend]);
+
+  // Real-time Firestore onSnapshot listeners for the signed-in user's role & profile
+  useEffect(() => {
+    const db = getFirebaseDb();
+    const email = firebaseUser?.email?.trim().toLowerCase();
+    if (!db || !firebaseUser || !email) return;
+
+    const unsubRole = onSnapshot(
+      doc(db, "role_assignments", email),
+      (snap) => {
+        if (!snap.exists()) return;
+        const data = snap.data() as Partial<RoleAssignment>;
+        const resolvedRole: UserRole =
+          data.active !== false &&
+          (data.role === "admin" ||
+            data.role === "member" ||
+            data.role === "client")
+            ? data.role
+            : "client";
+
+        setUser((prev) => {
+          if (!prev) return prev;
+          if (prev.role !== resolvedRole) {
+            void syncWithBackend(firebaseUser).catch(() => {});
+          }
+          return {
+            ...prev,
+            role: resolvedRole,
+            displayName: data.name || prev.displayName,
+          };
+        });
+      },
+      () => {
+        // Ignore permission-denied if Firestore rules have not been deployed yet
+      }
+    );
+
+    const unsubUser = onSnapshot(
+      doc(db, "users", firebaseUser.uid),
+      (snap) => {
+        if (!snap.exists()) return;
+        const data = snap.data() as Partial<AppUser>;
+        setUser((prev) => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            displayName: data.displayName || prev.displayName,
+            photoURL: data.photoURL || prev.photoURL,
+            role:
+              data.role === "admin" ||
+              data.role === "member" ||
+              data.role === "client"
+                ? data.role
+                : prev.role,
+          };
+        });
+      },
+      () => {
+        // Ignore permission-denied if Firestore rules have not been deployed yet
+      }
+    );
+
+    return () => {
+      unsubRole();
+      unsubUser();
+    };
+  }, [firebaseUser, syncWithBackend]);
 
   const signInWithEmail = useCallback(
     async (email: string, password: string) => {

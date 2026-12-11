@@ -7,13 +7,24 @@ import {
   Inbox,
   Layers,
   Loader2,
+  Radio,
   Send,
 } from "lucide-react";
+import { collection, query, where } from "firebase/firestore";
 import { RoleGuard } from "@/components/RoleGuard";
 import { DashboardShell, type DashboardTabItem } from "@/components/DashboardShell";
 import { CloudinaryUploadButton } from "@/components/CloudinaryUploadButton";
 import { useAuth } from "@/context/AuthContext";
 import { authFetch } from "@/lib/api-client";
+import { getFirebaseDb } from "@/lib/firebase/client";
+import {
+  normalizeLead,
+  normalizeProject,
+  normalizeService,
+  sortByCreatedDesc,
+  sortServices,
+  subscribeQuery,
+} from "@/lib/firebase/realtime";
 import type {
   LeadItem,
   LeadStatus,
@@ -23,7 +34,7 @@ import type {
 } from "@/types/domain";
 
 function MemberAreaContent() {
-  const { user } = useAuth();
+  const { user, firebaseUser } = useAuth();
   const [activeTab, setActiveTab] = useState("projects");
   const [loading, setLoading] = useState(true);
   const [projects, setProjects] = useState<ProjectItem[]>([]);
@@ -34,9 +45,9 @@ function MemberAreaContent() {
     Record<string, { url: string; type: "image" | "video" }>
   >({});
   const [savingId, setSavingId] = useState<string | null>(null);
+  const [rulesFallbackNotice, setRulesFallbackNotice] = useState(false);
 
-  const loadMemberData = useCallback(async () => {
-    setLoading(true);
+  const loadFallbackFromApi = useCallback(async () => {
     try {
       const [projRes, leadsRes, svcRes] = await Promise.all([
         authFetch("/api/projects?all=true"),
@@ -57,8 +68,83 @@ function MemberAreaContent() {
   }, []);
 
   useEffect(() => {
-    loadMemberData();
-  }, [loadMemberData]);
+    if (!user || !firebaseUser) return;
+    const db = getFirebaseDb();
+    if (!db) {
+      void loadFallbackFromApi();
+      return;
+    }
+
+    let cancelled = false;
+    let fallbackTriggered = false;
+    const settled = new Set<string>();
+
+    const markReady = (key: string) => {
+      settled.add(key);
+      if (settled.size >= 3 && !cancelled) {
+        setLoading(false);
+      }
+    };
+
+    const handleListenerError = (err: { code?: string }) => {
+      if (cancelled) return;
+      if (err?.code === "permission-denied" && !fallbackTriggered) {
+        fallbackTriggered = true;
+        setRulesFallbackNotice(true);
+        void loadFallbackFromApi();
+        return;
+      }
+      setLoading(false);
+    };
+
+    const unsubProjects = subscribeQuery<ProjectItem>(
+      query(collection(db, "projects")),
+      (items) => {
+        if (!cancelled) {
+          setProjects(sortByCreatedDesc(items.map(normalizeProject)));
+          markReady("projects");
+        }
+      },
+      handleListenerError
+    );
+
+    const leadsQuery =
+      user.role === "admin"
+        ? query(collection(db, "leads"))
+        : query(
+            collection(db, "leads"),
+            where("assignedMemberEmails", "array-contains", user.email)
+          );
+
+    const unsubLeads = subscribeQuery<LeadItem>(
+      leadsQuery,
+      (items) => {
+        if (!cancelled) {
+          setLeads(sortByCreatedDesc(items.map(normalizeLead)));
+          markReady("leads");
+        }
+      },
+      handleListenerError
+    );
+
+    const unsubServices = subscribeQuery<ServiceItem>(
+      query(collection(db, "services")),
+      (items) => {
+        if (!cancelled) {
+          setServices(sortServices(items.map(normalizeService)));
+          markReady("services");
+        }
+      },
+      handleListenerError
+    );
+
+    return () => {
+      cancelled = true;
+      unsubProjects();
+      unsubLeads();
+      unsubServices();
+    };
+  }, [user, firebaseUser, loadFallbackFromApi]);
 
   const assignedProjects = useMemo(() => {
     if (!user) return [];
@@ -89,7 +175,7 @@ function MemberAreaContent() {
           delete copy[projectId];
           return copy;
         });
-        await loadMemberData();
+        if (rulesFallbackNotice) await loadFallbackFromApi();
       }
     } finally {
       setSavingId(null);
@@ -106,7 +192,7 @@ function MemberAreaContent() {
         method: "PATCH",
         body: JSON.stringify(payload),
       });
-      if (res.ok) await loadMemberData();
+      if (res.ok && rulesFallbackNotice) await loadFallbackFromApi();
     } finally {
       setSavingId(null);
     }
@@ -135,15 +221,29 @@ function MemberAreaContent() {
   return (
     <DashboardShell
       title="Member Workspace"
-      subtitle="Collaborate on assigned builds, post progress previews & manage client briefs"
+      subtitle="Live Firestore sync: assigned builds, milestone previews & client briefs"
       tabs={tabs}
       activeTab={activeTab}
       onTabChange={setActiveTab}
+      headerActions={
+        <span className="hidden md:inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-[11px] font-mono text-emerald-300">
+          <Radio className="w-3 h-3 animate-pulse" />
+          Live Sync
+        </span>
+      }
     >
+      {rulesFallbackNotice && (
+        <div className="mb-5 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-200">
+          Deploy <code className="text-white">firestore.rules</code> in Firebase
+          Console for direct <code className="text-white">onSnapshot</code> streaming
+          (using API sync meanwhile).
+        </div>
+      )}
+
       {loading ? (
         <div className="py-20 flex flex-col items-center justify-center gap-3 text-gray-400">
           <Loader2 className="w-7 h-7 animate-spin text-violet-400" />
-          <p className="text-sm">Loading member workspace...</p>
+          <p className="text-sm">Connecting member workspace...</p>
         </div>
       ) : (
         <>
@@ -168,7 +268,7 @@ function MemberAreaContent() {
                   <p className="text-xs sm:text-sm text-gray-400 max-w-md mx-auto">
                     When an Admin assigns{" "}
                     <span className="text-cyan-300">{user?.email}</span> to a
-                    portfolio project, it appears here for live milestone updates.
+                    portfolio project, it appears here automatically in real time.
                   </p>
                 </div>
               ) : (
@@ -211,7 +311,6 @@ function MemberAreaContent() {
                           </select>
                         </div>
 
-                        {/* Post Progress Update */}
                         <div className="rounded-2xl border border-white/10 bg-[#0B0C10] p-4 space-y-3">
                           <p className="text-xs font-semibold text-gray-200">
                             Post Progress Milestone
@@ -268,7 +367,6 @@ function MemberAreaContent() {
                           </div>
                         </div>
 
-                        {/* Timeline Notes */}
                         {proj.progressNotes?.length > 0 && (
                           <div className="space-y-2 pt-2">
                             <p className="text-xs font-mono uppercase tracking-wider text-gray-500">

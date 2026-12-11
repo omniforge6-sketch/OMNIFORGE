@@ -7,15 +7,27 @@ import {
   Loader2,
   MessageSquarePlus,
   Plus,
+  Radio,
   Star,
   Trash2,
 } from "lucide-react";
+import { collection, query, where } from "firebase/firestore";
 import { RoleGuard } from "@/components/RoleGuard";
 import { DashboardShell, type DashboardTabItem } from "@/components/DashboardShell";
 import { HireUsModal } from "@/components/HireUsModal";
 import { FeedbackModal } from "@/components/FeedbackModal";
 import { useAuth } from "@/context/AuthContext";
 import { authFetch } from "@/lib/api-client";
+import { getFirebaseDb } from "@/lib/firebase/client";
+import {
+  normalizeFeedback,
+  normalizeLead,
+  normalizeProject,
+  normalizeService,
+  sortByCreatedDesc,
+  sortServices,
+  subscribeQuery,
+} from "@/lib/firebase/realtime";
 import type {
   FeedbackItem,
   LeadItem,
@@ -24,7 +36,7 @@ import type {
 } from "@/types/domain";
 
 function ClientPortalContent() {
-  const { user } = useAuth();
+  const { user, firebaseUser } = useAuth();
   const [activeTab, setActiveTab] = useState("inquiries");
   const [loading, setLoading] = useState(true);
   const [leads, setLeads] = useState<LeadItem[]>([]);
@@ -36,9 +48,9 @@ function ClientPortalContent() {
   const [selectedProjectId, setSelectedProjectId] = useState<string | undefined>(
     undefined
   );
+  const [rulesFallbackNotice, setRulesFallbackNotice] = useState(false);
 
-  const loadClientData = useCallback(async () => {
-    setLoading(true);
+  const loadFallbackFromApi = useCallback(async () => {
     try {
       const [leadsRes, fbRes, projRes, svcRes] = await Promise.all([
         authFetch("/api/leads"),
@@ -62,13 +74,92 @@ function ClientPortalContent() {
   }, []);
 
   useEffect(() => {
-    loadClientData();
-  }, [loadClientData]);
+    if (!user || !firebaseUser) return;
+    const db = getFirebaseDb();
+    if (!db) {
+      void loadFallbackFromApi();
+      return;
+    }
+
+    let cancelled = false;
+    let fallbackTriggered = false;
+    const settled = new Set<string>();
+
+    const markReady = (key: string) => {
+      settled.add(key);
+      if (settled.size >= 4 && !cancelled) {
+        setLoading(false);
+      }
+    };
+
+    const handleListenerError = (err: { code?: string }) => {
+      if (cancelled) return;
+      if (err?.code === "permission-denied" && !fallbackTriggered) {
+        fallbackTriggered = true;
+        setRulesFallbackNotice(true);
+        void loadFallbackFromApi();
+        return;
+      }
+      setLoading(false);
+    };
+
+    const unsubLeads = subscribeQuery<LeadItem>(
+      query(collection(db, "leads"), where("clientEmail", "==", user.email)),
+      (items) => {
+        if (!cancelled) {
+          setLeads(sortByCreatedDesc(items.map(normalizeLead)));
+          markReady("leads");
+        }
+      },
+      handleListenerError
+    );
+
+    const unsubFeedback = subscribeQuery<FeedbackItem>(
+      query(collection(db, "feedback"), where("clientEmail", "==", user.email)),
+      (items) => {
+        if (!cancelled) {
+          setMyFeedback(sortByCreatedDesc(items.map(normalizeFeedback)));
+          markReady("feedback");
+        }
+      },
+      handleListenerError
+    );
+
+    const unsubProjects = subscribeQuery<ProjectItem>(
+      query(collection(db, "projects"), where("published", "==", true)),
+      (items) => {
+        if (!cancelled) {
+          setProjects(sortByCreatedDesc(items.map(normalizeProject)));
+          markReady("projects");
+        }
+      },
+      handleListenerError
+    );
+
+    const unsubServices = subscribeQuery<ServiceItem>(
+      query(collection(db, "services"), where("published", "==", true)),
+      (items) => {
+        if (!cancelled) {
+          setServices(sortServices(items.map(normalizeService)));
+          markReady("services");
+        }
+      },
+      handleListenerError
+    );
+
+    return () => {
+      cancelled = true;
+      unsubLeads();
+      unsubFeedback();
+      unsubProjects();
+      unsubServices();
+    };
+  }, [user, firebaseUser, loadFallbackFromApi]);
 
   async function deleteMyFeedback(id: string) {
     if (!confirm("Delete your submitted review?")) return;
     const res = await authFetch(`/api/feedback/${id}`, { method: "DELETE" });
-    if (res.ok) await loadClientData();
+    if (res.ok && rulesFallbackNotice) await loadFallbackFromApi();
   }
 
   const tabs: DashboardTabItem[] = [
@@ -94,25 +185,39 @@ function ClientPortalContent() {
   return (
     <DashboardShell
       title="Client Portal"
-      subtitle="Track your project requests, submit new briefs & post project reviews"
+      subtitle="Live Firestore sync: track project requests, briefs & reviews"
       tabs={tabs}
       activeTab={activeTab}
       onTabChange={setActiveTab}
       headerActions={
-        <button
-          type="button"
-          onClick={() => setHireModalOpen(true)}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-xs font-semibold text-white transition cursor-pointer"
-        >
-          <Plus className="w-3.5 h-3.5" />
-          New Brief
-        </button>
+        <div className="flex items-center gap-2">
+          <span className="hidden md:inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-[11px] font-mono text-emerald-300">
+            <Radio className="w-3 h-3 animate-pulse" />
+            Live Sync
+          </span>
+          <button
+            type="button"
+            onClick={() => setHireModalOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-xs font-semibold text-white transition cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            New Brief
+          </button>
+        </div>
       }
     >
+      {rulesFallbackNotice && (
+        <div className="mb-5 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-200">
+          Deploy <code className="text-white">firestore.rules</code> in Firebase
+          Console for direct <code className="text-white">onSnapshot</code> streaming
+          (using API sync meanwhile).
+        </div>
+      )}
+
       {loading ? (
         <div className="py-20 flex flex-col items-center justify-center gap-3 text-gray-400">
           <Loader2 className="w-7 h-7 animate-spin text-violet-400" />
-          <p className="text-sm">Loading your portal...</p>
+          <p className="text-sm">Connecting your portal...</p>
         </div>
       ) : (
         <>
@@ -125,7 +230,8 @@ function ClientPortalContent() {
                   </h2>
                   <p className="text-xs sm:text-sm text-gray-400">
                     Requests submitted under{" "}
-                    <span className="text-violet-300">{user?.email}</span>.
+                    <span className="text-violet-300">{user?.email}</span> update
+                    automatically in real time.
                   </p>
                 </div>
                 <button
@@ -198,8 +304,7 @@ function ClientPortalContent() {
                     My Feedback & Moderation Status
                   </h2>
                   <p className="text-xs sm:text-sm text-gray-400">
-                    Reviews go through optional Admin moderation before appearing on
-                    the public landing page.
+                    Reviews update automatically as soon as an Admin moderates them.
                   </p>
                 </div>
                 <button
@@ -315,7 +420,7 @@ function ClientPortalContent() {
         open={hireModalOpen}
         onClose={() => {
           setHireModalOpen(false);
-          loadClientData();
+          if (rulesFallbackNotice) void loadFallbackFromApi();
         }}
         services={services}
       />
@@ -326,7 +431,7 @@ function ClientPortalContent() {
         projects={projects}
         preselectedProjectId={selectedProjectId}
         onSubmitted={() => {
-          loadClientData();
+          if (rulesFallbackNotice) void loadFallbackFromApi();
         }}
       />
     </DashboardShell>

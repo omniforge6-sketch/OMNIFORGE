@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Check, Loader2, Plus, Star, Trash2, X } from "lucide-react";
 import { CloudinaryUploadButton } from "@/components/CloudinaryUploadButton";
 import { authFetch } from "@/lib/api-client";
@@ -42,6 +42,21 @@ export function AdminFeedbackAndSettings({
   const [newLogoUrl, setNewLogoUrl] = useState("");
   const [savingSettings, setSavingSettings] = useState(false);
   const [savedBanner, setSavedBanner] = useState("");
+
+  useEffect(() => {
+    setForm({
+      brandName: settings.brandName,
+      brandLogoUrl: settings.brandLogoUrl || "/logo-mark.png",
+      heroBadge: settings.heroBadge,
+      heroHeadline: settings.heroHeadline,
+      heroSubheadline: settings.heroSubheadline,
+      heroMediaUrl: settings.heroMediaUrl || "",
+      heroMediaType: settings.heroMediaType || "image",
+      requireFeedbackModeration: settings.requireFeedbackModeration !== false,
+      notificationEmailsText: (settings.notificationEmails || []).join(", "),
+      clientLogos: settings.clientLogos || ([] as ClientLogoItem[]),
+    });
+  }, [settings]);
 
   async function moderateFeedback(id: string, status: FeedbackStatus) {
     const res = await authFetch(`/api/feedback/${id}`, {

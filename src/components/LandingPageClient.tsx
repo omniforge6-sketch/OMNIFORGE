@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowUpRight, ShieldCheck, Sparkles } from "lucide-react";
+import { collection, query, where } from "firebase/firestore";
 import { Navbar } from "@/components/Navbar";
 import { HeroSection } from "@/components/HeroSection";
 import { ServicesShowcase } from "@/components/ServicesShowcase";
@@ -11,7 +12,24 @@ import { FeedbackAndLogosSection } from "@/components/FeedbackAndLogosSection";
 import { HireUsModal } from "@/components/HireUsModal";
 import { FeedbackModal } from "@/components/FeedbackModal";
 import { getDashboardPathForRole, useAuth } from "@/context/AuthContext";
-import type { FeedbackItem, PublicShowcasePayload } from "@/types/domain";
+import { getFirebaseDb } from "@/lib/firebase/client";
+import {
+  normalizeFeedback,
+  normalizeProject,
+  normalizeService,
+  normalizeSiteSettings,
+  sortByCreatedDesc,
+  sortServices,
+  subscribeDoc,
+  subscribeQuery,
+} from "@/lib/firebase/realtime";
+import type {
+  FeedbackItem,
+  ProjectItem,
+  PublicShowcasePayload,
+  ServiceItem,
+  SiteSettings,
+} from "@/types/domain";
 
 export function LandingPageClient({
   initialData,
@@ -19,9 +37,10 @@ export function LandingPageClient({
   initialData: PublicShowcasePayload;
 }) {
   const { user } = useAuth();
-  const [services] = useState(initialData.services);
-  const [projects] = useState(initialData.projects);
-  const [feedback, setFeedback] = useState(initialData.feedback);
+  const [settings, setSettings] = useState<SiteSettings>(initialData.settings);
+  const [services, setServices] = useState<ServiceItem[]>(initialData.services);
+  const [projects, setProjects] = useState<ProjectItem[]>(initialData.projects);
+  const [feedback, setFeedback] = useState<FeedbackItem[]>(initialData.feedback);
   const [activeServiceId, setActiveServiceId] = useState(
     initialData.services[0]?.id || ""
   );
@@ -33,6 +52,73 @@ export function LandingPageClient({
   const [preselectedProjectId, setPreselectedProjectId] = useState<string | undefined>(
     undefined
   );
+
+  // Real-time Firestore onSnapshot listeners for public showcase collections
+  useEffect(() => {
+    const db = getFirebaseDb();
+    if (!db) return;
+
+    const unsubSettings = subscribeDoc<Partial<SiteSettings>>(
+      "site_settings",
+      "main",
+      (docData) => {
+        if (docData) setSettings(normalizeSiteSettings(docData));
+      }
+    );
+
+    const unsubServices = subscribeQuery<ServiceItem>(
+      query(collection(db, "services"), where("published", "==", true)),
+      (items) => {
+        const sorted = sortServices(items.map(normalizeService));
+        setServices(sorted);
+        setActiveServiceId((prev) =>
+          prev && sorted.some((s) => s.id === prev)
+            ? prev
+            : sorted[0]?.id || ""
+        );
+      }
+    );
+
+    const unsubProjects = subscribeQuery<ProjectItem>(
+      query(collection(db, "projects"), where("published", "==", true)),
+      (items) => {
+        setProjects(sortByCreatedDesc(items.map(normalizeProject)));
+      }
+    );
+
+    const unsubFeedback = subscribeQuery<FeedbackItem>(
+      query(collection(db, "feedback"), where("status", "==", "approved")),
+      (items) => {
+        setFeedback(sortByCreatedDesc(items.map(normalizeFeedback)));
+      }
+    );
+
+    return () => {
+      unsubSettings();
+      unsubServices();
+      unsubProjects();
+      unsubFeedback();
+    };
+  }, []);
+
+  const stats = useMemo(() => {
+    const reviewCount = feedback.length;
+    const averageRating =
+      reviewCount > 0
+        ? Number(
+            (
+              feedback.reduce((sum, item) => sum + (Number(item.rating) || 5), 0) /
+              reviewCount
+            ).toFixed(1)
+          )
+        : 0;
+    return {
+      activeServices: services.length,
+      projectsDelivered: projects.length,
+      averageRating,
+      reviewCount,
+    };
+  }, [services, projects, feedback]);
 
   const featuredProject =
     projects.find((p) => p.featured) || projects[0] || undefined;
@@ -54,25 +140,27 @@ export function LandingPageClient({
 
   function handleFeedbackSubmitted(newItem: FeedbackItem) {
     if (newItem.status === "approved") {
-      setFeedback((prev) => [newItem, ...prev]);
+      setFeedback((prev) =>
+        prev.some((item) => item.id === newItem.id) ? prev : [newItem, ...prev]
+      );
     }
   }
 
   return (
     <div className="min-h-screen bg-[#0B0C10] text-gray-100 flex flex-col">
       <Navbar
-        brandName={initialData.settings.brandName}
-        brandLogoUrl={initialData.settings.brandLogoUrl}
+        brandName={settings.brandName}
+        brandLogoUrl={settings.brandLogoUrl}
         onOpenHireUs={() => openHireModal()}
         showSetupHint={needsSetup}
       />
 
       <main className="flex-1">
         <HeroSection
-          settings={initialData.settings}
+          settings={settings}
           services={services}
           featuredProject={featuredProject}
-          stats={initialData.stats}
+          stats={stats}
           needsSetup={needsSetup}
           onOpenHireUs={() => openHireModal()}
           onSelectServiceTab={(id) => {
@@ -100,7 +188,7 @@ export function LandingPageClient({
         />
 
         <FeedbackAndLogosSection
-          clientLogos={initialData.settings.clientLogos || []}
+          clientLogos={settings.clientLogos || []}
           projects={projects}
           feedback={feedback}
           onLeaveFeedback={() => openFeedbackModal()}
@@ -150,12 +238,12 @@ export function LandingPageClient({
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <img
-              src={initialData.settings.brandLogoUrl || "/logo-mark.png"}
-              alt={initialData.settings.brandName}
+              src={settings.brandLogoUrl || "/logo-mark.png"}
+              alt={settings.brandName}
               className="w-7 h-7 rounded-lg object-cover border border-white/10"
             />
             <p>
-              © {new Date().getFullYear()} {initialData.settings.brandName} —
+              © {new Date().getFullYear()} {settings.brandName} —
               Everything Services. Dynamic Multi-Service Studio Platform.
             </p>
           </div>

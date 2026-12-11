@@ -10,9 +10,11 @@ import {
   LayoutDashboard,
   Loader2,
   MessageSquareQuote,
+  Radio,
   Shield,
   Sparkles,
 } from "lucide-react";
+import { collection, query } from "firebase/firestore";
 import { RoleGuard } from "@/components/RoleGuard";
 import { DashboardShell, type DashboardTabItem } from "@/components/DashboardShell";
 import { AdminServicesManager } from "@/components/admin/AdminServicesManager";
@@ -20,8 +22,21 @@ import { AdminPortfolioManager } from "@/components/admin/AdminPortfolioManager"
 import { AdminRolesManager } from "@/components/admin/AdminRolesManager";
 import { AdminLeadsManager } from "@/components/admin/AdminLeadsManager";
 import { AdminFeedbackAndSettings } from "@/components/admin/AdminFeedbackAndSettings";
+import { useAuth } from "@/context/AuthContext";
 import { authFetch } from "@/lib/api-client";
 import { DEFAULT_SITE_SETTINGS } from "@/lib/constants";
+import { getFirebaseDb } from "@/lib/firebase/client";
+import {
+  normalizeFeedback,
+  normalizeLead,
+  normalizeProject,
+  normalizeService,
+  normalizeSiteSettings,
+  sortByCreatedDesc,
+  sortServices,
+  subscribeDoc,
+  subscribeQuery,
+} from "@/lib/firebase/realtime";
 import type {
   AppUser,
   FeedbackItem,
@@ -33,6 +48,7 @@ import type {
 } from "@/types/domain";
 
 function AdminDashboardContent() {
+  const { user, firebaseUser } = useAuth();
   const searchParams = useSearchParams();
   const initialTab = searchParams.get("tab") || "overview";
 
@@ -47,10 +63,9 @@ function AdminDashboardContent() {
   const [users, setUsers] = useState<AppUser[]>([]);
   const [settings, setSettings] = useState<SiteSettings>(DEFAULT_SITE_SETTINGS);
   const [error, setError] = useState("");
+  const [rulesFallbackNotice, setRulesFallbackNotice] = useState(false);
 
-  const loadAllAdminData = useCallback(async () => {
-    setLoading(true);
-    setError("");
+  const loadFallbackFromApi = useCallback(async () => {
     try {
       const [svcRes, projRes, leadsRes, fbRes, rolesRes, setRes] =
         await Promise.all([
@@ -87,14 +102,154 @@ function AdminDashboardContent() {
   }, []);
 
   useEffect(() => {
-    loadAllAdminData();
-  }, [loadAllAdminData]);
+    if (!user || !firebaseUser) return;
+    const db = getFirebaseDb();
+    if (!db) {
+      void loadFallbackFromApi();
+      return;
+    }
+
+    let cancelled = false;
+    let fallbackTriggered = false;
+    const settled = new Set<string>();
+
+    const markReady = (key: string) => {
+      settled.add(key);
+      if (settled.size >= 7 && !cancelled) {
+        setLoading(false);
+      }
+    };
+
+    const handleListenerError = (err: { code?: string; message?: string }) => {
+      if (cancelled) return;
+      if (err?.code === "permission-denied" && !fallbackTriggered) {
+        fallbackTriggered = true;
+        setRulesFallbackNotice(true);
+        void loadFallbackFromApi();
+        return;
+      }
+      setLoading(false);
+    };
+
+    const unsubServices = subscribeQuery<ServiceItem>(
+      query(collection(db, "services")),
+      (items) => {
+        if (!cancelled) {
+          setServices(sortServices(items.map(normalizeService)));
+          markReady("services");
+        }
+      },
+      handleListenerError
+    );
+
+    const unsubProjects = subscribeQuery<ProjectItem>(
+      query(collection(db, "projects")),
+      (items) => {
+        if (!cancelled) {
+          setProjects(sortByCreatedDesc(items.map(normalizeProject)));
+          markReady("projects");
+        }
+      },
+      handleListenerError
+    );
+
+    const unsubLeads = subscribeQuery<LeadItem>(
+      query(collection(db, "leads")),
+      (items) => {
+        if (!cancelled) {
+          setLeads(sortByCreatedDesc(items.map(normalizeLead)));
+          markReady("leads");
+        }
+      },
+      handleListenerError
+    );
+
+    const unsubFeedback = subscribeQuery<FeedbackItem>(
+      query(collection(db, "feedback")),
+      (items) => {
+        if (!cancelled) {
+          setFeedback(sortByCreatedDesc(items.map(normalizeFeedback)));
+          markReady("feedback");
+        }
+      },
+      handleListenerError
+    );
+
+    const unsubRoles = subscribeQuery<RoleAssignment & { id?: string }>(
+      query(collection(db, "role_assignments")),
+      (items) => {
+        if (!cancelled) {
+          const normalized = items
+            .map((item) => ({
+              ...item,
+              email: (item.email || item.id || "").toLowerCase(),
+            }))
+            .sort((a, b) =>
+              String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""))
+            );
+          setAssignments(normalized);
+          markReady("roles");
+        }
+      },
+      handleListenerError
+    );
+
+    const unsubUsers = subscribeQuery<AppUser & { id?: string }>(
+      query(collection(db, "users")),
+      (items) => {
+        if (!cancelled) {
+          const normalized = items
+            .map((item) => ({
+              ...item,
+              uid: item.uid || item.id || "",
+            }))
+            .sort((a, b) =>
+              String(b.lastLoginAt || "").localeCompare(String(a.lastLoginAt || ""))
+            );
+          setUsers(normalized);
+          markReady("users");
+        }
+      },
+      handleListenerError
+    );
+
+    const unsubSettings = subscribeDoc<Partial<SiteSettings>>(
+      "site_settings",
+      "main",
+      (data) => {
+        if (!cancelled) {
+          setSettings(normalizeSiteSettings(data));
+          markReady("settings");
+        }
+      },
+      handleListenerError
+    );
+
+    return () => {
+      cancelled = true;
+      unsubServices();
+      unsubProjects();
+      unsubLeads();
+      unsubFeedback();
+      unsubRoles();
+      unsubUsers();
+      unsubSettings();
+    };
+  }, [user, firebaseUser, loadFallbackFromApi]);
+
+  const handleRefresh = useCallback(async () => {
+    if (rulesFallbackNotice) {
+      await loadFallbackFromApi();
+    }
+  }, [rulesFallbackNotice, loadFallbackFromApi]);
 
   async function handleSeedStarter() {
     setSeeding(true);
     try {
       const res = await authFetch("/api/admin/seed", { method: "POST" });
-      if (res.ok) await loadAllAdminData();
+      if (res.ok && rulesFallbackNotice) {
+        await loadFallbackFromApi();
+      }
     } finally {
       setSeeding(false);
     }
@@ -142,15 +297,30 @@ function AdminDashboardContent() {
   return (
     <DashboardShell
       title="Admin Control Center"
-      subtitle="Manage services, portfolio media, RBAC email lists, leads & moderation"
+      subtitle="Live Firestore sync: services, portfolio, RBAC lists, leads & moderation"
       tabs={tabs}
       activeTab={activeTab}
       onTabChange={setActiveTab}
+      headerActions={
+        <span className="hidden md:inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-[11px] font-mono text-emerald-300">
+          <Radio className="w-3 h-3 animate-pulse" />
+          Live Sync
+        </span>
+      }
     >
+      {rulesFallbackNotice && (
+        <div className="mb-5 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-200">
+          Direct Firestore <code className="text-white">onSnapshot</code> listeners
+          received <code className="text-white">permission-denied</code>. Deploy{" "}
+          <code className="text-white">firestore.rules</code> in Firebase Console to
+          enable direct client real-time updates (using Admin API sync meanwhile).
+        </div>
+      )}
+
       {loading ? (
         <div className="py-20 flex flex-col items-center justify-center gap-3 text-gray-400">
           <Loader2 className="w-7 h-7 animate-spin text-violet-400" />
-          <p className="text-sm">Loading Firestore collections...</p>
+          <p className="text-sm">Connecting real-time Firestore listeners...</p>
         </div>
       ) : error ? (
         <div className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-6 text-sm text-rose-300">
@@ -307,7 +477,7 @@ function AdminDashboardContent() {
           {activeTab === "services" && (
             <AdminServicesManager
               services={services}
-              onRefresh={loadAllAdminData}
+              onRefresh={handleRefresh}
             />
           )}
 
@@ -317,7 +487,7 @@ function AdminDashboardContent() {
               services={services}
               feedback={feedback}
               members={members}
-              onRefresh={loadAllAdminData}
+              onRefresh={handleRefresh}
             />
           )}
 
@@ -325,7 +495,7 @@ function AdminDashboardContent() {
             <AdminRolesManager
               assignments={assignments}
               users={users}
-              onRefresh={loadAllAdminData}
+              onRefresh={handleRefresh}
             />
           )}
 
@@ -333,7 +503,7 @@ function AdminDashboardContent() {
             <AdminLeadsManager
               leads={leads}
               members={members}
-              onRefresh={loadAllAdminData}
+              onRefresh={handleRefresh}
             />
           )}
 
@@ -342,7 +512,7 @@ function AdminDashboardContent() {
               feedback={feedback}
               projects={projects}
               settings={settings}
-              onRefresh={loadAllAdminData}
+              onRefresh={handleRefresh}
             />
           )}
         </>
