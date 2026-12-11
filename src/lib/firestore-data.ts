@@ -96,14 +96,20 @@ export async function getPublicShowcaseData(): Promise<PublicShowcasePayload> {
       return fallbackPayload;
     }
 
+    const queryPromise = Promise.all([
+      getSiteSettings(),
+      db.collection("services").where("published", "==", true).get(),
+      db.collection("projects").where("published", "==", true).get(),
+      db.collection("feedback").where("status", "==", "approved").get(),
+      hasAnyAdminInDb(),
+    ]);
+
+    const timeoutPromise = new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error("Firestore read timeout")), 6000)
+    );
+
     const [settings, servicesSnap, projectsSnap, feedbackSnap, hasAdmins] =
-      await Promise.all([
-        getSiteSettings(),
-        db.collection("services").where("published", "==", true).get(),
-        db.collection("projects").where("published", "==", true).get(),
-        db.collection("feedback").where("status", "==", "approved").get(),
-        hasAnyAdminInDb(),
-      ]);
+      await Promise.race([queryPromise, timeoutPromise]);
 
     const services = servicesSnap.docs
       .map((d) => {

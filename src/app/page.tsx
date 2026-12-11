@@ -4,6 +4,7 @@ import { getPublicShowcaseData } from "@/lib/firestore-data";
 import type { PublicShowcasePayload } from "@/types/domain";
 
 export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
 
 export default async function HomePage() {
   let initialData: PublicShowcasePayload;

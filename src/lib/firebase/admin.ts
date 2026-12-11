@@ -1,6 +1,10 @@
 import { cert, getApps, initializeApp, type App, type ServiceAccount } from "firebase-admin/app";
 import { getAuth, type Auth } from "firebase-admin/auth";
-import { getFirestore, type Firestore } from "firebase-admin/firestore";
+import {
+  getFirestore,
+  initializeFirestore,
+  type Firestore,
+} from "firebase-admin/firestore";
 import { cookies } from "next/headers";
 import { NextResponse, type NextRequest } from "next/server";
 import type { RoleAssignment, UserRole } from "@/types/domain";
@@ -106,10 +110,19 @@ export function getAdminAuth(): Auth | null {
   }
 }
 
+let cachedAdminDb: Firestore | null = null;
+
 export function getAdminDb(): Firestore | null {
+  if (cachedAdminDb) return cachedAdminDb;
   try {
     const app = getAdminApp();
-    return app ? getFirestore(app) : null;
+    if (!app) return null;
+    try {
+      cachedAdminDb = initializeFirestore(app, { preferRest: true });
+    } catch {
+      cachedAdminDb = getFirestore(app);
+    }
+    return cachedAdminDb;
   } catch {
     return null;
   }
