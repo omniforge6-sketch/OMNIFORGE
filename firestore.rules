@@ -1,0 +1,91 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function normalizedEmail() {
+      return isSignedIn() && request.auth.token.email != null
+        ? request.auth.token.email.lower()
+        : "";
+    }
+
+    function hasRoleDoc() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/role_assignments/$(normalizedEmail()));
+    }
+
+    function roleFromDoc() {
+      return get(/databases/$(database)/documents/role_assignments/$(normalizedEmail())).data;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        request.auth.token.role == 'admin' ||
+        (hasRoleDoc() && roleFromDoc().active != false && roleFromDoc().role == 'admin')
+      );
+    }
+
+    function isMember() {
+      return isSignedIn() && (
+        request.auth.token.role == 'member' ||
+        (hasRoleDoc() && roleFromDoc().active != false && roleFromDoc().role == 'member')
+      );
+    }
+
+    // Public showcase settings & logos
+    match /site_settings/{docId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Dynamic services catalog
+    match /services/{serviceId} {
+      allow read: if resource.data.published == true || isAdmin() || isMember();
+      allow write: if isAdmin();
+    }
+
+    // Portfolio projects
+    match /projects/{projectId} {
+      allow read: if resource.data.published == true || isAdmin() || isMember();
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin() || (
+        isMember() &&
+        normalizedEmail() in resource.data.assignedMemberEmails
+      );
+    }
+
+    // Client feedback (approved public, pending/own for client, all for admin)
+    match /feedback/{feedbackId} {
+      allow read: if resource.data.status == 'approved' ||
+        isAdmin() ||
+        (isSignedIn() && resource.data.clientEmail == normalizedEmail());
+      allow create: if isSignedIn();
+      allow update, delete: if isAdmin();
+    }
+
+    // Client leads / Hire Us requests
+    match /leads/{leadId} {
+      allow create: if true;
+      allow read: if isAdmin() ||
+        (isMember() && normalizedEmail() in resource.data.assignedMemberEmails) ||
+        (isSignedIn() && resource.data.clientEmail == normalizedEmail());
+      allow update: if isAdmin() ||
+        (isMember() && normalizedEmail() in resource.data.assignedMemberEmails);
+      allow delete: if isAdmin();
+    }
+
+    // RBAC email whitelist & user profile records
+    match /role_assignments/{emailKey} {
+      allow read: if isAdmin() || (isSignedIn() && emailKey == normalizedEmail());
+      allow write: if isAdmin();
+    }
+
+    match /users/{uid} {
+      allow read: if isAdmin() || (isSignedIn() && request.auth.uid == uid);
+      allow write: if isAdmin();
+    }
+  }
+}

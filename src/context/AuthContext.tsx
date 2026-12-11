@@ -1,0 +1,239 @@
+"use client";
+
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
+import {
+  createUserWithEmailAndPassword,
+  onAuthStateChanged,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  signOut as firebaseSignOut,
+  updateProfile,
+  type User as FirebaseUser,
+} from "firebase/auth";
+import {
+  getFirebaseAuth,
+  googleProvider,
+  isFirebaseClientConfigured,
+} from "@/lib/firebase/client";
+import type { UserRole } from "@/types/domain";
+
+export interface SessionUser {
+  uid: string;
+  email: string;
+  displayName: string;
+  photoURL: string;
+  role: UserRole;
+}
+
+interface AuthContextValue {
+  user: SessionUser | null;
+  firebaseUser: FirebaseUser | null;
+  loading: boolean;
+  firebaseConfigured: boolean;
+  signInWithEmail: (
+    email: string,
+    password: string
+  ) => Promise<{ user: SessionUser; redirectTo: string }>;
+  signUpWithEmail: (
+    name: string,
+    email: string,
+    password: string
+  ) => Promise<{ user: SessionUser; redirectTo: string }>;
+  signInWithGoogle: () => Promise<{ user: SessionUser; redirectTo: string }>;
+  signOut: () => Promise<void>;
+  refreshSession: () => Promise<SessionUser | null>;
+  getDashboardPath: (role?: UserRole) => string;
+}
+
+const AuthContext = createContext<AuthContextValue | null>(null);
+
+export function getDashboardPathForRole(role?: UserRole): string {
+  if (role === "admin") return "/admin";
+  if (role === "member") return "/member";
+  return "/client";
+}
+
+export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const [user, setUser] = useState<SessionUser | null>(null);
+  const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
+  const [loading, setLoading] = useState(true);
+  const firebaseConfigured = isFirebaseClientConfigured();
+
+  const syncWithBackend = useCallback(async (fbUser: FirebaseUser) => {
+    const idToken = await fbUser.getIdToken(true);
+    const res = await fetch("/api/auth/session", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ idToken }),
+    });
+
+    const data = await res.json();
+    if (res.status === 503) {
+      // Client Firebase Auth succeeded, but server Firebase Admin SDK keys are not in .env.local yet
+      const fallbackUser: SessionUser = {
+        uid: fbUser.uid,
+        email: (fbUser.email || "").toLowerCase(),
+        displayName:
+          fbUser.displayName || fbUser.email?.split("@")[0] || "User",
+        photoURL: fbUser.photoURL || "",
+        role: "client",
+      };
+      setUser(fallbackUser);
+      return {
+        user: fallbackUser,
+        redirectTo: "/setup",
+      };
+    }
+
+    if (!res.ok) {
+      throw new Error(data.error || "Unable to verify user role.");
+    }
+
+    setUser(data.user as SessionUser);
+    return {
+      user: data.user as SessionUser,
+      redirectTo: (data.redirectTo as string) || getDashboardPathForRole(data.user?.role),
+    };
+  }, []);
+
+  const refreshSession = useCallback(async (): Promise<SessionUser | null> => {
+    const auth = getFirebaseAuth();
+    if (auth?.currentUser) {
+      const result = await syncWithBackend(auth.currentUser);
+      return result.user;
+    }
+
+    const res = await fetch("/api/auth/session");
+    const data = await res.json();
+    if (data?.authenticated && data.user) {
+      setUser(data.user as SessionUser);
+      return data.user as SessionUser;
+    }
+
+    setUser(null);
+    return null;
+  }, [syncWithBackend]);
+
+  useEffect(() => {
+    const auth = getFirebaseAuth();
+    if (!auth) {
+      setLoading(false);
+      return;
+    }
+
+    const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
+      setFirebaseUser(fbUser);
+      if (!fbUser) {
+        setUser(null);
+        setLoading(false);
+        return;
+      }
+
+      try {
+        await syncWithBackend(fbUser);
+      } catch {
+        // Fallback so UI doesn't crash if Admin SDK isn't configured yet
+        setUser({
+          uid: fbUser.uid,
+          email: (fbUser.email || "").toLowerCase(),
+          displayName: fbUser.displayName || fbUser.email?.split("@")[0] || "User",
+          photoURL: fbUser.photoURL || "",
+          role: "client",
+        });
+      } finally {
+        setLoading(false);
+      }
+    });
+
+    return () => unsubscribe();
+  }, [syncWithBackend]);
+
+  const signInWithEmail = useCallback(
+    async (email: string, password: string) => {
+      const auth = getFirebaseAuth();
+      if (!auth) {
+        throw new Error("Firebase Client SDK is not configured in .env.local.");
+      }
+      const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+      return syncWithBackend(cred.user);
+    },
+    [syncWithBackend]
+  );
+
+  const signUpWithEmail = useCallback(
+    async (name: string, email: string, password: string) => {
+      const auth = getFirebaseAuth();
+      if (!auth) {
+        throw new Error("Firebase Client SDK is not configured in .env.local.");
+      }
+      const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
+      if (name.trim()) {
+        await updateProfile(cred.user, { displayName: name.trim() });
+      }
+      return syncWithBackend(cred.user);
+    },
+    [syncWithBackend]
+  );
+
+  const signInWithGoogle = useCallback(async () => {
+    const auth = getFirebaseAuth();
+    if (!auth) {
+      throw new Error("Firebase Client SDK is not configured in .env.local.");
+    }
+    const cred = await signInWithPopup(auth, googleProvider);
+    return syncWithBackend(cred.user);
+  }, [syncWithBackend]);
+
+  const signOut = useCallback(async () => {
+    const auth = getFirebaseAuth();
+    if (auth) {
+      await firebaseSignOut(auth);
+    }
+    await fetch("/api/auth/session", { method: "DELETE" });
+    setUser(null);
+    setFirebaseUser(null);
+  }, []);
+
+  const value = useMemo<AuthContextValue>(
+    () => ({
+      user,
+      firebaseUser,
+      loading,
+      firebaseConfigured,
+      signInWithEmail,
+      signUpWithEmail,
+      signInWithGoogle,
+      signOut,
+      refreshSession,
+      getDashboardPath: getDashboardPathForRole,
+    }),
+    [
+      user,
+      firebaseUser,
+      loading,
+      firebaseConfigured,
+      signInWithEmail,
+      signUpWithEmail,
+      signInWithGoogle,
+      signOut,
+      refreshSession,
+    ]
+  );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+export function useAuth(): AuthContextValue {
+  const ctx = useContext(AuthContext);
+  if (!ctx) {
+    throw new Error("useAuth must be used inside AuthProvider.");
+  }
+  return ctx;
+}
