@@ -19,7 +19,15 @@ export function RoleGuard({ allowedRoles, children }: RoleGuardProps) {
   useEffect(() => {
     if (loading) return;
     if (!user) {
-      router.replace("/login");
+      const currentPath =
+        typeof window !== "undefined"
+          ? `${window.location.pathname}${window.location.search}`
+          : "";
+      const nextParam =
+        currentPath && currentPath !== "/login"
+          ? `?next=${encodeURIComponent(currentPath)}`
+          : "";
+      router.replace(`/login${nextParam}`);
       return;
     }
     if (!allowedRoles.includes(user.role)) {

@@ -9,7 +9,7 @@ import {
   verifyAuthFromRequest,
 } from "@/lib/firebase/admin";
 import { getSiteSettings } from "@/lib/firestore-data";
-import { sendWelcomeEmail } from "@/lib/mailer";
+import { getRequestBaseUrl, sendWelcomeEmail } from "@/lib/mailer";
 
 const FIVE_DAYS_MS = 5 * 24 * 60 * 60 * 1000;
 
@@ -91,7 +91,8 @@ export async function POST(req: NextRequest) {
             displayName: user.displayName,
             role: user.role,
           },
-          settings.brandName || "OMNIFORGE"
+          settings.brandName || "OMNIFORGE",
+          getRequestBaseUrl(req)
         );
         welcomeEmailSent = mailResult.sent;
 

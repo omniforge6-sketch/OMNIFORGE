@@ -7,7 +7,7 @@ import {
   verifyAuthFromRequest,
 } from "@/lib/firebase/admin";
 import { getSiteSettings } from "@/lib/firestore-data";
-import { sendLeadNotificationEmail } from "@/lib/mailer";
+import { getRequestBaseUrl, sendLeadNotificationEmail } from "@/lib/mailer";
 import type { LeadItem, RoleAssignment } from "@/types/domain";
 
 export async function GET(req: NextRequest) {
@@ -146,7 +146,8 @@ export async function POST(req: NextRequest) {
     const mailResult = await sendLeadNotificationEmail(
       newLead,
       recipients,
-      settings.brandName || "OMNIFORGE"
+      settings.brandName || "OMNIFORGE",
+      getRequestBaseUrl(req)
     );
 
     await leadRef.update({

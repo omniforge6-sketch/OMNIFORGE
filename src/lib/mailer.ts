@@ -34,9 +34,89 @@ function escapeHtml(text: string): string {
     .replace(/'/g, "&#039;");
 }
 
+function normalizeOrigin(raw?: string | null): string | undefined {
+  const trimmed = (raw || "").trim();
+  if (!trimmed) return undefined;
+  const withProtocol = /^https?:\/\//i.test(trimmed)
+    ? trimmed
+    : trimmed.startsWith("localhost") || trimmed.startsWith("127.0.0.1")
+    ? `http://${trimmed}`
+    : `https://${trimmed}`;
+
+  try {
+    const url = new URL(withProtocol);
+    if (url.protocol !== "http:" && url.protocol !== "https:") return undefined;
+    if (url.username || url.password) return undefined;
+    if (!url.hostname || url.hostname === "0.0.0.0") return undefined;
+    return url.origin;
+  } catch {
+    return undefined;
+  }
+}
+
+export function getRequestBaseUrl(req?: {
+  headers?: { get(name: string): string | null };
+  nextUrl?: { origin?: string };
+}): string | undefined {
+  if (!req) return undefined;
+  const headers = req.headers;
+
+  const forwardedHost = headers?.get("x-forwarded-host")?.split(",")[0]?.trim();
+  const forwardedProto = headers?.get("x-forwarded-proto")?.split(",")[0]?.trim();
+  if (forwardedHost) {
+    const proto =
+      forwardedProto ||
+      (forwardedHost.startsWith("localhost") || forwardedHost.startsWith("127.0.0.1")
+        ? "http"
+        : "https");
+    const origin = normalizeOrigin(`${proto}://${forwardedHost}`);
+    if (origin) return origin;
+  }
+
+  const host = headers?.get("host")?.split(",")[0]?.trim();
+  if (host) {
+    const proto =
+      forwardedProto ||
+      (host.startsWith("localhost") || host.startsWith("127.0.0.1") ? "http" : "https");
+    const origin = normalizeOrigin(`${proto}://${host}`);
+    if (origin) return origin;
+  }
+
+  const headerOrigin = normalizeOrigin(headers?.get("origin"));
+  if (headerOrigin) return headerOrigin;
+
+  return normalizeOrigin(req.nextUrl?.origin);
+}
+
+export function resolvePublicAppUrl(requestOrigin?: string): string {
+  const fromRequest = normalizeOrigin(requestOrigin);
+  if (fromRequest) return fromRequest;
+
+  const fromVercelProd = normalizeOrigin(process.env.VERCEL_PROJECT_PRODUCTION_URL);
+  if (fromVercelProd) return fromVercelProd;
+
+  const fromEnv = normalizeOrigin(process.env.NEXT_PUBLIC_APP_URL);
+  const isProd = process.env.NODE_ENV === "production";
+  if (
+    fromEnv &&
+    (!isProd ||
+      (!fromEnv.includes("localhost") &&
+        !fromEnv.includes("127.0.0.1") &&
+        fromEnv !== "https://omniforge.vercel.app"))
+  ) {
+    return fromEnv;
+  }
+
+  const fromVercelPreview = normalizeOrigin(process.env.VERCEL_URL);
+  if (fromVercelPreview) return fromVercelPreview;
+
+  return isProd ? "https://omniforge-mu.vercel.app" : "http://localhost:3000";
+}
+
 export async function sendWelcomeEmail(
   recipient: { email: string; displayName?: string; role?: UserRole },
-  brandName = "OMNIFORGE"
+  brandName = "OMNIFORGE",
+  appBaseUrl?: string
 ): Promise<{ sent: boolean; error?: string }> {
   const to = recipient.email.trim().toLowerCase();
   if (!to || !to.includes("@")) {
@@ -52,10 +132,7 @@ export async function sendWelcomeEmail(
 
   const { user: senderEmail } = getGmailCredentials();
   const transporter = createGmailTransporter();
-  const appUrl = (process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000").replace(
-    /\/+$/,
-    ""
-  );
+  const appUrl = resolvePublicAppUrl(appBaseUrl);
   const name = (recipient.displayName || to.split("@")[0]).trim();
 
   const html = `
@@ -112,7 +189,8 @@ export async function sendWelcomeEmail(
 export async function sendLeadNotificationEmail(
   lead: LeadItem,
   recipientEmails: string[],
-  brandName = "OMNIFORGE"
+  brandName = "OMNIFORGE",
+  appBaseUrl?: string
 ): Promise<{ sent: boolean; recipients: string[]; error?: string }> {
   const fallback = process.env.ADMIN_NOTIFICATION_EMAIL;
   const recipients = Array.from(
@@ -142,10 +220,7 @@ export async function sendLeadNotificationEmail(
   const { user: senderEmail } = getGmailCredentials();
   const transporter = createGmailTransporter();
 
-  const appUrl = (process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000").replace(
-    /\/+$/,
-    ""
-  );
+  const appUrl = resolvePublicAppUrl(appBaseUrl);
   const servicesList =
     lead.serviceTitles.length > 0 ? lead.serviceTitles.join(", ") : "Custom Inquiry";
 

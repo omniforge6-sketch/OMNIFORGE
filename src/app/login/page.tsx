@@ -13,6 +13,13 @@ import {
 } from "lucide-react";
 import { getPostLoginPathForRole, useAuth } from "@/context/AuthContext";
 
+function getSafeNextPath(): string | null {
+  if (typeof window === "undefined") return null;
+  const raw = new URLSearchParams(window.location.search).get("next");
+  if (!raw || !raw.startsWith("/") || raw.startsWith("//")) return null;
+  return raw;
+}
+
 export default function LoginPage() {
   const {
     user,
@@ -33,7 +40,7 @@ export default function LoginPage() {
 
   useEffect(() => {
     if (!loading && user) {
-      router.replace(getPostLoginPathForRole(user.role));
+      router.replace(getSafeNextPath() || getPostLoginPathForRole(user.role));
     }
   }, [user, loading, router]);
 
@@ -48,7 +55,7 @@ export default function LoginPage() {
           ? await signInWithEmail(email, password)
           : await signUpWithEmail(name, email, password);
 
-      router.replace(result.redirectTo);
+      router.replace(getSafeNextPath() || result.redirectTo);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Authentication failed.");
     } finally {
@@ -62,7 +69,7 @@ export default function LoginPage() {
 
     try {
       const result = await signInWithGoogle();
-      router.replace(result.redirectTo);
+      router.replace(getSafeNextPath() || result.redirectTo);
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Google Sign-In failed.";
       if (msg.includes("auth/operation-not-allowed")) {
