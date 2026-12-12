@@ -11,8 +11,8 @@ import {
   MessageSquarePlus,
   Play,
   Star,
-  X,
 } from "lucide-react";
+import { ModalDialog } from "@/components/ModalDialog";
 import { useAuth } from "@/context/AuthContext";
 import type { FeedbackItem, ProjectItem, ServiceItem } from "@/types/domain";
 
@@ -59,14 +59,17 @@ export function PortfolioShowcase({
   }
 
   return (
-    <section id="portfolio" className="py-12 sm:py-16 lg:py-20 border-b border-white/[0.06]">
+    <section
+      id="portfolio"
+      className="scroll-mt-16 sm:scroll-mt-20 py-12 sm:py-16 lg:py-20 border-b border-white/[0.06]"
+    >
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8 sm:mb-10">
           <div>
             <span className="text-xs font-mono uppercase tracking-[0.16em] text-violet-400">
               03 / Selected Showcase
             </span>
-            <h2 className="mt-2 font-display text-2xl sm:text-4xl font-bold text-white">
+            <h2 className="mt-2 font-display text-2xl sm:text-4xl font-bold text-white text-balance">
               Projects Built Across Hardware, Code & Space
             </h2>
             <p className="mt-2 max-w-2xl text-sm sm:text-base text-gray-400">
@@ -93,6 +96,7 @@ export function PortfolioShowcase({
               <button
                 key={category}
                 type="button"
+                aria-pressed={active}
                 onClick={() => setSelectedCategory(category)}
                 className={`shrink-0 px-4 py-2 rounded-full text-xs font-semibold border transition cursor-pointer ${
                   active
@@ -135,99 +139,109 @@ export function PortfolioShowcase({
               return (
                 <article
                   key={project.id}
-                  onClick={() => {
-                    setActiveProject(project);
-                    setActiveMediaIndex(0);
-                  }}
-                  className="group cursor-pointer rounded-3xl border border-white/[0.08] bg-[#11131A] overflow-hidden hover:border-violet-500/50 transition flex flex-col justify-between"
+                  className="group rounded-3xl border border-white/[0.08] bg-[#11131A] overflow-hidden hover:border-violet-500/50 hover:shadow-[0_12px_36px_rgba(0,0,0,0.4)] transition duration-200 motion-reduce:transition-none"
                 >
-                  <div>
-                    <div className="relative aspect-[16/10] bg-[#0B0C10] overflow-hidden border-b border-white/[0.06]">
-                      {primaryMedia?.url ? (
-                        primaryMedia.type === "video" ? (
-                          <div className="relative w-full h-full">
-                            <video
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveProject(project);
+                      setActiveMediaIndex(0);
+                    }}
+                    className="w-full h-full flex flex-col justify-between text-left cursor-pointer focus:outline-none"
+                  >
+                    <div className="w-full">
+                      <div className="relative aspect-[16/10] bg-[#0B0C10] overflow-hidden border-b border-white/[0.06]">
+                        {primaryMedia?.url ? (
+                          primaryMedia.type === "video" ? (
+                            <div className="relative w-full h-full">
+                              <video
+                                src={primaryMedia.url}
+                                muted
+                                loop
+                                playsInline
+                                preload="metadata"
+                                className="w-full h-full object-cover group-hover:scale-105 motion-reduce:group-hover:scale-100 transition duration-500"
+                              />
+                              <span className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-full bg-black/70 border border-white/15 px-2.5 py-1 text-[10px] font-semibold text-white">
+                                <Play className="w-3 h-3 text-violet-400 fill-violet-400" aria-hidden="true" />
+                                Video
+                              </span>
+                            </div>
+                          ) : (
+                            <img
                               src={primaryMedia.url}
-                              muted
-                              loop
-                              playsInline
-                              className="w-full h-full object-cover group-hover:scale-105 transition duration-500"
+                              alt={project.title}
+                              loading="lazy"
+                              decoding="async"
+                              className="w-full h-full object-cover group-hover:scale-105 motion-reduce:group-hover:scale-100 transition duration-500"
                             />
-                            <span className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-full bg-black/70 border border-white/15 px-2.5 py-1 text-[10px] font-semibold text-white">
-                              <Play className="w-3 h-3 text-violet-400 fill-violet-400" />
-                              Video
+                          )
+                        ) : (
+                          <div className="w-full h-full flex flex-col items-center justify-center text-gray-400 gap-2 bg-gradient-to-br from-[#141722] to-[#0B0C10]">
+                            <ImageIcon className="w-8 h-8 text-violet-500/50" aria-hidden="true" />
+                            <span className="text-[11px] font-mono uppercase tracking-wider text-gray-400">
+                              {project.category}
                             </span>
                           </div>
-                        ) : (
-                          <img
-                            src={primaryMedia.url}
-                            alt={project.title}
-                            className="w-full h-full object-cover group-hover:scale-105 transition duration-500"
-                          />
-                        )
-                      ) : (
-                        <div className="w-full h-full flex flex-col items-center justify-center text-gray-600 gap-2 bg-gradient-to-br from-[#141722] to-[#0B0C10]">
-                          <ImageIcon className="w-8 h-8 text-violet-500/50" />
-                          <span className="text-[11px] font-mono uppercase tracking-wider text-gray-500">
-                            {project.category}
-                          </span>
-                        </div>
-                      )}
-
-                      <span className="absolute left-3 top-3 rounded-full bg-[#0B0C10]/85 backdrop-blur-md border border-white/10 px-3 py-1 text-[11px] font-medium text-violet-300">
-                        {project.category}
-                      </span>
-                    </div>
-
-                    <div className="p-6 space-y-3">
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2 min-w-0">
-                          {project.clientLogoUrl && (
-                            <img
-                              src={project.clientLogoUrl}
-                              alt={project.clientName || "Client logo"}
-                              className="w-6 h-6 rounded-md object-contain bg-white/5 p-0.5 shrink-0"
-                            />
-                          )}
-                          <span className="text-xs text-gray-400 truncate">
-                            {project.clientName || "Studio Case Study"}
-                          </span>
-                        </div>
-
-                        {avgRating && (
-                          <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-300 shrink-0">
-                            <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-                            {avgRating}
-                          </span>
                         )}
+
+                        <span className="absolute left-3 top-3 rounded-full bg-[#0B0C10]/85 backdrop-blur-md border border-white/10 px-3 py-1 text-[11px] font-medium text-violet-300">
+                          {project.category}
+                        </span>
                       </div>
 
-                      <h3 className="font-display text-lg font-bold text-white group-hover:text-violet-200 transition">
-                        {project.title}
-                      </h3>
+                      <div className="p-6 space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            {project.clientLogoUrl && (
+                              <img
+                                src={project.clientLogoUrl}
+                                alt={project.clientName || "Client logo"}
+                                loading="lazy"
+                                decoding="async"
+                                className="w-6 h-6 rounded-md object-contain bg-white/5 p-0.5 shrink-0"
+                              />
+                            )}
+                            <span className="text-xs text-gray-400 truncate">
+                              {project.clientName || "Studio Case Study"}
+                            </span>
+                          </div>
 
-                      <p className="text-sm text-gray-400 line-clamp-2 leading-relaxed">
-                        {project.summary}
-                      </p>
-                    </div>
-                  </div>
+                          {avgRating && (
+                            <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-300 tabular-nums shrink-0">
+                              <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" aria-hidden="true" />
+                              {avgRating}
+                            </span>
+                          )}
+                        </div>
 
-                  <div className="px-6 pb-5 pt-2 flex items-center justify-between gap-2 border-t border-white/[0.05]">
-                    <div className="flex flex-wrap gap-1.5">
-                      {(project.tags || []).slice(0, 3).map((tag) => (
-                        <span
-                          key={tag}
-                          className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-white/[0.04] text-gray-300"
-                        >
-                          {tag}
-                        </span>
-                      ))}
+                        <h3 className="font-display text-lg font-bold text-white group-hover:text-violet-200 transition">
+                          {project.title}
+                        </h3>
+
+                        <p className="text-sm text-gray-400 line-clamp-2 leading-relaxed">
+                          {project.summary}
+                        </p>
+                      </div>
                     </div>
-                    <span className="text-xs font-medium text-violet-300 inline-flex items-center gap-1 shrink-0">
-                      Inspect
-                      <ArrowUpRight className="w-3.5 h-3.5" />
-                    </span>
-                  </div>
+
+                    <div className="w-full px-6 pb-5 pt-2 flex items-center justify-between gap-2 border-t border-white/[0.05]">
+                      <div className="flex flex-wrap gap-1.5">
+                        {(project.tags || []).slice(0, 3).map((tag) => (
+                          <span
+                            key={tag}
+                            className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-white/[0.04] text-gray-300"
+                          >
+                            {tag}
+                          </span>
+                        ))}
+                      </div>
+                      <span className="text-xs font-medium text-violet-300 inline-flex items-center gap-1 shrink-0">
+                        Inspect
+                        <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
+                      </span>
+                    </div>
+                  </button>
                 </article>
               );
             })}
@@ -236,19 +250,15 @@ export function PortfolioShowcase({
       </div>
 
       {/* Project Spotlight Modal */}
-      {activeProject && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-md p-2 sm:p-4 overflow-y-auto">
-          <div className="relative w-full max-w-4xl max-h-[92dvh] overflow-y-auto rounded-2xl sm:rounded-3xl border border-white/10 bg-[#11131A] p-4 sm:p-8 shadow-2xl my-auto">
-            <button
-              type="button"
-              onClick={() => setActiveProject(null)}
-              className="absolute right-3.5 top-3.5 sm:right-5 sm:top-5 z-10 p-2 rounded-xl border border-white/10 bg-[#11131A]/90 text-gray-400 hover:text-white transition"
-              aria-label="Close project detail"
-            >
-              <X className="w-4 h-4" />
-            </button>
-
-            <div className="space-y-6">
+      <ModalDialog
+        open={Boolean(activeProject)}
+        onClose={() => setActiveProject(null)}
+        titleId="portfolio-modal-title"
+        closeLabel="Close project detail"
+        maxWidthClass="max-w-4xl"
+      >
+        {activeProject && (
+          <div className="space-y-6">
               <div className="pr-10">
                 <div className="flex flex-wrap items-center gap-2.5 mb-2">
                   <span className="rounded-full bg-violet-600/20 border border-violet-500/40 px-3 py-1 text-xs font-semibold text-violet-200">
@@ -260,6 +270,7 @@ export function PortfolioShowcase({
                         <img
                           src={activeProject.clientLogoUrl}
                           alt={activeProject.clientName}
+                          decoding="async"
                           className="w-5 h-5 rounded object-contain"
                         />
                       )}
@@ -267,7 +278,10 @@ export function PortfolioShowcase({
                     </span>
                   )}
                 </div>
-                <h3 className="font-display text-2xl sm:text-3xl font-bold text-white">
+                <h3
+                  id="portfolio-modal-title"
+                  className="font-display text-2xl sm:text-3xl font-bold text-white"
+                >
                   {activeProject.title}
                 </h3>
               </div>
@@ -288,19 +302,22 @@ export function PortfolioShowcase({
                       <img
                         src={activeProject.media[activeMediaIndex]?.url}
                         alt={activeProject.title}
+                        decoding="async"
                         className="w-full h-full object-contain"
                       />
                     )}
                   </div>
 
                   {activeProject.media.length > 1 && (
-                    <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                    <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
                       {activeProject.media.map((m, idx) => (
                         <button
                           key={`${m.url}-${idx}`}
                           type="button"
+                          aria-label={`View slide ${idx + 1}`}
+                          aria-pressed={idx === activeMediaIndex}
                           onClick={() => setActiveMediaIndex(idx)}
-                          className={`relative w-20 h-14 rounded-xl overflow-hidden border transition shrink-0 ${
+                          className={`relative w-20 h-14 rounded-xl overflow-hidden border transition shrink-0 cursor-pointer ${
                             idx === activeMediaIndex
                               ? "border-violet-500 ring-2 ring-violet-500/40"
                               : "border-white/10 opacity-70 hover:opacity-100"
@@ -308,12 +325,14 @@ export function PortfolioShowcase({
                         >
                           {m.type === "video" ? (
                             <div className="w-full h-full bg-[#0B0C10] flex items-center justify-center">
-                              <Film className="w-5 h-5 text-violet-300" />
+                              <Film className="w-5 h-5 text-violet-300" aria-hidden="true" />
                             </div>
                           ) : (
                             <img
                               src={m.url}
                               alt={`Slide ${idx + 1}`}
+                              loading="lazy"
+                              decoding="async"
                               className="w-full h-full object-cover"
                             />
                           )}
@@ -356,15 +375,15 @@ export function PortfolioShowcase({
                         setActiveProject(null);
                         onLeaveFeedback(id);
                       }}
-                      className="inline-flex items-center gap-1.5 text-xs font-medium text-violet-300 hover:text-violet-200"
+                      className="inline-flex items-center gap-1.5 text-xs font-medium text-violet-300 hover:text-violet-200 cursor-pointer"
                     >
-                      <MessageSquarePlus className="w-3.5 h-3.5" />
+                      <MessageSquarePlus className="w-3.5 h-3.5" aria-hidden="true" />
                       Leave Review
                     </button>
                   </div>
 
                   {getProjectFeedback(activeProject.id).length === 0 ? (
-                    <p className="text-xs text-gray-500">
+                    <p className="text-xs text-gray-400">
                       No approved reviews linked to this build yet.
                     </p>
                   ) : (
@@ -374,10 +393,15 @@ export function PortfolioShowcase({
                           key={fb.id}
                           className="rounded-xl border border-white/[0.06] bg-[#11131A] p-3 space-y-1.5"
                         >
-                          <div className="flex items-center gap-1">
+                          <div
+                            role="img"
+                            aria-label={`${fb.rating} out of 5 stars`}
+                            className="flex items-center gap-1"
+                          >
                             {Array.from({ length: fb.rating }).map((_, i) => (
                               <Star
                                 key={i}
+                                aria-hidden="true"
                                 className="w-3.5 h-3.5 text-amber-400 fill-amber-400"
                               />
                             ))}
@@ -385,7 +409,7 @@ export function PortfolioShowcase({
                           <p className="text-xs text-gray-300 leading-relaxed">
                             &ldquo;{fb.comment}&rdquo;
                           </p>
-                          <p className="text-[11px] text-gray-500">
+                          <p className="text-[11px] text-gray-400">
                             {fb.clientName}
                             {fb.clientCompany ? ` · ${fb.clientCompany}` : ""}
                           </p>
@@ -406,7 +430,7 @@ export function PortfolioShowcase({
                       className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl border border-white/15 text-xs font-medium text-gray-200 hover:bg-white/[0.06] transition"
                     >
                       View Live Deployment
-                      <ExternalLink className="w-3.5 h-3.5" />
+                      <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
                     </a>
                   )}
                 </div>
@@ -420,13 +444,12 @@ export function PortfolioShowcase({
                   className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-xs sm:text-sm font-semibold text-white transition cursor-pointer"
                 >
                   Request a Similar Build
-                  <ArrowUpRight className="w-4 h-4" />
+                  <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
                 </button>
               </div>
-            </div>
           </div>
-        </div>
-      )}
+        )}
+      </ModalDialog>
     </section>
   );
 }

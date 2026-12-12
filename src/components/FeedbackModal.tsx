@@ -2,7 +2,8 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { CheckCircle2, Loader2, Star, X } from "lucide-react";
+import { CheckCircle2, Loader2, Star } from "lucide-react";
+import { ModalDialog } from "@/components/ModalDialog";
 import { useAuth } from "@/context/AuthContext";
 import { authFetch } from "@/lib/api-client";
 import type { FeedbackItem, ProjectItem } from "@/types/domain";
@@ -91,66 +92,63 @@ export function FeedbackModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-md p-2 sm:p-4 overflow-y-auto">
-      <div className="relative w-full max-w-lg max-h-[92dvh] overflow-y-auto rounded-2xl border border-white/10 bg-[#11131A] p-4 sm:p-7 shadow-2xl my-auto">
-        <button
-          type="button"
-          onClick={handleClose}
-          className="absolute right-3.5 top-3.5 sm:right-4 sm:top-4 p-2 rounded-xl border border-white/10 bg-[#11131A]/90 text-gray-400 hover:text-white transition"
-          aria-label="Close modal"
-        >
-          <X className="w-4 h-4" />
-        </button>
-
-        {!user ? (
-          <div className="py-6 text-center space-y-4">
-            <h3 className="font-display text-xl font-bold text-white">
-              Sign in to Leave a Review
-            </h3>
-            <p className="text-sm text-gray-400">
-              Client reviews are verified by email so feedback remains authentic and tied
-              to real collaborations.
-            </p>
-            <div className="flex justify-center gap-3 pt-2">
-              <Link
-                href="/login"
-                className="px-5 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-sm font-semibold text-white transition"
-              >
-                Sign In with Email
-              </Link>
-            </div>
-          </div>
-        ) : doneMessage ? (
-          <div className="py-6 text-center space-y-4">
-            <CheckCircle2 className="w-10 h-10 text-violet-400 mx-auto" />
-            <h3 className="font-display text-xl font-bold text-white">
-              Review Submitted
-            </h3>
-            <p className="text-sm text-gray-300">{doneMessage}</p>
-            <button
-              type="button"
-              onClick={handleClose}
+    <ModalDialog
+      open={open}
+      onClose={handleClose}
+      titleId="feedback-modal-title"
+      closeLabel="Close feedback modal"
+      maxWidthClass="max-w-lg"
+      className="p-4 sm:p-7"
+    >
+      {!user ? (
+        <div className="py-6 text-center space-y-4">
+          <h3 id="feedback-modal-title" className="font-display text-xl font-bold text-white">
+            Sign in to Leave a Review
+          </h3>
+          <p className="text-sm text-gray-400">
+            Client reviews are verified by email so feedback remains authentic and tied
+            to real collaborations.
+          </p>
+          <div className="flex justify-center gap-3 pt-2">
+            <Link
+              href="/login"
               className="px-5 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-sm font-semibold text-white transition"
             >
-              Close
-            </button>
+              Sign In with Email
+            </Link>
           </div>
-        ) : (
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div>
-              <h3 className="font-display text-xl font-bold text-white">
-                Share Project Feedback
-              </h3>
-              <p className="text-xs text-gray-400 mt-1">
-                Signed in as <span className="text-violet-300">{user.email}</span>
-              </p>
-            </div>
+        </div>
+      ) : doneMessage ? (
+        <div role="status" aria-live="polite" className="py-6 text-center space-y-4">
+          <CheckCircle2 className="w-10 h-10 text-violet-400 mx-auto" aria-hidden="true" />
+          <h3 id="feedback-modal-title" className="font-display text-xl font-bold text-white">
+            Review Submitted
+          </h3>
+          <p className="text-sm text-gray-300">{doneMessage}</p>
+          <button
+            type="button"
+            onClick={handleClose}
+            className="px-5 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-sm font-semibold text-white transition cursor-pointer"
+          >
+            Close
+          </button>
+        </div>
+      ) : (
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div>
+            <h3 id="feedback-modal-title" className="font-display text-xl font-bold text-white">
+              Share Project Feedback
+            </h3>
+            <p className="text-xs text-gray-400 mt-1">
+              Signed in as <span className="text-violet-300">{user.email}</span>
+            </p>
+          </div>
 
-            {error && (
-              <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-300">
-                {error}
-              </div>
-            )}
+          {error && (
+            <div role="alert" aria-live="assertive" className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-300">
+              {error}
+            </div>
+          )}
 
             <div>
               <label className="block text-xs font-medium text-gray-300 mb-1.5">
@@ -206,11 +204,13 @@ export function FeedbackModal({
                   <button
                     key={star}
                     type="button"
+                    aria-pressed={star <= rating}
                     onClick={() => setRating(star)}
-                    className="p-1 rounded-lg hover:bg-white/5 transition"
-                    aria-label={`Rate ${star} stars`}
+                    className="p-1.5 rounded-lg hover:bg-white/5 transition cursor-pointer"
+                    aria-label={`Rate ${star} ${star === 1 ? "star" : "stars"}`}
                   >
                     <Star
+                      aria-hidden="true"
                       className={`w-6 h-6 ${
                         star <= rating
                           ? "text-amber-400 fill-amber-400"
@@ -249,13 +249,12 @@ export function FeedbackModal({
                 disabled={submitting}
                 className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-sm font-semibold text-white transition disabled:opacity-60 cursor-pointer"
               >
-                {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
-                Submit Review
+                {submitting && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
+                {submitting ? "Submitting..." : "Submit Review"}
               </button>
             </div>
-          </form>
-        )}
-      </div>
-    </div>
+        </form>
+      )}
+    </ModalDialog>
   );
 }

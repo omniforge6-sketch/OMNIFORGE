@@ -37,14 +37,17 @@ export function ServicesShowcase({
   return (
     <>
       {/* 1. BENTO-GRID OVERVIEW */}
-      <section id="services" className="py-12 sm:py-16 lg:py-20 border-b border-white/[0.06]">
+      <section
+        id="services"
+        className="scroll-mt-16 sm:scroll-mt-20 py-12 sm:py-16 lg:py-20 border-b border-white/[0.06]"
+      >
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8 sm:mb-12">
             <div>
               <span className="text-xs font-mono uppercase tracking-[0.16em] text-violet-400">
                 01 / Dynamic Capabilities
               </span>
-              <h2 className="mt-2 font-display text-2xl sm:text-4xl font-bold text-white">
+              <h2 className="mt-2 font-display text-2xl sm:text-4xl font-bold text-white text-balance">
                 Multi-Service Bento Matrix
               </h2>
               <p className="mt-2 max-w-2xl text-sm sm:text-base text-gray-400">
@@ -96,11 +99,12 @@ export function ServicesShowcase({
                   <button
                     key={svc.id}
                     type="button"
+                    aria-pressed={isSelected}
                     onClick={() => handleBentoClick(svc.id)}
-                    className={`${spanClass} group relative overflow-hidden rounded-2xl sm:rounded-3xl border text-left p-5 sm:p-6 flex flex-col justify-between transition duration-300 cursor-pointer ${
+                    className={`${spanClass} group relative overflow-hidden rounded-2xl sm:rounded-3xl border text-left p-5 sm:p-6 flex flex-col justify-between transition duration-200 motion-reduce:transition-none cursor-pointer ${
                       isSelected
                         ? "border-violet-500/70 bg-[#151824] shadow-[0_0_40px_rgba(124,58,237,0.18)]"
-                        : "border-white/[0.08] bg-[#11131A] hover:border-violet-500/40 hover:bg-[#141722]"
+                        : "border-white/[0.08] bg-[#11131A] hover:border-violet-500/45 hover:bg-[#141722] hover:shadow-[0_12px_36px_rgba(0,0,0,0.35)]"
                     }`}
                   >
                     <div className="pointer-events-none absolute -right-12 -top-12 h-36 w-36 rounded-full bg-violet-600/10 blur-2xl group-hover:bg-violet-600/20 transition" />
@@ -144,14 +148,14 @@ export function ServicesShowcase({
       {services.length > 0 && activeService && (
         <section
           id="service-tabs"
-          className="py-12 sm:py-16 lg:py-20 border-b border-white/[0.06] bg-[#0D0F15]"
+          className="scroll-mt-16 sm:scroll-mt-20 py-12 sm:py-16 lg:py-20 border-b border-white/[0.06] bg-[#0D0F15]"
         >
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <div className="mb-6 sm:mb-8">
               <span className="text-xs font-mono uppercase tracking-[0.16em] text-violet-400">
                 02 / Interactive Service Explorer
               </span>
-              <h2 className="mt-2 font-display text-2xl sm:text-4xl font-bold text-white">
+              <h2 className="mt-2 font-display text-2xl sm:text-4xl font-bold text-white text-balance">
                 Explore Every Track in Detail
               </h2>
             </div>
@@ -167,8 +171,10 @@ export function ServicesShowcase({
                 return (
                   <button
                     key={svc.id}
+                    id={`service-tab-${svc.id}`}
                     role="tab"
                     aria-selected={active}
+                    aria-controls="service-tabpanel"
                     type="button"
                     onClick={() => onSelectService(svc.id)}
                     className={`inline-flex items-center gap-2 whitespace-nowrap shrink-0 snap-start px-3.5 sm:px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-semibold border transition cursor-pointer ${
@@ -185,7 +191,12 @@ export function ServicesShowcase({
             </div>
 
             {/* Active Tab Panel */}
-            <div className="rounded-2xl sm:rounded-3xl border border-white/10 bg-[#11131A] p-4 sm:p-8 lg:p-10 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-center">
+            <div
+              id="service-tabpanel"
+              role="tabpanel"
+              aria-labelledby={`service-tab-${activeService.id}`}
+              className="rounded-2xl sm:rounded-3xl border border-white/10 bg-[#11131A] p-4 sm:p-8 lg:p-10 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-center"
+            >
               <div className="lg:col-span-7 space-y-6">
                 <div className="flex flex-wrap items-center gap-3">
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-violet-600/20 border border-violet-500/40 px-3 py-1 text-xs font-semibold text-violet-200">
@@ -267,6 +278,8 @@ export function ServicesShowcase({
                       <img
                         src={activeService.mediaUrl}
                         alt={activeService.title}
+                        loading="lazy"
+                        decoding="async"
                         className="w-full h-full object-cover"
                       />
                     )}

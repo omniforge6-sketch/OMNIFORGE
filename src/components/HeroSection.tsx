@@ -61,11 +61,14 @@ export function HeroSection({
           {/* Asymmetric Left Column (7 cols) */}
           <div className="lg:col-span-7 space-y-5 sm:space-y-7">
             <div className="inline-flex items-center gap-2 rounded-full border border-violet-500/30 bg-violet-500/10 px-3.5 sm:px-4 py-1.5 text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.14em] text-violet-300">
-              <span className="h-2 w-2 rounded-full bg-violet-400 animate-pulse shrink-0" />
+              <span
+                className="h-2 w-2 rounded-full bg-violet-400 animate-pulse motion-reduce:animate-none shrink-0"
+                aria-hidden="true"
+              />
               {settings.heroBadge}
             </div>
 
-            <h1 className="font-display text-[clamp(1.9rem,6.8vw,3.75rem)] font-extrabold tracking-tight text-white leading-[1.08]">
+            <h1 className="font-display text-[clamp(1.9rem,6.8vw,3.75rem)] font-extrabold tracking-tight text-white leading-[1.08] text-balance">
               {settings.heroHeadline}
             </h1>
 
@@ -94,7 +97,7 @@ export function HeroSection({
             {/* Live Dynamic Telemetry Strip */}
             <div className="grid grid-cols-3 gap-2.5 sm:gap-4 pt-4 border-t border-white/[0.08] max-w-xl">
               <div>
-                <p className="font-display text-xl sm:text-3xl font-bold text-white">
+                <p className="font-display text-xl sm:text-3xl font-bold text-white tabular-nums">
                   {stats.activeServices}
                 </p>
                 <p className="text-[11px] sm:text-xs text-gray-400 mt-0.5 leading-tight">
@@ -102,7 +105,7 @@ export function HeroSection({
                 </p>
               </div>
               <div>
-                <p className="font-display text-xl sm:text-3xl font-bold text-white">
+                <p className="font-display text-xl sm:text-3xl font-bold text-white tabular-nums">
                   {stats.projectsDelivered}
                 </p>
                 <p className="text-[11px] sm:text-xs text-gray-400 mt-0.5 leading-tight">
@@ -110,9 +113,12 @@ export function HeroSection({
                 </p>
               </div>
               <div>
-                <p className="font-display text-xl sm:text-3xl font-bold text-white flex items-center gap-1 sm:gap-1.5">
+                <p className="font-display text-xl sm:text-3xl font-bold text-white tabular-nums flex items-center gap-1 sm:gap-1.5">
                   {stats.reviewCount > 0 ? stats.averageRating : "—"}
-                  <Star className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-400 fill-amber-400" />
+                  <Star
+                    className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-400 fill-amber-400"
+                    aria-hidden="true"
+                  />
                 </p>
                 <p className="text-[11px] sm:text-xs text-gray-400 mt-0.5 leading-tight">
                   {stats.reviewCount > 0
@@ -157,6 +163,8 @@ export function HeroSection({
                     <img
                       src={settings.heroMediaUrl}
                       alt={settings.brandName}
+                      fetchPriority="high"
+                      decoding="async"
                       className="w-full h-full object-cover"
                     />
                   )}
@@ -177,6 +185,8 @@ export function HeroSection({
                       <img
                         src={featuredProject.media[0].url}
                         alt={featuredProject.title}
+                        fetchPriority="high"
+                        decoding="async"
                         className="w-full h-full object-cover"
                       />
                     )}
@@ -216,7 +226,10 @@ export function HeroSection({
                             </p>
                           </div>
                         </div>
-                        <ArrowRight className="w-4 h-4 text-gray-500 group-hover:text-violet-300 shrink-0 transition" />
+                        <ArrowRight
+                          className="w-4 h-4 text-gray-400 group-hover:text-violet-300 shrink-0 transition"
+                          aria-hidden="true"
+                        />
                       </button>
                     ))
                   ) : (

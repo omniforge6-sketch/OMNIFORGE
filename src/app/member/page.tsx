@@ -227,7 +227,7 @@ function MemberAreaContent() {
       onTabChange={setActiveTab}
       headerActions={
         <span className="hidden md:inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-[11px] font-mono text-emerald-300">
-          <Radio className="w-3 h-3 animate-pulse" />
+          <Radio className="w-3 h-3 animate-pulse motion-reduce:animate-none" aria-hidden="true" />
           Live Sync
         </span>
       }

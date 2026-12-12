@@ -38,13 +38,16 @@ export function FeedbackAndLogosSection({
   }, [clientLogos, projects]);
 
   return (
-    <section id="feedback" className="py-12 sm:py-16 lg:py-20 border-b border-white/[0.06] bg-[#0D0F15]">
+    <section
+      id="feedback"
+      className="scroll-mt-16 sm:scroll-mt-20 py-12 sm:py-16 lg:py-20 border-b border-white/[0.06] bg-[#0D0F15]"
+    >
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-12 sm:space-y-16">
         {/* Client Logos Strip */}
         {combinedLogos.length > 0 && (
           <div className="space-y-6">
-            <p className="text-center text-xs font-mono uppercase tracking-[0.2em] text-gray-500">
-              Trusted by Founders, Brands & Creators
+            <p className="text-center text-xs font-mono uppercase tracking-[0.2em] text-gray-400">
+              Trusted by Founders, Brands &amp; Creators
             </p>
             <div className="flex flex-wrap items-center justify-center gap-4 sm:gap-8">
               {combinedLogos.map((logo) => (
@@ -56,10 +59,12 @@ export function FeedbackAndLogosSection({
                     <img
                       src={logo.logoUrl}
                       alt={logo.name}
+                      loading="lazy"
+                      decoding="async"
                       className="h-6 w-auto max-w-[110px] object-contain"
                     />
                   ) : (
-                    <Building2 className="w-4 h-4 text-violet-400" />
+                    <Building2 className="w-4 h-4 text-violet-400" aria-hidden="true" />
                   )}
                   <span className="font-display text-sm font-semibold tracking-tight">
                     {logo.name}
@@ -77,7 +82,7 @@ export function FeedbackAndLogosSection({
               <span className="text-xs font-mono uppercase tracking-[0.16em] text-violet-400">
                 05 / Client Feedback
               </span>
-              <h2 className="mt-2 font-display text-2xl sm:text-4xl font-bold text-white">
+              <h2 className="mt-2 font-display text-2xl sm:text-4xl font-bold text-white text-balance">
                 Verified Reviews & Outcomes
               </h2>
               <p className="mt-2 max-w-xl text-sm sm:text-base text-gray-400">
@@ -115,15 +120,20 @@ export function FeedbackAndLogosSection({
                 >
                   <div className="space-y-4">
                     <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-1">
+                      <div
+                        role="img"
+                        aria-label={`${item.rating} out of 5 stars`}
+                        className="flex items-center gap-1"
+                      >
                         {Array.from({ length: item.rating }).map((_, idx) => (
                           <Star
                             key={idx}
+                            aria-hidden="true"
                             className="w-4 h-4 text-amber-400 fill-amber-400"
                           />
                         ))}
                       </div>
-                      <Quote className="w-4 h-4 text-violet-500/50" />
+                      <Quote className="w-4 h-4 text-violet-400/60" aria-hidden="true" />
                     </div>
                     <p className="text-sm text-gray-200 leading-relaxed">
                       &ldquo;{item.comment}&rdquo;
@@ -131,11 +141,11 @@ export function FeedbackAndLogosSection({
                   </div>
 
                   <div className="pt-4 border-t border-white/[0.06] flex items-center justify-between gap-2">
-                    <div>
-                      <p className="text-sm font-semibold text-white">
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-white truncate">
                         {item.clientName}
                       </p>
-                      <p className="text-xs text-gray-500">
+                      <p className="text-xs text-gray-400 truncate">
                         {item.clientCompany || "Verified Client"}
                       </p>
                     </div>

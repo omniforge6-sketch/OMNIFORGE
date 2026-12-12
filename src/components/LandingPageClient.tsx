@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { ArrowUpRight, ShieldCheck, Sparkles } from "lucide-react";
 import { collection, query, where } from "firebase/firestore";
@@ -10,8 +11,15 @@ import { ServicesShowcase } from "@/components/ServicesShowcase";
 import { ProductsShowcase } from "@/components/ProductsShowcase";
 import { PortfolioShowcase } from "@/components/PortfolioShowcase";
 import { FeedbackAndLogosSection } from "@/components/FeedbackAndLogosSection";
-import { HireUsModal } from "@/components/HireUsModal";
-import { FeedbackModal } from "@/components/FeedbackModal";
+
+const HireUsModal = dynamic(
+  () => import("@/components/HireUsModal").then((mod) => mod.HireUsModal),
+  { ssr: false }
+);
+const FeedbackModal = dynamic(
+  () => import("@/components/FeedbackModal").then((mod) => mod.FeedbackModal),
+  { ssr: false }
+);
 import { getDashboardPathForRole, useAuth } from "@/context/AuthContext";
 import { getFirebaseDb } from "@/lib/firebase/client";
 import {
@@ -173,7 +181,7 @@ export function LandingPageClient({
   }
 
   return (
-    <div className="min-h-screen bg-[#0B0C10] text-gray-100 flex flex-col">
+    <div className="min-h-[100dvh] bg-[#0B0C10] text-gray-100 flex flex-col">
       <Navbar
         brandName={settings.brandName}
         brandLogoUrl={settings.brandLogoUrl}
@@ -181,7 +189,7 @@ export function LandingPageClient({
         showSetupHint={needsSetup}
       />
 
-      <main className="flex-1">
+      <main id="main-content" tabIndex={-1} className="flex-1 focus:outline-none">
         <HeroSection
           settings={settings}
           services={services}
@@ -235,7 +243,7 @@ export function LandingPageClient({
                   <Sparkles className="w-3.5 h-3.5" />
                   Ready to Launch?
                 </span>
-                <h2 className="font-display text-2xl sm:text-4xl font-bold text-white leading-tight">
+                <h2 className="font-display text-2xl sm:text-4xl font-bold text-white leading-tight text-balance">
                   Turn your next hardware, web, video, or spatial project into reality.
                 </h2>
                 <p className="text-sm sm:text-base text-gray-300">
@@ -269,12 +277,14 @@ export function LandingPageClient({
         </section>
       </main>
 
-      <footer className="border-t border-white/[0.06] py-8 sm:py-10 pb-[max(2rem,env(safe-area-inset-bottom))] text-xs text-gray-500">
+      <footer className="border-t border-white/[0.06] py-8 sm:py-10 pb-[max(2rem,env(safe-area-inset-bottom))] text-xs text-gray-400">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex flex-col sm:flex-row items-center gap-2.5 sm:gap-3 text-center sm:text-left">
             <img
               src={settings.brandLogoUrl || "/logo-mark.png"}
               alt={settings.brandName}
+              loading="lazy"
+              decoding="async"
               className="w-7 h-7 rounded-lg object-cover border border-white/10 shrink-0"
             />
             <p>
@@ -283,40 +293,44 @@ export function LandingPageClient({
             </p>
           </div>
           <div className="flex flex-wrap items-center justify-center sm:justify-end gap-x-5 gap-y-2.5">
-            <Link href="/login" className="hover:text-gray-300 transition">
+            <Link href="/login" className="hover:text-white transition">
               Sign In
             </Link>
-            <Link href="/admin" className="hover:text-gray-300 transition">
+            <Link href="/admin" className="hover:text-white transition">
               Admin Panel
             </Link>
-            <Link href="/member" className="hover:text-gray-300 transition">
+            <Link href="/member" className="hover:text-white transition">
               Member Area
             </Link>
-            <Link href="/client" className="hover:text-gray-300 transition">
-              Settings & Track
+            <Link href="/client" className="hover:text-white transition">
+              Settings &amp; Track
             </Link>
-            <Link href="/setup" className="hover:text-gray-300 transition">
+            <Link href="/setup" className="hover:text-white transition">
               Setup
             </Link>
           </div>
         </div>
       </footer>
 
-      <HireUsModal
-        open={hireModalOpen}
-        onClose={() => setHireModalOpen(false)}
-        services={services}
-        preselectedServiceId={preselectedServiceId}
-        preselectedSubject={preselectedProductSubject}
-      />
+      {hireModalOpen && (
+        <HireUsModal
+          open={hireModalOpen}
+          onClose={() => setHireModalOpen(false)}
+          services={services}
+          preselectedServiceId={preselectedServiceId}
+          preselectedSubject={preselectedProductSubject}
+        />
+      )}
 
-      <FeedbackModal
-        open={feedbackModalOpen}
-        onClose={() => setFeedbackModalOpen(false)}
-        projects={projects}
-        preselectedProjectId={preselectedProjectId}
-        onSubmitted={handleFeedbackSubmitted}
-      />
+      {feedbackModalOpen && (
+        <FeedbackModal
+          open={feedbackModalOpen}
+          onClose={() => setFeedbackModalOpen(false)}
+          projects={projects}
+          preselectedProjectId={preselectedProjectId}
+          onSubmitted={handleFeedbackSubmitted}
+        />
+      )}
     </div>
   );
 }

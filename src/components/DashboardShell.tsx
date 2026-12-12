@@ -116,6 +116,7 @@ export function DashboardShell({
                 <button
                   key={tab.id}
                   type="button"
+                  aria-current={active ? "page" : undefined}
                   onClick={() => onTabChange(tab.id)}
                   className={`flex items-center justify-between gap-2.5 whitespace-nowrap shrink-0 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-medium border transition cursor-pointer ${
                     active

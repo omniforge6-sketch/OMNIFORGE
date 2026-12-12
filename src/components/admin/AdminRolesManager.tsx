@@ -320,10 +320,11 @@ export function AdminRolesManager({
                       <button
                         type="button"
                         onClick={() => handleRemove(entry.email)}
+                        aria-label={`Remove ${entry.email} from role list`}
                         className="p-2 rounded-xl border border-white/10 hover:border-rose-500/40 text-rose-300 transition cursor-pointer"
                         title="Remove from list"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                       </button>
                     )}
                   </div>

@@ -230,9 +230,11 @@ export function AdminFeedbackAndSettings({
                     <button
                       type="button"
                       onClick={() => deleteFeedback(item.id)}
+                      aria-label={`Delete feedback from ${item.clientName}`}
+                      title="Delete review"
                       className="p-1.5 rounded-xl border border-white/10 hover:border-rose-500/40 text-rose-300 cursor-pointer"
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
+                      <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                     </button>
                   </div>
                 </div>

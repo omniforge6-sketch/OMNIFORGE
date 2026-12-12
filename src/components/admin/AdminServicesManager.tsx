@@ -544,9 +544,11 @@ export function AdminServicesManager({
                   <button
                     type="button"
                     onClick={() => handleDelete(svc.id)}
+                    aria-label={`Delete ${svc.title}`}
+                    title={`Delete ${svc.title}`}
                     className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-white/10 hover:border-rose-500/40 text-xs text-rose-300 transition cursor-pointer"
                   >
-                    <Trash2 className="w-3.5 h-3.5" />
+                    <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                   </button>
                 </div>
               </div>

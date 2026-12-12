@@ -39,7 +39,12 @@ export function Product3DViewer({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const controlsRef = useRef<OrbitControls | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
-  const [autoRotate, setAutoRotate] = useState(true);
+  const [autoRotate, setAutoRotate] = useState(() => {
+    if (typeof window !== "undefined") {
+      return !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    }
+    return true;
+  });
   const [loading, setLoading] = useState(resolvedFormat !== "image3d");
   const [error, setError] = useState("");
   const [tilt, setTilt] = useState({ rx: 0, ry: 0 });
@@ -226,10 +231,21 @@ export function Product3DViewer({
         if ((obj as THREE.Mesh).isMesh) {
           const mesh = obj as THREE.Mesh;
           mesh.geometry?.dispose();
+          const disposeMaterial = (mat?: THREE.Material | null) => {
+            if (!mat) return;
+            const stdMat = mat as THREE.MeshStandardMaterial;
+            stdMat.map?.dispose();
+            stdMat.normalMap?.dispose();
+            stdMat.roughnessMap?.dispose();
+            stdMat.metalnessMap?.dispose();
+            stdMat.emissiveMap?.dispose();
+            stdMat.aoMap?.dispose();
+            mat.dispose();
+          };
           if (Array.isArray(mesh.material)) {
-            mesh.material.forEach((m) => m.dispose());
+            mesh.material.forEach((m) => disposeMaterial(m));
           } else {
-            mesh.material?.dispose();
+            disposeMaterial(mesh.material);
           }
         }
       });
@@ -300,6 +316,7 @@ export function Product3DViewer({
       <div className="absolute right-2.5 bottom-2.5 sm:right-3 sm:bottom-3 flex items-center gap-1.5">
         <button
           type="button"
+          aria-pressed={autoRotate}
           onClick={() => setAutoRotate((prev) => !prev)}
           className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-[11px] font-medium backdrop-blur-md transition cursor-pointer ${
             autoRotate
@@ -307,7 +324,7 @@ export function Product3DViewer({
               : "border-white/15 bg-black/70 text-gray-300"
           }`}
         >
-          <RotateCw className="w-3 h-3" />
+          <RotateCw className="w-3 h-3" aria-hidden="true" />
           {autoRotate ? "Auto-Spin On" : "Auto-Spin Off"}
         </button>
         <button
@@ -320,9 +337,10 @@ export function Product3DViewer({
             }
           }}
           className="inline-flex items-center gap-1 rounded-xl border border-white/15 bg-black/70 hover:bg-white/10 px-2.5 py-1.5 text-[11px] font-medium text-gray-200 backdrop-blur-md transition cursor-pointer"
+          aria-label="Reset 3D camera view"
           title="Reset 3D camera"
         >
-          <RotateCcw className="w-3 h-3" />
+          <RotateCcw className="w-3 h-3" aria-hidden="true" />
           Reset
         </button>
       </div>

@@ -37,7 +37,13 @@ export function Navbar({
         : "Settings & Track";
 
   return (
-    <header className="sticky top-0 z-40 border-b border-white/[0.07] bg-[#0B0C10]/85 backdrop-blur-xl">
+    <header className="sticky top-0 z-40 border-b border-white/[0.07] bg-[#0B0C10]/85 backdrop-blur-xl backdrop-saturate-150">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-3 focus:z-50 focus:rounded-xl focus:bg-violet-600 focus:px-4 focus:py-2 focus:text-xs focus:font-semibold focus:text-white focus:shadow-lg"
+      >
+        Skip to main content
+      </a>
       <div className="mx-auto max-w-7xl px-3 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-4">
         <Link href="/" className="flex items-center gap-2.5 sm:gap-3 group min-w-0">
           <span className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl overflow-hidden border border-violet-500/30 bg-[#0F1014] flex items-center justify-center shadow-[0_0_20px_rgba(124,58,237,0.35)] group-hover:scale-105 transition shrink-0">
@@ -100,10 +106,11 @@ export function Navbar({
               <button
                 type="button"
                 onClick={() => signOut()}
+                aria-label="Sign out"
                 title="Sign out"
-                className="p-2 rounded-xl border border-white/10 text-gray-400 hover:text-white hover:border-white/20 transition"
+                className="p-2 rounded-xl border border-white/10 text-gray-400 hover:text-white hover:border-white/20 transition cursor-pointer"
               >
-                <LogOut className="w-4 h-4" />
+                <LogOut className="w-4 h-4" aria-hidden="true" />
               </button>
             </>
           ) : (
@@ -140,16 +147,25 @@ export function Navbar({
           <button
             type="button"
             onClick={() => setMobileOpen((prev) => !prev)}
-            className="inline-flex items-center justify-center w-10 h-10 rounded-xl border border-white/10 text-gray-300 hover:text-white transition"
-            aria-label="Toggle menu"
+            className="inline-flex items-center justify-center w-10 h-10 rounded-xl border border-white/10 text-gray-300 hover:text-white transition cursor-pointer"
+            aria-label={mobileOpen ? "Close navigation menu" : "Open navigation menu"}
+            aria-expanded={mobileOpen}
+            aria-controls="mobile-nav-drawer"
           >
-            {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+            {mobileOpen ? (
+              <X className="w-5 h-5" aria-hidden="true" />
+            ) : (
+              <Menu className="w-5 h-5" aria-hidden="true" />
+            )}
           </button>
         </div>
       </div>
 
       {mobileOpen && (
-        <div className="md:hidden border-t border-white/[0.07] bg-[#0B0C10] px-4 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] max-h-[calc(100dvh-3.5rem)] overflow-y-auto space-y-3">
+        <div
+          id="mobile-nav-drawer"
+          className="md:hidden border-t border-white/[0.07] bg-[#0B0C10] px-4 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] max-h-[calc(100dvh-3.5rem)] overflow-y-auto space-y-3"
+        >
           <div className="flex flex-col gap-1 text-sm text-gray-300">
             <a
               href="#services"

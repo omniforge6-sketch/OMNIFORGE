@@ -1,18 +1,34 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import {
   ArrowUpRight,
   Box,
   CheckCircle2,
   Image as ImageIcon,
+  Loader2,
   Package,
-  X,
 } from "lucide-react";
-import { Product3DViewer } from "@/components/Product3DViewer";
+import { ModalDialog } from "@/components/ModalDialog";
 import { useAuth } from "@/context/AuthContext";
 import type { ProductItem } from "@/types/domain";
+
+const loadProduct3DViewer = () => import("@/components/Product3DViewer");
+
+const Product3DViewer = dynamic(
+  () => loadProduct3DViewer().then((mod) => mod.Product3DViewer),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="h-[250px] sm:h-[340px] lg:h-[400px] w-full rounded-2xl border border-violet-500/30 bg-[#0B0C10] flex flex-col items-center justify-center gap-2 text-xs text-gray-300">
+        <Loader2 className="w-6 h-6 animate-spin text-violet-400" aria-hidden="true" />
+        <span>Loading interactive 3D engine...</span>
+      </div>
+    ),
+  }
+);
 
 interface ProductsShowcaseProps {
   products: ProductItem[];
@@ -59,7 +75,7 @@ export function ProductsShowcase({
   return (
     <section
       id="products"
-      className="py-12 sm:py-16 lg:py-20 border-b border-white/[0.06] bg-[#0D0F15]"
+      className="scroll-mt-16 sm:scroll-mt-20 py-12 sm:py-16 lg:py-20 border-b border-white/[0.06] bg-[#0D0F15]"
     >
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8 sm:mb-10">
@@ -67,7 +83,7 @@ export function ProductsShowcase({
             <span className="text-xs font-mono uppercase tracking-[0.16em] text-violet-400">
               04 / Our Products
             </span>
-            <h2 className="mt-2 font-display text-2xl sm:text-4xl font-bold text-white">
+            <h2 className="mt-2 font-display text-2xl sm:text-4xl font-bold text-white text-balance">
               Enterprise Products &amp; 3D Hardware Catalog
             </h2>
             <p className="mt-2 max-w-2xl text-sm sm:text-base text-gray-400">
@@ -96,6 +112,7 @@ export function ProductsShowcase({
                 <button
                   key={category}
                   type="button"
+                  aria-pressed={active}
                   onClick={() => setSelectedCategory(category)}
                   className={`shrink-0 px-4 py-2 rounded-full text-xs font-semibold border transition cursor-pointer ${
                     active
@@ -132,74 +149,87 @@ export function ProductsShowcase({
               return (
                 <article
                   key={product.id}
-                  onClick={() => openProductModal(product)}
-                  className="group cursor-pointer rounded-3xl border border-white/[0.08] bg-[#11131A] overflow-hidden hover:border-violet-500/50 transition flex flex-col justify-between"
+                  className="group rounded-3xl border border-white/[0.08] bg-[#11131A] overflow-hidden hover:border-violet-500/50 hover:shadow-[0_12px_36px_rgba(0,0,0,0.4)] transition duration-200 motion-reduce:transition-none"
                 >
-                  <div>
-                    <div className="relative aspect-[16/10] bg-[#0B0C10] overflow-hidden border-b border-white/[0.06]">
-                      {primaryImage ? (
-                        <img
-                          src={primaryImage}
-                          alt={product.name}
-                          className="w-full h-full object-cover group-hover:scale-105 transition duration-500"
-                        />
-                      ) : product.model3dUrl ? (
-                        <div className="w-full h-full flex flex-col items-center justify-center gap-2 bg-gradient-to-br from-violet-950/40 via-[#11131A] to-[#0B0C10]">
-                          <Box className="w-10 h-10 text-violet-400" />
-                          <span className="text-xs font-mono text-violet-200">
-                            Interactive 3D Model Ready
+                  <button
+                    type="button"
+                    onClick={() => openProductModal(product)}
+                    onMouseEnter={() => {
+                      if (product.model3dUrl) void loadProduct3DViewer();
+                    }}
+                    onFocus={() => {
+                      if (product.model3dUrl) void loadProduct3DViewer();
+                    }}
+                    className="w-full h-full flex flex-col justify-between text-left cursor-pointer focus:outline-none"
+                  >
+                    <div className="w-full">
+                      <div className="relative aspect-[16/10] bg-[#0B0C10] overflow-hidden border-b border-white/[0.06]">
+                        {primaryImage ? (
+                          <img
+                            src={primaryImage}
+                            alt={product.name}
+                            loading="lazy"
+                            decoding="async"
+                            className="w-full h-full object-cover group-hover:scale-105 motion-reduce:group-hover:scale-100 transition duration-500"
+                          />
+                        ) : product.model3dUrl ? (
+                          <div className="w-full h-full flex flex-col items-center justify-center gap-2 bg-gradient-to-br from-violet-950/40 via-[#11131A] to-[#0B0C10]">
+                            <Box className="w-10 h-10 text-violet-400" aria-hidden="true" />
+                            <span className="text-xs font-mono text-violet-200">
+                              Interactive 3D Model Ready
+                            </span>
+                          </div>
+                        ) : (
+                          <div className="w-full h-full flex flex-col items-center justify-center text-gray-400 gap-2">
+                            <Package className="w-8 h-8 text-violet-500/50" aria-hidden="true" />
+                            <span className="text-[11px] font-mono uppercase tracking-wider text-gray-400">
+                              {product.category}
+                            </span>
+                          </div>
+                        )}
+
+                        <span className="absolute left-3 top-3 rounded-full bg-[#0B0C10]/85 backdrop-blur-md border border-white/10 px-3 py-1 text-[11px] font-medium text-violet-300">
+                          {product.category}
+                        </span>
+
+                        {product.model3dUrl && (
+                          <span className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-full bg-violet-600/90 border border-violet-400/50 px-2.5 py-1 text-[10px] font-semibold text-white shadow-[0_0_16px_rgba(124,58,237,0.5)]">
+                            <Box className="w-3 h-3" aria-hidden="true" />
+                            3D View
                           </span>
-                        </div>
-                      ) : (
-                        <div className="w-full h-full flex flex-col items-center justify-center text-gray-600 gap-2">
-                          <Package className="w-8 h-8 text-violet-500/50" />
-                          <span className="text-[11px] font-mono uppercase tracking-wider text-gray-500">
-                            {product.category}
-                          </span>
-                        </div>
-                      )}
-
-                      <span className="absolute left-3 top-3 rounded-full bg-[#0B0C10]/85 backdrop-blur-md border border-white/10 px-3 py-1 text-[11px] font-medium text-violet-300">
-                        {product.category}
-                      </span>
-
-                      {product.model3dUrl && (
-                        <span className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-full bg-violet-600/90 border border-violet-400/50 px-2.5 py-1 text-[10px] font-semibold text-white shadow-[0_0_16px_rgba(124,58,237,0.5)]">
-                          <Box className="w-3 h-3" />
-                          3D View
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="p-6 space-y-3">
-                      <div className="flex items-center justify-between gap-2 text-[11px]">
-                        <span className="font-mono text-gray-400">
-                          {product.sku ? `SKU: ${product.sku}` : "Enterprise Edition"}
-                        </span>
-                        <span className="rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2.5 py-0.5 font-medium text-emerald-300">
-                          {AVAILABILITY_LABEL[product.availability] || "Enterprise"}
-                        </span>
+                        )}
                       </div>
 
-                      <h3 className="font-display text-lg font-bold text-white group-hover:text-violet-200 transition">
-                        {product.name}
-                      </h3>
+                      <div className="p-6 space-y-3">
+                        <div className="flex items-center justify-between gap-2 text-[11px]">
+                          <span className="font-mono text-gray-400 truncate">
+                            {product.sku ? `SKU: ${product.sku}` : "Enterprise Edition"}
+                          </span>
+                          <span className="rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2.5 py-0.5 font-medium text-emerald-300 shrink-0">
+                            {AVAILABILITY_LABEL[product.availability] || "Enterprise"}
+                          </span>
+                        </div>
 
-                      <p className="text-sm text-gray-400 line-clamp-2 leading-relaxed">
-                        {product.tagline}
-                      </p>
+                        <h3 className="font-display text-lg font-bold text-white group-hover:text-violet-200 transition">
+                          {product.name}
+                        </h3>
+
+                        <p className="text-sm text-gray-400 line-clamp-2 leading-relaxed">
+                          {product.tagline}
+                        </p>
+                      </div>
                     </div>
-                  </div>
 
-                  <div className="px-6 pb-5 pt-3 flex items-center justify-between gap-2 border-t border-white/[0.05]">
-                    <span className="text-sm font-semibold text-white">
-                      {product.price || "Enterprise Quote"}
-                    </span>
-                    <span className="text-xs font-medium text-violet-300 inline-flex items-center gap-1">
-                      {product.model3dUrl ? "Inspect 3D" : "Inspect Specs"}
-                      <ArrowUpRight className="w-3.5 h-3.5" />
-                    </span>
-                  </div>
+                    <div className="w-full px-6 pb-5 pt-3 flex items-center justify-between gap-2 border-t border-white/[0.05]">
+                      <span className="text-sm font-semibold text-white tabular-nums">
+                        {product.price || "Enterprise Quote"}
+                      </span>
+                      <span className="text-xs font-medium text-violet-300 inline-flex items-center gap-1 shrink-0">
+                        {product.model3dUrl ? "Inspect 3D" : "Inspect Specs"}
+                        <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
+                      </span>
+                    </div>
+                  </button>
                 </article>
               );
             })}
@@ -208,19 +238,15 @@ export function ProductsShowcase({
       </div>
 
       {/* Product 3D & Enterprise Gallery Modal */}
-      {activeProduct && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-md p-2 sm:p-4 overflow-y-auto">
-          <div className="relative w-full max-w-4xl max-h-[92dvh] overflow-y-auto rounded-2xl sm:rounded-3xl border border-white/10 bg-[#11131A] p-4 sm:p-8 shadow-2xl my-auto">
-            <button
-              type="button"
-              onClick={() => setActiveProduct(null)}
-              className="absolute right-3.5 top-3.5 sm:right-5 sm:top-5 z-10 p-2 rounded-xl border border-white/10 bg-[#11131A]/90 text-gray-400 hover:text-white transition"
-              aria-label="Close product modal"
-            >
-              <X className="w-4 h-4" />
-            </button>
-
-            <div className="space-y-6">
+      <ModalDialog
+        open={Boolean(activeProduct)}
+        onClose={() => setActiveProduct(null)}
+        titleId="product-modal-title"
+        closeLabel="Close product modal"
+        maxWidthClass="max-w-4xl"
+      >
+        {activeProduct && (
+          <div className="space-y-6">
               <div className="pr-10">
                 <div className="flex flex-wrap items-center gap-2 mb-2">
                   <span className="rounded-full bg-violet-600/20 border border-violet-500/40 px-3 py-1 text-xs font-semibold text-violet-200">
@@ -235,7 +261,10 @@ export function ProductsShowcase({
                     {AVAILABILITY_LABEL[activeProduct.availability] || "Enterprise"}
                   </span>
                 </div>
-                <h3 className="font-display text-2xl sm:text-3xl font-bold text-white">
+                <h3
+                  id="product-modal-title"
+                  className="font-display text-2xl sm:text-3xl font-bold text-white"
+                >
                   {activeProduct.name}
                 </h3>
               </div>
@@ -247,6 +276,7 @@ export function ProductsShowcase({
                     <div className="flex sm:inline-flex w-full sm:w-auto rounded-xl border border-white/10 bg-[#0B0C10] p-1 gap-1">
                       <button
                         type="button"
+                        aria-pressed={viewMode === "3d"}
                         onClick={() => setViewMode("3d")}
                         className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-2 sm:py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
                           viewMode === "3d"
@@ -254,11 +284,12 @@ export function ProductsShowcase({
                             : "text-gray-400 hover:text-white"
                         }`}
                       >
-                        <Box className="w-3.5 h-3.5" />
+                        <Box className="w-3.5 h-3.5" aria-hidden="true" />
                         Interactive 3D
                       </button>
                       <button
                         type="button"
+                        aria-pressed={viewMode === "images"}
                         onClick={() => setViewMode("images")}
                         className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-2 sm:py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
                           viewMode === "images"
@@ -266,7 +297,7 @@ export function ProductsShowcase({
                             : "text-gray-400 hover:text-white"
                         }`}
                       >
-                        <ImageIcon className="w-3.5 h-3.5" />
+                        <ImageIcon className="w-3.5 h-3.5" aria-hidden="true" />
                         Images ({activeProduct.images.length})
                       </button>
                     </div>
@@ -285,17 +316,20 @@ export function ProductsShowcase({
                         <img
                           src={activeProduct.images[activeImageIndex]}
                           alt={activeProduct.name}
+                          decoding="async"
                           className="w-full h-full object-contain"
                         />
                       </div>
                       {activeProduct.images.length > 1 && (
-                        <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
                           {activeProduct.images.map((imgUrl, idx) => (
                             <button
                               key={`${imgUrl}-${idx}`}
                               type="button"
+                              aria-label={`View image ${idx + 1}`}
+                              aria-pressed={idx === activeImageIndex}
                               onClick={() => setActiveImageIndex(idx)}
-                              className={`w-20 h-14 rounded-xl overflow-hidden border transition shrink-0 ${
+                              className={`w-20 h-14 rounded-xl overflow-hidden border transition shrink-0 cursor-pointer ${
                                 idx === activeImageIndex
                                   ? "border-violet-500 ring-2 ring-violet-500/40"
                                   : "border-white/10 opacity-70 hover:opacity-100"
@@ -304,6 +338,8 @@ export function ProductsShowcase({
                               <img
                                 src={imgUrl}
                                 alt={`${activeProduct.name} ${idx + 1}`}
+                                loading="lazy"
+                                decoding="async"
                                 className="w-full h-full object-cover"
                               />
                             </button>
@@ -333,13 +369,13 @@ export function ProductsShowcase({
                           key={idx}
                           className="flex items-start gap-2 text-xs text-gray-200"
                         >
-                          <CheckCircle2 className="w-4 h-4 text-violet-400 shrink-0 mt-0.5" />
+                          <CheckCircle2 className="w-4 h-4 text-violet-400 shrink-0 mt-0.5" aria-hidden="true" />
                           <span>{spec}</span>
                         </li>
                       ))}
                     </ul>
                   ) : (
-                    <p className="text-xs text-gray-500">
+                    <p className="text-xs text-gray-400">
                       Contact our engineering team for full datasheet &amp; enterprise
                       deployment options.
                     </p>
@@ -350,7 +386,7 @@ export function ProductsShowcase({
               <div className="pt-4 border-t border-white/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <p className="text-xs text-gray-400">Pricing / Licensing</p>
-                  <p className="font-display text-lg font-bold text-white">
+                  <p className="font-display text-lg font-bold text-white tabular-nums">
                     {activeProduct.price || "Enterprise Quote"}
                   </p>
                 </div>
@@ -364,13 +400,12 @@ export function ProductsShowcase({
                   className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-xs sm:text-sm font-semibold text-white transition cursor-pointer"
                 >
                   Order / Request Enterprise Quote
-                  <ArrowUpRight className="w-4 h-4" />
+                  <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
                 </button>
               </div>
-            </div>
           </div>
-        </div>
-      )}
+        )}
+      </ModalDialog>
     </section>
   );
 }

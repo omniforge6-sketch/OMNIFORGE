@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   ArrowLeft,
+  Eye,
+  EyeOff,
   Loader2,
   Lock,
   Mail,
@@ -35,6 +37,7 @@ export default function LoginPage() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
 
@@ -149,7 +152,11 @@ export default function LoginPage() {
           )}
 
           {error && (
-            <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs text-rose-300">
+            <div
+              role="alert"
+              aria-live="assertive"
+              className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs text-rose-300"
+            >
               {error}
             </div>
           )}
@@ -157,6 +164,7 @@ export default function LoginPage() {
           <div className="grid grid-cols-2 rounded-xl border border-white/10 bg-[#0B0C10] p-1">
             <button
               type="button"
+              aria-pressed={mode === "signin"}
               onClick={() => {
                 setMode("signin");
                 setError("");
@@ -171,6 +179,7 @@ export default function LoginPage() {
             </button>
             <button
               type="button"
+              aria-pressed={mode === "signup"}
               onClick={() => {
                 setMode("signup");
                 setError("");
@@ -188,55 +197,92 @@ export default function LoginPage() {
           <form onSubmit={handleSubmit} className="space-y-4">
             {mode === "signup" && (
               <div>
-                <label className="block text-xs font-medium text-gray-300 mb-1.5">
+                <label
+                  htmlFor="auth-full-name"
+                  className="block text-xs font-medium text-gray-300 mb-1.5"
+                >
                   Full Name
                 </label>
                 <div className="relative">
-                  <User className="w-4 h-4 text-gray-500 absolute left-3.5 top-3" />
+                  <User
+                    className="w-4 h-4 text-gray-400 absolute left-3.5 top-3"
+                    aria-hidden="true"
+                  />
                   <input
+                    id="auth-full-name"
                     type="text"
                     required
+                    autoComplete="name"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     placeholder="Alex Rivera"
-                    className="w-full rounded-xl border border-white/10 bg-[#0B0C10] pl-10 pr-3.5 py-2.5 text-sm text-white placeholder:text-gray-600 focus:border-violet-500 focus:outline-none"
+                    className="w-full rounded-xl border border-white/10 bg-[#0B0C10] pl-10 pr-3.5 py-2.5 text-sm text-white placeholder:text-gray-500 focus:border-violet-500 focus:outline-none"
                   />
                 </div>
               </div>
             )}
 
             <div>
-              <label className="block text-xs font-medium text-gray-300 mb-1.5">
+              <label
+                htmlFor="auth-email"
+                className="block text-xs font-medium text-gray-300 mb-1.5"
+              >
                 Email Address
               </label>
               <div className="relative">
-                <Mail className="w-4 h-4 text-gray-500 absolute left-3.5 top-3" />
+                <Mail
+                  className="w-4 h-4 text-gray-400 absolute left-3.5 top-3"
+                  aria-hidden="true"
+                />
                 <input
+                  id="auth-email"
                   type="email"
                   required
+                  autoComplete="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="you@domain.com"
-                  className="w-full rounded-xl border border-white/10 bg-[#0B0C10] pl-10 pr-3.5 py-2.5 text-sm text-white placeholder:text-gray-600 focus:border-violet-500 focus:outline-none"
+                  className="w-full rounded-xl border border-white/10 bg-[#0B0C10] pl-10 pr-3.5 py-2.5 text-sm text-white placeholder:text-gray-500 focus:border-violet-500 focus:outline-none"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-gray-300 mb-1.5">
+              <label
+                htmlFor="auth-password"
+                className="block text-xs font-medium text-gray-300 mb-1.5"
+              >
                 Password
               </label>
               <div className="relative">
-                <Lock className="w-4 h-4 text-gray-500 absolute left-3.5 top-3" />
+                <Lock
+                  className="w-4 h-4 text-gray-400 absolute left-3.5 top-3"
+                  aria-hidden="true"
+                />
                 <input
-                  type="password"
+                  id="auth-password"
+                  type={showPassword ? "text" : "password"}
                   required
                   minLength={6}
+                  autoComplete={mode === "signin" ? "current-password" : "new-password"}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Minimum 6 characters"
-                  className="w-full rounded-xl border border-white/10 bg-[#0B0C10] pl-10 pr-3.5 py-2.5 text-sm text-white placeholder:text-gray-600 focus:border-violet-500 focus:outline-none"
+                  className="w-full rounded-xl border border-white/10 bg-[#0B0C10] pl-10 pr-11 py-2.5 text-sm text-white placeholder:text-gray-500 focus:border-violet-500 focus:outline-none"
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  aria-pressed={showPassword}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-gray-400 hover:text-white transition cursor-pointer"
+                >
+                  {showPassword ? (
+                    <EyeOff className="w-4 h-4" aria-hidden="true" />
+                  ) : (
+                    <Eye className="w-4 h-4" aria-hidden="true" />
+                  )}
+                </button>
               </div>
             </div>
 

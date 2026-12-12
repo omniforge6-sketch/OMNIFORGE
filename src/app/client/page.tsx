@@ -359,9 +359,11 @@ function ClientPortalContent() {
                         <button
                           type="button"
                           onClick={() => deleteMyFeedback(fb.id)}
-                          className="p-1.5 rounded-lg border border-white/10 hover:border-rose-500/40 text-rose-300"
+                          aria-label={`Delete review for ${fb.projectTitle}`}
+                          title="Delete review"
+                          className="p-1.5 rounded-lg border border-white/10 hover:border-rose-500/40 text-rose-300 cursor-pointer"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                         </button>
                       </div>
                       <div className="flex items-center gap-1">

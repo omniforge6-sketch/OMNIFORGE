@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { CheckCircle2, Loader2, Mail, Send, X } from "lucide-react";
+import { CheckCircle2, Loader2, Mail, Send } from "lucide-react";
+import { ModalDialog } from "@/components/ModalDialog";
 import { useAuth } from "@/context/AuthContext";
 import { authFetch } from "@/lib/api-client";
 import type { ServiceItem } from "@/types/domain";
@@ -144,23 +145,19 @@ export function HireUsModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-md p-2 sm:p-4 overflow-y-auto">
-      <div className="relative w-full max-w-2xl max-h-[92dvh] overflow-y-auto rounded-2xl border border-white/10 bg-[#11131A] p-4 sm:p-8 shadow-2xl my-auto">
-        <button
-          type="button"
-          onClick={handleResetAndClose}
-          className="absolute right-3.5 top-3.5 sm:right-4 sm:top-4 p-2 rounded-xl border border-white/10 bg-[#11131A]/90 text-gray-400 hover:text-white transition"
-          aria-label="Close modal"
-        >
-          <X className="w-4 h-4" />
-        </button>
-
-        {successInfo ? (
-          <div className="py-8 text-center space-y-4">
+    <ModalDialog
+      open={open}
+      onClose={handleResetAndClose}
+      titleId="hire-modal-title"
+      closeLabel="Close project request dialog"
+      maxWidthClass="max-w-2xl"
+    >
+      {successInfo ? (
+        <div role="status" aria-live="polite" className="py-8 text-center space-y-4">
             <div className="mx-auto w-14 h-14 rounded-2xl bg-violet-600/20 border border-violet-500/40 flex items-center justify-center">
-              <CheckCircle2 className="w-7 h-7 text-violet-400" />
+              <CheckCircle2 className="w-7 h-7 text-violet-400" aria-hidden="true" />
             </div>
-            <h3 className="font-display text-2xl font-bold text-white">
+            <h3 id="hire-modal-title" className="font-display text-2xl font-bold text-white">
               Project Brief Received
             </h3>
             <p className="text-sm text-gray-300 max-w-md mx-auto">
@@ -169,7 +166,7 @@ export function HireUsModal({
               to track its live progress in your Client Portal.
             </p>
             <div className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-white/10 bg-white/[0.03] text-xs text-gray-300">
-              <Mail className="w-4 h-4 text-violet-400" />
+              <Mail className="w-4 h-4 text-violet-400" aria-hidden="true" />
               {successInfo.emailSent
                 ? "Admins were notified immediately via Gmail SMTP."
                 : `Saved in Admin Inbox (SMTP note: ${successInfo.warning || "pending configuration"}).`}
@@ -178,19 +175,19 @@ export function HireUsModal({
               <button
                 type="button"
                 onClick={handleResetAndClose}
-                className="px-6 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-sm font-semibold text-white transition"
+                className="px-6 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-sm font-semibold text-white transition cursor-pointer"
               >
                 Done
               </button>
             </div>
           </div>
-        ) : (
-          <form onSubmit={handleSubmit} className="space-y-5">
+      ) : (
+        <form onSubmit={handleSubmit} className="space-y-5">
             <div>
               <span className="inline-flex items-center px-3 py-1 rounded-full bg-violet-600/15 border border-violet-500/30 text-[11px] font-semibold uppercase tracking-wider text-violet-300">
                 Start a Project
               </span>
-              <h2 className="mt-2 font-display text-2xl font-bold text-white">
+              <h2 id="hire-modal-title" className="mt-2 font-display text-2xl font-bold text-white">
                 Tell us what you want to build
               </h2>
               <p className="mt-1 text-sm text-gray-400">
@@ -200,7 +197,7 @@ export function HireUsModal({
             </div>
 
             {error && (
-              <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs text-rose-300">
+              <div role="alert" aria-live="assertive" className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs text-rose-300">
                 {error}
               </div>
             )}
@@ -270,8 +267,9 @@ export function HireUsModal({
                       <button
                         key={svc.id}
                         type="button"
+                        aria-pressed={active}
                         onClick={() => toggleService(svc.id)}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition ${
+                        className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition cursor-pointer ${
                           active
                             ? "border-violet-500 bg-violet-600/25 text-white"
                             : "border-white/10 bg-[#0B0C10] text-gray-400 hover:text-white hover:border-white/25"
@@ -363,9 +361,8 @@ export function HireUsModal({
                 {submitting ? "Sending Inquiry..." : "Submit Project Request"}
               </button>
             </div>
-          </form>
-        )}
-      </div>
-    </div>
+        </form>
+      )}
+    </ModalDialog>
   );
 }

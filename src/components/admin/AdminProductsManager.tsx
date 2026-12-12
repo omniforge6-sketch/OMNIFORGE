@@ -1,11 +1,24 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import { Box, Edit3, Loader2, Package, Plus, Trash2, X } from "lucide-react";
 import { CloudinaryUploadButton } from "@/components/CloudinaryUploadButton";
-import { Product3DViewer } from "@/components/Product3DViewer";
 import { authFetch } from "@/lib/api-client";
 import type { ProductAvailability, ProductItem } from "@/types/domain";
+
+const Product3DViewer = dynamic(
+  () => import("@/components/Product3DViewer").then((mod) => mod.Product3DViewer),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="h-64 w-full rounded-2xl border border-violet-500/30 bg-[#0B0C10] flex flex-col items-center justify-center gap-2 text-xs text-gray-300">
+        <Loader2 className="w-5 h-5 animate-spin text-violet-400" aria-hidden="true" />
+        <span>Loading 3D preview engine...</span>
+      </div>
+    ),
+  }
+);
 
 interface AdminProductsManagerProps {
   products: ProductItem[];
@@ -601,9 +614,11 @@ export function AdminProductsManager({
                     <button
                       type="button"
                       onClick={() => handleDelete(product.id)}
+                      aria-label={`Delete ${product.name}`}
+                      title={`Delete ${product.name}`}
                       className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-white/10 hover:border-rose-500/40 text-xs text-rose-300 transition cursor-pointer"
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
+                      <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                     </button>
                   </div>
                 </div>
