@@ -337,7 +337,10 @@ function MemberAreaContent() {
                                     ...prev,
                                     [proj.id]: {
                                       url: res.url,
-                                      type: res.resourceType,
+                                      type:
+                                        res.resourceType === "video"
+                                          ? "video"
+                                          : "image",
                                     },
                                   }))
                                 }

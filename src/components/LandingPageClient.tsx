@@ -7,6 +7,7 @@ import { collection, query, where } from "firebase/firestore";
 import { Navbar } from "@/components/Navbar";
 import { HeroSection } from "@/components/HeroSection";
 import { ServicesShowcase } from "@/components/ServicesShowcase";
+import { ProductsShowcase } from "@/components/ProductsShowcase";
 import { PortfolioShowcase } from "@/components/PortfolioShowcase";
 import { FeedbackAndLogosSection } from "@/components/FeedbackAndLogosSection";
 import { HireUsModal } from "@/components/HireUsModal";
@@ -15,16 +16,19 @@ import { getDashboardPathForRole, useAuth } from "@/context/AuthContext";
 import { getFirebaseDb } from "@/lib/firebase/client";
 import {
   normalizeFeedback,
+  normalizeProduct,
   normalizeProject,
   normalizeService,
   normalizeSiteSettings,
   sortByCreatedDesc,
+  sortProducts,
   sortServices,
   subscribeDoc,
   subscribeQuery,
 } from "@/lib/firebase/realtime";
 import type {
   FeedbackItem,
+  ProductItem,
   ProjectItem,
   PublicShowcasePayload,
   ServiceItem,
@@ -39,6 +43,9 @@ export function LandingPageClient({
   const { user } = useAuth();
   const [settings, setSettings] = useState<SiteSettings>(initialData.settings);
   const [services, setServices] = useState<ServiceItem[]>(initialData.services);
+  const [products, setProducts] = useState<ProductItem[]>(
+    initialData.products || []
+  );
   const [projects, setProjects] = useState<ProjectItem[]>(initialData.projects);
   const [feedback, setFeedback] = useState<FeedbackItem[]>(initialData.feedback);
   const [activeServiceId, setActiveServiceId] = useState(
@@ -48,6 +55,9 @@ export function LandingPageClient({
   const [preselectedServiceId, setPreselectedServiceId] = useState<string | undefined>(
     undefined
   );
+  const [preselectedProductSubject, setPreselectedProductSubject] = useState<
+    string | undefined
+  >(undefined);
   const [feedbackModalOpen, setFeedbackModalOpen] = useState(false);
   const [preselectedProjectId, setPreselectedProjectId] = useState<string | undefined>(
     undefined
@@ -86,6 +96,13 @@ export function LandingPageClient({
       }
     );
 
+    const unsubProducts = subscribeQuery<ProductItem>(
+      query(collection(db, "products"), where("published", "==", true)),
+      (items) => {
+        setProducts(sortProducts(items.map(normalizeProduct)));
+      }
+    );
+
     const unsubFeedback = subscribeQuery<FeedbackItem>(
       query(collection(db, "feedback"), where("status", "==", "approved")),
       (items) => {
@@ -97,6 +114,7 @@ export function LandingPageClient({
       unsubSettings();
       unsubServices();
       unsubProjects();
+      unsubProducts();
       unsubFeedback();
     };
   }, []);
@@ -128,9 +146,17 @@ export function LandingPageClient({
     !initialData.systemStatus.firebaseAdminConfigured ||
     !initialData.systemStatus.hasAdmins;
 
-  function openHireModal(serviceId?: string) {
+  function openHireModal(serviceId?: string, productSubject?: string) {
     setPreselectedServiceId(serviceId);
+    setPreselectedProductSubject(productSubject);
     setHireModalOpen(true);
+  }
+
+  function handleRequestProduct(product: ProductItem) {
+    const label = product.sku
+      ? `${product.name} (SKU: ${product.sku})`
+      : product.name;
+    openHireModal(undefined, label);
   }
 
   function openFeedbackModal(projectId?: string) {
@@ -177,6 +203,11 @@ export function LandingPageClient({
           activeServiceId={activeServiceId}
           onSelectService={setActiveServiceId}
           onHireForService={(id) => openHireModal(id)}
+        />
+
+        <ProductsShowcase
+          products={products}
+          onRequestProduct={handleRequestProduct}
         />
 
         <PortfolioShowcase
@@ -276,6 +307,7 @@ export function LandingPageClient({
         onClose={() => setHireModalOpen(false)}
         services={services}
         preselectedServiceId={preselectedServiceId}
+        preselectedSubject={preselectedProductSubject}
       />
 
       <FeedbackModal

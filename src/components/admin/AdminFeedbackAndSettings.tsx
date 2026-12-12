@@ -364,7 +364,8 @@ export function AdminFeedbackAndSettings({
                   setForm((prev) => ({
                     ...prev,
                     heroMediaUrl: res.url,
-                    heroMediaType: res.resourceType,
+                    heroMediaType:
+                      res.resourceType === "video" ? "video" : "image",
                   }))
                 }
               />

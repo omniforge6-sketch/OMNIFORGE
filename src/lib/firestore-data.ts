@@ -9,6 +9,7 @@ import { isFirebaseClientConfigured } from "@/lib/firebase/client";
 import { DEFAULT_SITE_SETTINGS } from "@/lib/constants";
 import type {
   FeedbackItem,
+  ProductItem,
   ProjectItem,
   PublicShowcasePayload,
   ServiceItem,
@@ -74,6 +75,7 @@ export async function getPublicShowcaseData(): Promise<PublicShowcasePayload> {
     settings: DEFAULT_SITE_SETTINGS,
     services: [],
     projects: [],
+    products: [],
     feedback: [],
     stats: {
       activeServices: 0,
@@ -100,6 +102,7 @@ export async function getPublicShowcaseData(): Promise<PublicShowcasePayload> {
       getSiteSettings(),
       db.collection("services").where("published", "==", true).get(),
       db.collection("projects").where("published", "==", true).get(),
+      db.collection("products").where("published", "==", true).get(),
       db.collection("feedback").where("status", "==", "approved").get(),
       hasAnyAdminInDb(),
     ]);
@@ -108,8 +111,14 @@ export async function getPublicShowcaseData(): Promise<PublicShowcasePayload> {
       setTimeout(() => reject(new Error("Firestore read timeout")), 6000)
     );
 
-    const [settings, servicesSnap, projectsSnap, feedbackSnap, hasAdmins] =
-      await Promise.race([queryPromise, timeoutPromise]);
+    const [
+      settings,
+      servicesSnap,
+      projectsSnap,
+      productsSnap,
+      feedbackSnap,
+      hasAdmins,
+    ] = await Promise.race([queryPromise, timeoutPromise]);
 
     const services = servicesSnap.docs
       .map((d) => {
@@ -142,6 +151,23 @@ export async function getPublicShowcaseData(): Promise<PublicShowcasePayload> {
         String(b.createdAt || "").localeCompare(String(a.createdAt || ""))
       );
 
+    const products = productsSnap.docs
+      .map((d) => {
+        const plain = toPlainValue(d.data()) as Partial<ProductItem>;
+        return {
+          ...(plain as Omit<ProductItem, "id">),
+          id: d.id,
+          images: Array.isArray(plain.images) ? plain.images : [],
+          specs: Array.isArray(plain.specs) ? plain.specs : [],
+          model3dUrl: plain.model3dUrl || "",
+        };
+      })
+      .sort((a, b) => {
+        const orderDiff = (a.order ?? 999) - (b.order ?? 999);
+        if (orderDiff !== 0) return orderDiff;
+        return String(b.createdAt || "").localeCompare(String(a.createdAt || ""));
+      });
+
     const feedback = feedbackSnap.docs
       .map((d) => {
         const plain = toPlainValue(d.data()) as Partial<FeedbackItem>;
@@ -169,6 +195,7 @@ export async function getPublicShowcaseData(): Promise<PublicShowcasePayload> {
       settings,
       services,
       projects,
+      products,
       feedback,
       stats: {
         activeServices: services.length,

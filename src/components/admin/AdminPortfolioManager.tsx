@@ -355,7 +355,7 @@ export function AdminPortfolioManager({
                       {
                         url: res.url,
                         publicId: res.publicId,
-                        type: res.resourceType,
+                        type: res.resourceType === "video" ? "video" : "image",
                       },
                     ],
                   }))

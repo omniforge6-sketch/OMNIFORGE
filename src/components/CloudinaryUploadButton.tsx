@@ -7,7 +7,8 @@ import { authFetch } from "@/lib/api-client";
 interface UploadedMedia {
   url: string;
   publicId?: string;
-  resourceType: "image" | "video";
+  resourceType: "image" | "video" | "raw";
+  fileName?: string;
 }
 
 interface CloudinaryUploadButtonProps {
@@ -16,6 +17,18 @@ interface CloudinaryUploadButtonProps {
   label?: string;
   onUploaded: (media: UploadedMedia) => void;
   className?: string;
+}
+
+function is3dModelFile(file: File): boolean {
+  const lower = file.name.toLowerCase();
+  return (
+    lower.endsWith(".glb") ||
+    lower.endsWith(".gltf") ||
+    lower.endsWith(".obj") ||
+    lower.endsWith(".usdz") ||
+    lower.endsWith(".fbx") ||
+    file.type.startsWith("model/")
+  );
 }
 
 export function CloudinaryUploadButton({
@@ -37,7 +50,6 @@ export function CloudinaryUploadButton({
     setError("");
 
     try {
-      // Attempt direct signed upload to Cloudinary first (handles large videos cleanly)
       const signRes = await authFetch("/api/cloudinary/sign", {
         method: "POST",
         body: JSON.stringify({ folder }),
@@ -52,7 +64,11 @@ export function CloudinaryUploadButton({
         form.append("signature", signData.signature);
         form.append("folder", signData.folder);
 
-        const resourceEndpoint = file.type.startsWith("video/") ? "video" : "image";
+        const resourceEndpoint = is3dModelFile(file)
+          ? "raw"
+          : file.type.startsWith("video/")
+            ? "video"
+            : "image";
         const uploadRes = await fetch(
           `https://api.cloudinary.com/v1_1/${signData.cloudName}/${resourceEndpoint}/upload`,
           { method: "POST", body: form }
@@ -62,13 +78,20 @@ export function CloudinaryUploadButton({
           throw new Error(uploadJson?.error?.message || "Cloudinary upload failed.");
         }
 
+        const mappedType: "image" | "video" | "raw" =
+          uploadJson.resource_type === "video"
+            ? "video"
+            : uploadJson.resource_type === "raw"
+              ? "raw"
+              : "image";
+
         onUploaded({
           url: uploadJson.secure_url,
           publicId: uploadJson.public_id,
-          resourceType: uploadJson.resource_type === "video" ? "video" : "image",
+          resourceType: mappedType,
+          fileName: file.name,
         });
       } else {
-        // Fallback to server proxy upload
         const formData = new FormData();
         formData.append("file", file);
         formData.append("folder", folder);
@@ -85,7 +108,13 @@ export function CloudinaryUploadButton({
         onUploaded({
           url: proxyJson.url,
           publicId: proxyJson.publicId,
-          resourceType: proxyJson.resourceType === "video" ? "video" : "image",
+          resourceType:
+            proxyJson.resourceType === "video"
+              ? "video"
+              : proxyJson.resourceType === "raw"
+                ? "raw"
+                : "image",
+          fileName: file.name,
         });
       }
     } catch (err) {
@@ -109,7 +138,7 @@ export function CloudinaryUploadButton({
         type="button"
         disabled={uploading}
         onClick={() => inputRef.current?.click()}
-        className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-violet-500/30 bg-violet-500/10 hover:bg-violet-500/20 text-xs font-medium text-violet-200 transition disabled:opacity-50 ${className}`}
+        className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-violet-500/30 bg-violet-500/10 hover:bg-violet-500/20 text-xs font-medium text-violet-200 transition disabled:opacity-50 cursor-pointer ${className}`}
       >
         {uploading ? (
           <Loader2 className="w-3.5 h-3.5 animate-spin" />

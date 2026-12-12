@@ -46,7 +46,7 @@ function configureCloudinary() {
 export interface CloudinaryUploadResult {
   url: string;
   publicId: string;
-  resourceType: "image" | "video";
+  resourceType: "image" | "video" | "raw";
   width?: number;
   height?: number;
   duration?: number;
@@ -56,7 +56,7 @@ export async function uploadBufferToCloudinary(
   buffer: Buffer,
   options?: {
     folder?: string;
-    resourceType?: "image" | "video" | "auto";
+    resourceType?: "image" | "video" | "raw" | "auto";
   }
 ): Promise<CloudinaryUploadResult> {
   if (!isCloudinaryConfigured()) {
@@ -82,10 +82,16 @@ export async function uploadBufferToCloudinary(
           reject(error || new Error("Cloudinary upload failed."));
           return;
         }
+        const mappedType: "image" | "video" | "raw" =
+          result.resource_type === "video"
+            ? "video"
+            : result.resource_type === "raw"
+              ? "raw"
+              : "image";
         resolve({
           url: result.secure_url,
           publicId: result.public_id,
-          resourceType: result.resource_type === "video" ? "video" : "image",
+          resourceType: mappedType,
           width: result.width,
           height: result.height,
           duration: result.duration,

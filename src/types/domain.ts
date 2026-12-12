@@ -153,10 +153,38 @@ export interface SiteSettings {
   updatedAt: string;
 }
 
+export type ProductAvailability =
+  | "in_stock"
+  | "made_to_order"
+  | "enterprise_quote";
+
+export interface ProductItem {
+  id: string;
+  name: string;
+  slug: string;
+  category: string;
+  sku: string;
+  price: string;
+  availability: ProductAvailability;
+  tagline: string;
+  description: string;
+  images: string[];
+  model3dUrl: string;
+  model3dFormat?: "glb" | "gltf" | "obj" | "image3d" | "";
+  specs: string[];
+  featured: boolean;
+  published: boolean;
+  order: number;
+  createdAt: string;
+  updatedAt: string;
+  createdBy: string;
+}
+
 export interface PublicShowcasePayload {
   settings: SiteSettings;
   services: ServiceItem[];
   projects: ProjectItem[];
+  products: ProductItem[];
   feedback: FeedbackItem[];
   stats: {
     activeServices: number;

@@ -10,6 +10,7 @@ import {
   LayoutDashboard,
   Loader2,
   MessageSquareQuote,
+  Package,
   Radio,
   Shield,
   Sparkles,
@@ -18,6 +19,7 @@ import { collection, query } from "firebase/firestore";
 import { RoleGuard } from "@/components/RoleGuard";
 import { DashboardShell, type DashboardTabItem } from "@/components/DashboardShell";
 import { AdminServicesManager } from "@/components/admin/AdminServicesManager";
+import { AdminProductsManager } from "@/components/admin/AdminProductsManager";
 import { AdminPortfolioManager } from "@/components/admin/AdminPortfolioManager";
 import { AdminRolesManager } from "@/components/admin/AdminRolesManager";
 import { AdminLeadsManager } from "@/components/admin/AdminLeadsManager";
@@ -29,10 +31,12 @@ import { getFirebaseDb } from "@/lib/firebase/client";
 import {
   normalizeFeedback,
   normalizeLead,
+  normalizeProduct,
   normalizeProject,
   normalizeService,
   normalizeSiteSettings,
   sortByCreatedDesc,
+  sortProducts,
   sortServices,
   subscribeDoc,
   subscribeQuery,
@@ -41,6 +45,7 @@ import type {
   AppUser,
   FeedbackItem,
   LeadItem,
+  ProductItem,
   ProjectItem,
   RoleAssignment,
   ServiceItem,
@@ -56,6 +61,7 @@ function AdminDashboardContent() {
   const [loading, setLoading] = useState(true);
   const [seeding, setSeeding] = useState(false);
   const [services, setServices] = useState<ServiceItem[]>([]);
+  const [products, setProducts] = useState<ProductItem[]>([]);
   const [projects, setProjects] = useState<ProjectItem[]>([]);
   const [leads, setLeads] = useState<LeadItem[]>([]);
   const [feedback, setFeedback] = useState<FeedbackItem[]>([]);
@@ -67,9 +73,10 @@ function AdminDashboardContent() {
 
   const loadFallbackFromApi = useCallback(async () => {
     try {
-      const [svcRes, projRes, leadsRes, fbRes, rolesRes, setRes] =
+      const [svcRes, prodRes, projRes, leadsRes, fbRes, rolesRes, setRes] =
         await Promise.all([
           authFetch("/api/services?all=true"),
+          authFetch("/api/products?all=true"),
           authFetch("/api/projects?all=true"),
           authFetch("/api/leads"),
           authFetch("/api/feedback?scope=all"),
@@ -77,9 +84,10 @@ function AdminDashboardContent() {
           authFetch("/api/admin/settings"),
         ]);
 
-      const [svcData, projData, leadsData, fbData, rolesData, setData] =
+      const [svcData, prodData, projData, leadsData, fbData, rolesData, setData] =
         await Promise.all([
           svcRes.json(),
+          prodRes.json(),
           projRes.json(),
           leadsRes.json(),
           fbRes.json(),
@@ -88,6 +96,7 @@ function AdminDashboardContent() {
         ]);
 
       setServices(svcData.services || []);
+      setProducts(prodData.products || []);
       setProjects(projData.projects || []);
       setLeads(leadsData.leads || []);
       setFeedback(fbData.feedback || []);
@@ -115,7 +124,7 @@ function AdminDashboardContent() {
 
     const markReady = (key: string) => {
       settled.add(key);
-      if (settled.size >= 7 && !cancelled) {
+      if (settled.size >= 8 && !cancelled) {
         setLoading(false);
       }
     };
@@ -148,6 +157,17 @@ function AdminDashboardContent() {
         if (!cancelled) {
           setProjects(sortByCreatedDesc(items.map(normalizeProject)));
           markReady("projects");
+        }
+      },
+      handleListenerError
+    );
+
+    const unsubProducts = subscribeQuery<ProductItem>(
+      query(collection(db, "products")),
+      (items) => {
+        if (!cancelled) {
+          setProducts(sortProducts(items.map(normalizeProduct)));
+          markReady("products");
         }
       },
       handleListenerError
@@ -228,6 +248,7 @@ function AdminDashboardContent() {
     return () => {
       cancelled = true;
       unsubServices();
+      unsubProducts();
       unsubProjects();
       unsubLeads();
       unsubFeedback();
@@ -269,6 +290,12 @@ function AdminDashboardContent() {
       id: "services",
       label: "Services",
       icon: <Layers className="w-4 h-4" />,
+    },
+    {
+      id: "products",
+      label: "Our Products",
+      icon: <Package className="w-4 h-4" />,
+      badge: products.length,
     },
     {
       id: "portfolio",
@@ -338,6 +365,11 @@ function AdminDashboardContent() {
                     tab: "services",
                   },
                   {
+                    label: "Enterprise Products",
+                    value: products.length,
+                    tab: "products",
+                  },
+                  {
                     label: "Portfolio Builds",
                     value: projects.length,
                     tab: "portfolio",
@@ -346,11 +378,6 @@ function AdminDashboardContent() {
                     label: "Client Leads",
                     value: leads.length,
                     tab: "leads",
-                  },
-                  {
-                    label: "Privileged Emails",
-                    value: assignments.length,
-                    tab: "roles",
                   },
                 ].map((kpi) => (
                   <button
@@ -477,6 +504,13 @@ function AdminDashboardContent() {
           {activeTab === "services" && (
             <AdminServicesManager
               services={services}
+              onRefresh={handleRefresh}
+            />
+          )}
+
+          {activeTab === "products" && (
+            <AdminProductsManager
+              products={products}
               onRefresh={handleRefresh}
             />
           )}

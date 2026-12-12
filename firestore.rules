@@ -47,6 +47,12 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // Dynamic enterprise products catalog
+    match /products/{productId} {
+      allow read: if resource.data.published == true || isAdmin() || isMember();
+      allow write: if isAdmin();
+    }
+
     // Portfolio projects
     match /projects/{projectId} {
       allow read: if resource.data.published == true || isAdmin() || isMember();

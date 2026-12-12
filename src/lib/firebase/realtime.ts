@@ -13,6 +13,7 @@ import { DEFAULT_SITE_SETTINGS } from "@/lib/constants";
 import type {
   FeedbackItem,
   LeadItem,
+  ProductItem,
   ProjectItem,
   ServiceItem,
   SiteSettings,
@@ -146,6 +147,23 @@ export function normalizeSiteSettings(
 
 export function sortServices(list: ServiceItem[]): ServiceItem[] {
   return [...list].sort((a, b) => (a.order ?? 999) - (b.order ?? 999));
+}
+
+export function normalizeProduct(raw: ProductItem): ProductItem {
+  return {
+    ...raw,
+    images: Array.isArray(raw.images) ? raw.images : [],
+    specs: Array.isArray(raw.specs) ? raw.specs : [],
+    model3dUrl: raw.model3dUrl || "",
+  };
+}
+
+export function sortProducts(list: ProductItem[]): ProductItem[] {
+  return [...list].sort((a, b) => {
+    const orderDiff = (a.order ?? 999) - (b.order ?? 999);
+    if (orderDiff !== 0) return orderDiff;
+    return String(b.createdAt || "").localeCompare(String(a.createdAt || ""));
+  });
 }
 
 export function sortByCreatedDesc<T extends { createdAt?: string }>(

@@ -15,6 +15,7 @@ export default async function HomePage() {
       settings: DEFAULT_SITE_SETTINGS,
       services: [],
       projects: [],
+      products: [],
       feedback: [],
       stats: {
         activeServices: 0,

@@ -27,12 +27,22 @@ export async function POST(req: NextRequest) {
 
     const arrayBuffer = await file.arrayBuffer();
     const buffer = Buffer.from(arrayBuffer);
+    const lowerName = file.name.toLowerCase();
+    const is3dModel =
+      lowerName.endsWith(".glb") ||
+      lowerName.endsWith(".gltf") ||
+      lowerName.endsWith(".obj") ||
+      lowerName.endsWith(".usdz") ||
+      lowerName.endsWith(".fbx") ||
+      file.type.startsWith("model/");
 
-    const resourceType = file.type.startsWith("video/")
-      ? "video"
-      : file.type.startsWith("image/")
-        ? "image"
-        : "auto";
+    const resourceType = is3dModel
+      ? "raw"
+      : file.type.startsWith("video/")
+        ? "video"
+        : file.type.startsWith("image/")
+          ? "image"
+          : "auto";
 
     const result = await uploadBufferToCloudinary(buffer, {
       folder: folder || "projects",

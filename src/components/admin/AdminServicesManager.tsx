@@ -300,7 +300,8 @@ export function AdminServicesManager({
                     setForm((prev) => ({
                       ...prev,
                       mediaUrl: res.url,
-                      mediaType: res.resourceType,
+                      mediaType:
+                        res.resourceType === "video" ? "video" : "image",
                     }))
                   }
                 />

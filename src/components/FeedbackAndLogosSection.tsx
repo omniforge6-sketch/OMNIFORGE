@@ -75,7 +75,7 @@ export function FeedbackAndLogosSection({
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
             <div>
               <span className="text-xs font-mono uppercase tracking-[0.16em] text-violet-400">
-                04 / Client Feedback
+                05 / Client Feedback
               </span>
               <h2 className="mt-2 font-display text-3xl sm:text-4xl font-bold text-white">
                 Verified Reviews & Outcomes

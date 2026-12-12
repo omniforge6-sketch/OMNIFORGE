@@ -11,6 +11,7 @@ interface HireUsModalProps {
   onClose: () => void;
   services: ServiceItem[];
   preselectedServiceId?: string;
+  preselectedSubject?: string;
 }
 
 const BUDGET_OPTIONS = [
@@ -33,6 +34,7 @@ export function HireUsModal({
   onClose,
   services,
   preselectedServiceId,
+  preselectedSubject,
 }: HireUsModalProps) {
   const { user } = useAuth();
   const [clientName, setClientName] = useState("");
@@ -65,6 +67,20 @@ export function HireUsModal({
       );
     }
   }, [open, preselectedServiceId]);
+
+  useEffect(() => {
+    if (!open) return;
+    if (preselectedSubject) {
+      setCustomService(preselectedSubject);
+      setRequirements((prev) =>
+        prev.trim()
+          ? prev
+          : `Requesting enterprise details / order quote for: ${preselectedSubject}\n`
+      );
+    } else {
+      setCustomService("");
+    }
+  }, [open, preselectedSubject]);
 
   if (!open) return null;
 
