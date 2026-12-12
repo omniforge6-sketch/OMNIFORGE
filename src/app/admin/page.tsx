@@ -421,7 +421,7 @@ function AdminDashboardContent() {
         <>
           {activeTab === "overview" && (
             <div className="space-y-6">
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
                 {[
                   {
                     label: "Live Services",
@@ -448,10 +448,10 @@ function AdminDashboardContent() {
                     key={kpi.label}
                     type="button"
                     onClick={() => setActiveTab(kpi.tab)}
-                    className="rounded-2xl border border-white/[0.08] bg-[#11131A] hover:border-violet-500/50 p-4 sm:p-5 text-left transition cursor-pointer"
+                    className="rounded-xl sm:rounded-2xl border border-white/[0.08] bg-[#11131A] hover:border-violet-500/50 p-3 sm:p-5 text-left transition cursor-pointer"
                   >
-                    <p className="text-xs text-gray-400">{kpi.label}</p>
-                    <p className="mt-2 font-display text-2xl sm:text-3xl font-bold text-white">
+                    <p className="text-[11px] sm:text-xs text-gray-400">{kpi.label}</p>
+                    <p className="mt-1 sm:mt-2 font-display text-xl sm:text-3xl font-bold text-white tabular-nums">
                       {kpi.value}
                     </p>
                   </button>

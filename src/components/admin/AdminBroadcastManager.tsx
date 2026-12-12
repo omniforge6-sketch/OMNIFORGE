@@ -228,58 +228,58 @@ export function AdminBroadcastManager({
       </div>
 
       {/* Live Audience Counters */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
+      <div className="grid grid-cols-3 gap-2 sm:gap-4">
         <button
           type="button"
           onClick={() => setAudience("active_clients")}
-          className={`rounded-2xl border p-4 text-left transition cursor-pointer ${
+          className={`rounded-xl sm:rounded-2xl border p-2.5 sm:p-4 text-left transition cursor-pointer ${
             audience === "active_clients"
               ? "border-violet-500 bg-violet-600/15"
               : "border-white/[0.08] bg-[#11131A] hover:border-white/20"
           }`}
         >
-          <p className="text-xs text-gray-400">Active Registered Clients</p>
-          <p className="mt-1.5 font-display text-2xl sm:text-3xl font-bold text-white">
+          <p className="text-[10px] sm:text-xs text-gray-400 leading-tight">Active Clients</p>
+          <p className="mt-1 sm:mt-1.5 font-display text-lg sm:text-3xl font-bold text-white tabular-nums">
             {activeClientEmails.length}
           </p>
-          <p className="mt-1 text-[11px] text-violet-300">
-            Signed-in client accounts (Live DB)
+          <p className="mt-0.5 sm:mt-1 text-[9px] sm:text-[11px] text-violet-300 truncate">
+            Live Accounts
           </p>
         </button>
 
         <button
           type="button"
           onClick={() => setAudience("clients_and_leads")}
-          className={`rounded-2xl border p-4 text-left transition cursor-pointer ${
+          className={`rounded-xl sm:rounded-2xl border p-2.5 sm:p-4 text-left transition cursor-pointer ${
             audience === "clients_and_leads"
               ? "border-violet-500 bg-violet-600/15"
               : "border-white/[0.08] bg-[#11131A] hover:border-white/20"
           }`}
         >
-          <p className="text-xs text-gray-400">Clients + Hire-Us Leads</p>
-          <p className="mt-1.5 font-display text-2xl sm:text-3xl font-bold text-white">
+          <p className="text-[10px] sm:text-xs text-gray-400 leading-tight">Clients + Leads</p>
+          <p className="mt-1 sm:mt-1.5 font-display text-lg sm:text-3xl font-bold text-white tabular-nums">
             {clientsAndLeadsEmails.length}
           </p>
-          <p className="mt-1 text-[11px] text-emerald-300">
-            Includes {leadEmails.length} inquiry email(s)
+          <p className="mt-0.5 sm:mt-1 text-[9px] sm:text-[11px] text-emerald-300 truncate">
+            +{leadEmails.length} Leads
           </p>
         </button>
 
         <button
           type="button"
           onClick={() => setAudience("all_users")}
-          className={`rounded-2xl border p-4 text-left transition cursor-pointer ${
+          className={`rounded-xl sm:rounded-2xl border p-2.5 sm:p-4 text-left transition cursor-pointer ${
             audience === "all_users"
               ? "border-violet-500 bg-violet-600/15"
               : "border-white/[0.08] bg-[#11131A] hover:border-white/20"
           }`}
         >
-          <p className="text-xs text-gray-400">All Registered Users</p>
-          <p className="mt-1.5 font-display text-2xl sm:text-3xl font-bold text-white">
+          <p className="text-[10px] sm:text-xs text-gray-400 leading-tight">All Users</p>
+          <p className="mt-1 sm:mt-1.5 font-display text-lg sm:text-3xl font-bold text-white tabular-nums">
             {allUserEmails.length}
           </p>
-          <p className="mt-1 text-[11px] text-cyan-300">
-            Clients, Members &amp; Admins
+          <p className="mt-0.5 sm:mt-1 text-[9px] sm:text-[11px] text-cyan-300 truncate">
+            Clients + Team
           </p>
         </button>
       </div>

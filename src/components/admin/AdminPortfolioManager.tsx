@@ -522,9 +522,9 @@ export function AdminPortfolioManager({
         </form>
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-2 gap-2.5 sm:gap-4">
         {projects.length === 0 ? (
-          <div className="md:col-span-2 rounded-2xl border border-dashed border-white/15 bg-[#11131A] p-8 text-center text-sm text-gray-400">
+          <div className="col-span-2 rounded-2xl border border-dashed border-white/15 bg-[#11131A] p-8 text-center text-sm text-gray-400">
             No portfolio projects yet. Click &ldquo;Add Project Showcase&rdquo; above.
           </div>
         ) : (
@@ -535,10 +535,10 @@ export function AdminPortfolioManager({
             return (
               <div
                 key={proj.id}
-                className="rounded-2xl border border-white/[0.08] bg-[#11131A] overflow-hidden flex flex-col justify-between"
+                className="rounded-xl sm:rounded-2xl border border-white/[0.08] bg-[#11131A] overflow-hidden flex flex-col justify-between"
               >
                 <div>
-                  <div className="h-36 bg-[#0B0C10] border-b border-white/[0.06] relative flex items-center justify-center">
+                  <div className="h-24 sm:h-36 bg-[#0B0C10] border-b border-white/[0.06] relative flex items-center justify-center">
                     {thumb?.url ? (
                       thumb.type === "video" ? (
                         <video
@@ -550,17 +550,19 @@ export function AdminPortfolioManager({
                         <img
                           src={thumb.url}
                           alt={proj.title}
+                          loading="lazy"
+                          decoding="async"
                           className="w-full h-full object-cover"
                         />
                       )
                     ) : (
-                      <ImageIcon className="w-7 h-7 text-gray-600" />
+                      <ImageIcon className="w-6 h-6 sm:w-7 sm:h-7 text-gray-600" aria-hidden="true" />
                     )}
-                    <span className="absolute left-3 top-3 rounded-full bg-black/75 border border-white/10 px-2.5 py-0.5 text-[10px] font-medium text-violet-300">
+                    <span className="absolute left-2 top-2 sm:left-3 sm:top-3 rounded-full bg-black/75 border border-white/10 px-2 py-0.5 text-[9px] sm:text-[10px] font-medium text-violet-300 truncate max-w-[85px] sm:max-w-none">
                       {proj.category}
                     </span>
                     <span
-                      className={`absolute right-3 top-3 rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
+                      className={`absolute right-2 top-2 sm:right-3 sm:top-3 rounded-full px-1.5 sm:px-2.5 py-0.5 text-[9px] sm:text-[10px] font-semibold ${
                         proj.published
                           ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"
                           : "bg-amber-500/20 text-amber-300 border border-amber-500/30"
@@ -570,32 +572,32 @@ export function AdminPortfolioManager({
                     </span>
                   </div>
 
-                  <div className="p-4 space-y-1.5">
-                    <h3 className="font-display text-base font-bold text-white">
+                  <div className="p-2.5 sm:p-4 space-y-1">
+                    <h3 className="font-display text-xs sm:text-base font-bold text-white truncate">
                       {proj.title}
                     </h3>
-                    <p className="text-xs text-gray-400 line-clamp-2">{proj.summary}</p>
-                    <div className="flex flex-wrap items-center gap-3 pt-1 text-[11px] text-gray-500">
-                      <span>{proj.media?.length || 0} media files</span>
-                      <span className="inline-flex items-center gap-1 text-amber-300">
-                        <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
-                        {linkedCount} linked reviews
+                    <p className="text-[10px] sm:text-xs text-gray-400 line-clamp-2">{proj.summary}</p>
+                    <div className="flex flex-wrap items-center gap-2 sm:gap-3 pt-0.5 text-[10px] sm:text-[11px] text-gray-400">
+                      <span>{proj.media?.length || 0} media</span>
+                      <span className="inline-flex items-center gap-1 text-amber-300 tabular-nums">
+                        <Star className="w-3 h-3 fill-amber-400 text-amber-400" aria-hidden="true" />
+                        {linkedCount}
                       </span>
                     </div>
                   </div>
                 </div>
 
-                <div className="px-4 py-3 border-t border-white/[0.06] flex items-center justify-between">
-                  <span className="text-[11px] text-gray-500 capitalize">
+                <div className="px-2.5 py-2 sm:px-4 sm:py-3 border-t border-white/[0.06] flex items-center justify-between gap-1">
+                  <span className="text-[10px] sm:text-[11px] text-gray-400 capitalize truncate">
                     {proj.status.replace("_", " ")}
                   </span>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-1.5 sm:gap-2">
                     <button
                       type="button"
                       onClick={() => openEdit(proj)}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-white/10 hover:border-violet-500/40 text-xs text-gray-200 transition cursor-pointer"
+                      className="inline-flex items-center gap-1 px-2 py-1 sm:px-3 sm:py-1.5 rounded-lg border border-white/10 hover:border-violet-500/40 text-[11px] sm:text-xs text-gray-200 transition cursor-pointer"
                     >
-                      <Edit3 className="w-3.5 h-3.5" />
+                      <Edit3 className="w-3 h-3 sm:w-3.5 sm:h-3.5" aria-hidden="true" />
                       Edit
                     </button>
                     <button
@@ -603,9 +605,9 @@ export function AdminPortfolioManager({
                       onClick={() => handleDelete(proj.id)}
                       aria-label={`Delete ${proj.title}`}
                       title={`Delete ${proj.title}`}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-white/10 hover:border-rose-500/40 text-xs text-rose-300 transition cursor-pointer"
+                      className="inline-flex items-center gap-1 px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-lg border border-white/10 hover:border-rose-500/40 text-[11px] sm:text-xs text-rose-300 transition cursor-pointer"
                     >
-                      <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      <Trash2 className="w-3 h-3 sm:w-3.5 sm:h-3.5" aria-hidden="true" />
                     </button>
                   </div>
                 </div>

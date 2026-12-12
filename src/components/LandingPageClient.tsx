@@ -3,7 +3,16 @@
 import React, { useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { ArrowUpRight, ShieldCheck, Sparkles } from "lucide-react";
+import {
+  ArrowUpRight,
+  FolderKanban,
+  Layers,
+  MessageSquarePlus,
+  Package,
+  ShieldCheck,
+  Sparkles,
+  UserCheck,
+} from "lucide-react";
 import { collection, query, where } from "firebase/firestore";
 import { Navbar } from "@/components/Navbar";
 import { HeroSection } from "@/components/HeroSection";
@@ -234,41 +243,43 @@ export function LandingPageClient({
         />
 
         {/* High-Impact Bottom Hire Us CTA */}
-        <section className="py-12 sm:py-16 lg:py-20">
-          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-            <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl border border-violet-500/30 bg-gradient-to-br from-violet-950/50 via-[#11131A] to-[#0B0C10] p-6 sm:p-14 text-center">
+        <section className="py-7 sm:py-16 lg:py-20">
+          <div className="mx-auto max-w-7xl px-3 sm:px-6 lg:px-8">
+            <div className="relative overflow-hidden rounded-xl sm:rounded-3xl border border-violet-500/30 bg-gradient-to-br from-violet-950/50 via-[#11131A] to-[#0B0C10] p-4 sm:p-14 text-center">
               <div className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 h-64 w-64 rounded-full bg-violet-600/25 blur-[90px]" />
-              <div className="relative max-w-2xl mx-auto space-y-4 sm:space-y-5">
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-violet-400/30 bg-violet-500/15 px-3.5 py-1 text-xs font-semibold text-violet-200">
-                  <Sparkles className="w-3.5 h-3.5" />
+              <div className="relative max-w-2xl mx-auto space-y-3 sm:space-y-5">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-violet-400/30 bg-violet-500/15 px-3 py-0.5 sm:px-3.5 sm:py-1 text-[10px] sm:text-xs font-semibold text-violet-200">
+                  <Sparkles className="w-3 h-3 sm:w-3.5 sm:h-3.5" aria-hidden="true" />
                   Ready to Launch?
                 </span>
-                <h2 className="font-display text-2xl sm:text-4xl font-bold text-white leading-tight text-balance">
+                <h2 className="font-display text-lg sm:text-4xl font-bold text-white leading-tight text-balance">
                   Turn your next hardware, web, video, or spatial project into reality.
                 </h2>
-                <p className="text-sm sm:text-base text-gray-300">
+                <p className="text-xs sm:text-base text-gray-300">
                   Share your requirements in 60 seconds. Our team receives an instant
                   email alert and routes your brief into our collaboration hub.
                 </p>
-                <div className="pt-2 flex flex-col sm:flex-row flex-wrap justify-center gap-3 sm:gap-4">
+                <div className="pt-1 grid grid-cols-2 sm:flex sm:flex-wrap justify-center gap-2 sm:gap-4">
                   <button
                     type="button"
                     onClick={() => openHireModal()}
-                    className="inline-flex items-center justify-center gap-2 px-6 sm:px-7 py-3 sm:py-3.5 rounded-2xl bg-violet-600 hover:bg-violet-500 text-sm sm:text-base font-semibold text-white shadow-[0_0_32px_rgba(124,58,237,0.5)] transition cursor-pointer"
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 sm:px-7 sm:py-3.5 rounded-xl sm:rounded-2xl bg-violet-600 hover:bg-violet-500 text-xs sm:text-base font-semibold text-white shadow-[0_0_24px_rgba(124,58,237,0.45)] transition cursor-pointer"
                   >
                     Hire Us Now
-                    <ArrowUpRight className="w-4 h-4" />
+                    <ArrowUpRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
                   </button>
                   <Link
                     href={user ? getDashboardPathForRole(user.role) : "/login"}
-                    className="inline-flex items-center justify-center gap-2 px-6 py-3 sm:py-3.5 rounded-2xl border border-white/15 bg-white/[0.04] hover:bg-white/[0.08] text-sm font-medium text-gray-200 transition"
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 sm:px-6 sm:py-3.5 rounded-xl sm:rounded-2xl border border-white/15 bg-white/[0.04] hover:bg-white/[0.08] text-xs sm:text-sm font-medium text-gray-200 transition"
                   >
-                    <ShieldCheck className="w-4 h-4 text-violet-400" />
-                    {user
-                      ? user.role === "client"
-                        ? "Track Services & Settings"
-                        : "Open My Portal"
-                      : "Client & Team Sign In"}
+                    <ShieldCheck className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-violet-400 shrink-0" aria-hidden="true" />
+                    <span className="truncate">
+                      {user
+                        ? user.role === "client"
+                          ? "Track Portal"
+                          : "My Portal"
+                        : "Sign In"}
+                    </span>
                   </Link>
                 </div>
               </div>
@@ -277,22 +288,22 @@ export function LandingPageClient({
         </section>
       </main>
 
-      <footer className="border-t border-white/[0.06] py-8 sm:py-10 pb-[max(2rem,env(safe-area-inset-bottom))] text-xs text-gray-400">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="flex flex-col sm:flex-row items-center gap-2.5 sm:gap-3 text-center sm:text-left">
+      <footer className="border-t border-white/[0.06] py-6 sm:py-10 pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-10 text-[11px] sm:text-xs text-gray-400">
+        <div className="mx-auto max-w-7xl px-3 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-3 sm:gap-4">
+          <div className="flex flex-col sm:flex-row items-center gap-2 sm:gap-3 text-center sm:text-left">
             <img
               src={settings.brandLogoUrl || "/logo-mark.png"}
               alt={settings.brandName}
               loading="lazy"
               decoding="async"
-              className="w-7 h-7 rounded-lg object-cover border border-white/10 shrink-0"
+              className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg object-cover border border-white/10 shrink-0"
             />
             <p>
               © {new Date().getFullYear()} {settings.brandName} —
-              Everything Services. Dynamic Multi-Service Studio Platform.
+              Everything Services.
             </p>
           </div>
-          <div className="flex flex-wrap items-center justify-center sm:justify-end gap-x-5 gap-y-2.5">
+          <div className="flex flex-wrap items-center justify-center sm:justify-end gap-x-4 sm:gap-x-5 gap-y-2">
             <Link href="/login" className="hover:text-white transition">
               Sign In
             </Link>
@@ -311,6 +322,51 @@ export function LandingPageClient({
           </div>
         </div>
       </footer>
+
+      {/* Flipkart-style Slim Mobile Bottom App Bar (<= 5 items) */}
+      <nav
+        aria-label="Mobile quick navigation"
+        className="md:hidden fixed bottom-0 inset-x-0 z-40 border-t border-white/10 bg-[#0B0C10]/95 backdrop-blur-xl backdrop-saturate-150 pb-[env(safe-area-inset-bottom)]"
+      >
+        <div className="grid grid-cols-5 h-14 max-w-md mx-auto">
+          <a
+            href="#services"
+            className="flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium text-gray-300 hover:text-violet-300 transition"
+          >
+            <Layers className="w-4 h-4 text-violet-400" aria-hidden="true" />
+            <span>Services</span>
+          </a>
+          <a
+            href="#portfolio"
+            className="flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium text-gray-300 hover:text-violet-300 transition"
+          >
+            <FolderKanban className="w-4 h-4 text-gray-300" aria-hidden="true" />
+            <span>Portfolio</span>
+          </a>
+          <a
+            href="#products"
+            className="flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium text-gray-300 hover:text-violet-300 transition"
+          >
+            <Package className="w-4 h-4 text-gray-300" aria-hidden="true" />
+            <span>Products</span>
+          </a>
+          <button
+            type="button"
+            onClick={() => openHireModal()}
+            className="flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold text-violet-300 hover:text-violet-200 transition cursor-pointer"
+          >
+            <MessageSquarePlus className="w-4 h-4 text-violet-400" aria-hidden="true" />
+            <span>Hire Us</span>
+          </button>
+          <Link
+            href={user ? getDashboardPathForRole(user.role) : "/login"}
+            className="flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium text-gray-300 hover:text-violet-300 transition"
+          >
+            <UserCheck className="w-4 h-4 text-gray-300" aria-hidden="true" />
+            <span>{user ? "Account" : "Sign In"}</span>
+          </Link>
+        </div>
+      </nav>
 
       {hireModalOpen && (
         <HireUsModal

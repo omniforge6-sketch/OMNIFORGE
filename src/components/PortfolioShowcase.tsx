@@ -61,35 +61,34 @@ export function PortfolioShowcase({
   return (
     <section
       id="portfolio"
-      className="scroll-mt-16 sm:scroll-mt-20 py-12 sm:py-16 lg:py-20 border-b border-white/[0.06]"
+      className="scroll-mt-14 sm:scroll-mt-20 py-7 sm:py-16 lg:py-20 border-b border-white/[0.06]"
     >
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8 sm:mb-10">
+      <div className="mx-auto max-w-7xl px-3 sm:px-6 lg:px-8">
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-2 sm:gap-4 mb-4 sm:mb-10">
           <div>
-            <span className="text-xs font-mono uppercase tracking-[0.16em] text-violet-400">
+            <span className="text-[10px] sm:text-xs font-mono uppercase tracking-[0.16em] text-violet-400">
               03 / Selected Showcase
             </span>
-            <h2 className="mt-2 font-display text-2xl sm:text-4xl font-bold text-white text-balance">
+            <h2 className="mt-1 sm:mt-2 font-display text-lg sm:text-4xl font-bold text-white text-balance">
               Projects Built Across Hardware, Code & Space
             </h2>
-            <p className="mt-2 max-w-2xl text-sm sm:text-base text-gray-400">
-              Photos and videos hosted on Cloudinary, linked dynamically to client
-              feedback and service categories.
+            <p className="mt-1 sm:mt-2 max-w-2xl text-[11px] sm:text-base text-gray-400">
+              Dynamic media hosted on Cloudinary with linked verified client feedback.
             </p>
           </div>
           {user?.role === "admin" && (
             <Link
               href="/admin?tab=portfolio"
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-violet-500/40 bg-violet-500/10 text-xs font-semibold text-violet-200 hover:bg-violet-500/20 transition self-start"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 sm:px-4 sm:py-2 rounded-lg sm:rounded-xl border border-violet-500/40 bg-violet-500/10 text-[11px] sm:text-xs font-semibold text-violet-200 hover:bg-violet-500/20 transition self-start"
             >
               Add / Edit Projects
-              <ArrowUpRight className="w-3.5 h-3.5" />
+              <ArrowUpRight className="w-3 h-3 sm:w-3.5 sm:h-3.5" aria-hidden="true" />
             </Link>
           )}
         </div>
 
         {/* Category Filter Pills */}
-        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar sm:flex-wrap -mx-4 px-4 sm:mx-0 sm:px-0 pb-1 mb-6 sm:mb-8">
+        <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar sm:flex-wrap -mx-3 px-3 sm:mx-0 sm:px-0 pb-1 mb-4 sm:mb-8">
           {categories.map((category) => {
             const active = selectedCategory === category;
             return (
@@ -98,7 +97,7 @@ export function PortfolioShowcase({
                 type="button"
                 aria-pressed={active}
                 onClick={() => setSelectedCategory(category)}
-                className={`shrink-0 px-4 py-2 rounded-full text-xs font-semibold border transition cursor-pointer ${
+                className={`shrink-0 px-3 py-1.5 sm:px-4 sm:py-2 rounded-full text-[11px] sm:text-xs font-semibold border transition cursor-pointer ${
                   active
                     ? "border-violet-500 bg-violet-600 text-white shadow-[0_0_20px_rgba(124,58,237,0.35)]"
                     : "border-white/10 bg-[#11131A] text-gray-400 hover:text-white hover:border-white/25"
@@ -111,20 +110,20 @@ export function PortfolioShowcase({
         </div>
 
         {filteredProjects.length === 0 ? (
-          <div className="rounded-3xl border border-dashed border-white/15 bg-[#11131A]/70 p-12 text-center space-y-3">
-            <FolderKanban className="w-9 h-9 text-violet-400 mx-auto" />
-            <h3 className="font-display text-xl font-semibold text-white">
+          <div className="rounded-2xl sm:rounded-3xl border border-dashed border-white/15 bg-[#11131A]/70 p-8 sm:p-12 text-center space-y-2.5 sm:space-y-3">
+            <FolderKanban className="w-7 h-7 sm:w-9 sm:h-9 text-violet-400 mx-auto" />
+            <h3 className="font-display text-base sm:text-xl font-semibold text-white">
               {projects.length === 0
                 ? "No Portfolio Projects Published Yet"
                 : `No Projects in "${selectedCategory}" Yet`}
             </h3>
-            <p className="text-sm text-gray-400 max-w-md mx-auto">
+            <p className="text-xs sm:text-sm text-gray-400 max-w-md mx-auto">
               Admins can upload photos, videos, client logos, and case descriptions
               directly from the Admin Portfolio Manager.
             </p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
+          <div className="grid grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-6">
             {filteredProjects.map((project) => {
               const primaryMedia = project.media?.[0];
               const projectReviews = getProjectFeedback(project.id);
@@ -139,7 +138,7 @@ export function PortfolioShowcase({
               return (
                 <article
                   key={project.id}
-                  className="group rounded-3xl border border-white/[0.08] bg-[#11131A] overflow-hidden hover:border-violet-500/50 hover:shadow-[0_12px_36px_rgba(0,0,0,0.4)] transition duration-200 motion-reduce:transition-none"
+                  className="group rounded-xl sm:rounded-3xl border border-white/[0.08] bg-[#11131A] overflow-hidden hover:border-violet-500/50 hover:shadow-[0_12px_36px_rgba(0,0,0,0.4)] transition duration-200 motion-reduce:transition-none"
                 >
                   <button
                     type="button"
@@ -150,7 +149,7 @@ export function PortfolioShowcase({
                     className="w-full h-full flex flex-col justify-between text-left cursor-pointer focus:outline-none"
                   >
                     <div className="w-full">
-                      <div className="relative aspect-[16/10] bg-[#0B0C10] overflow-hidden border-b border-white/[0.06]">
+                      <div className="relative aspect-[4/3] sm:aspect-[16/10] bg-[#0B0C10] overflow-hidden border-b border-white/[0.06]">
                         {primaryMedia?.url ? (
                           primaryMedia.type === "video" ? (
                             <div className="relative w-full h-full">
@@ -162,8 +161,8 @@ export function PortfolioShowcase({
                                 preload="metadata"
                                 className="w-full h-full object-cover group-hover:scale-105 motion-reduce:group-hover:scale-100 transition duration-500"
                               />
-                              <span className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-full bg-black/70 border border-white/15 px-2.5 py-1 text-[10px] font-semibold text-white">
-                                <Play className="w-3 h-3 text-violet-400 fill-violet-400" aria-hidden="true" />
+                              <span className="absolute right-2 top-2 sm:right-3 sm:top-3 inline-flex items-center gap-1 rounded-full bg-black/75 border border-white/15 px-2 py-0.5 sm:px-2.5 sm:py-1 text-[9px] sm:text-[10px] font-semibold text-white">
+                                <Play className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-violet-400 fill-violet-400" aria-hidden="true" />
                                 Video
                               </span>
                             </div>
@@ -177,56 +176,56 @@ export function PortfolioShowcase({
                             />
                           )
                         ) : (
-                          <div className="w-full h-full flex flex-col items-center justify-center text-gray-400 gap-2 bg-gradient-to-br from-[#141722] to-[#0B0C10]">
-                            <ImageIcon className="w-8 h-8 text-violet-500/50" aria-hidden="true" />
-                            <span className="text-[11px] font-mono uppercase tracking-wider text-gray-400">
+                          <div className="w-full h-full flex flex-col items-center justify-center text-gray-400 gap-1.5 bg-gradient-to-br from-[#141722] to-[#0B0C10]">
+                            <ImageIcon className="w-6 h-6 sm:w-8 sm:h-8 text-violet-500/50" aria-hidden="true" />
+                            <span className="text-[10px] sm:text-[11px] font-mono uppercase tracking-wider text-gray-400">
                               {project.category}
                             </span>
                           </div>
                         )}
 
-                        <span className="absolute left-3 top-3 rounded-full bg-[#0B0C10]/85 backdrop-blur-md border border-white/10 px-3 py-1 text-[11px] font-medium text-violet-300">
+                        <span className="absolute left-2 top-2 sm:left-3 sm:top-3 rounded-full bg-[#0B0C10]/85 backdrop-blur-md border border-white/10 px-2 py-0.5 sm:px-3 sm:py-1 text-[9px] sm:text-[11px] font-medium text-violet-300 truncate max-w-[100px] sm:max-w-none">
                           {project.category}
                         </span>
                       </div>
 
-                      <div className="p-6 space-y-3">
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-2 min-w-0">
+                      <div className="p-2.5 sm:p-6 space-y-1.5 sm:space-y-3">
+                        <div className="flex items-center justify-between gap-1.5 sm:gap-2">
+                          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
                             {project.clientLogoUrl && (
                               <img
                                 src={project.clientLogoUrl}
                                 alt={project.clientName || "Client logo"}
                                 loading="lazy"
                                 decoding="async"
-                                className="w-6 h-6 rounded-md object-contain bg-white/5 p-0.5 shrink-0"
+                                className="w-4 h-4 sm:w-6 sm:h-6 rounded object-contain bg-white/5 p-0.5 shrink-0"
                               />
                             )}
-                            <span className="text-xs text-gray-400 truncate">
-                              {project.clientName || "Studio Case Study"}
+                            <span className="text-[10px] sm:text-xs text-gray-400 truncate">
+                              {project.clientName || "Case Study"}
                             </span>
                           </div>
 
                           {avgRating && (
-                            <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-300 tabular-nums shrink-0">
-                              <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" aria-hidden="true" />
+                            <span className="inline-flex items-center gap-0.5 sm:gap-1 text-[10px] sm:text-xs font-semibold text-amber-300 tabular-nums shrink-0">
+                              <Star className="w-3 h-3 sm:w-3.5 sm:h-3.5 fill-amber-400 text-amber-400" aria-hidden="true" />
                               {avgRating}
                             </span>
                           )}
                         </div>
 
-                        <h3 className="font-display text-lg font-bold text-white group-hover:text-violet-200 transition">
+                        <h3 className="font-display text-xs sm:text-lg font-bold text-white group-hover:text-violet-200 transition line-clamp-2">
                           {project.title}
                         </h3>
 
-                        <p className="text-sm text-gray-400 line-clamp-2 leading-relaxed">
+                        <p className="text-[10px] sm:text-sm text-gray-400 line-clamp-2 leading-snug sm:leading-relaxed">
                           {project.summary}
                         </p>
                       </div>
                     </div>
 
-                    <div className="w-full px-6 pb-5 pt-2 flex items-center justify-between gap-2 border-t border-white/[0.05]">
-                      <div className="flex flex-wrap gap-1.5">
+                    <div className="w-full px-2.5 pb-2.5 pt-1.5 sm:px-6 sm:pb-5 sm:pt-2 flex items-center justify-between gap-1.5 sm:gap-2 border-t border-white/[0.05]">
+                      <div className="hidden sm:flex flex-wrap gap-1.5">
                         {(project.tags || []).slice(0, 3).map((tag) => (
                           <span
                             key={tag}
@@ -236,9 +235,13 @@ export function PortfolioShowcase({
                           </span>
                         ))}
                       </div>
-                      <span className="text-xs font-medium text-violet-300 inline-flex items-center gap-1 shrink-0">
-                        Inspect
-                        <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span className="sm:hidden text-[9px] font-mono text-gray-400 truncate">
+                        {(project.tags || [])[0] || project.category}
+                      </span>
+                      <span className="text-[10px] sm:text-xs font-medium text-violet-300 inline-flex items-center gap-0.5 sm:gap-1 shrink-0">
+                        <span className="hidden sm:inline">Inspect</span>
+                        <span className="sm:hidden">View</span>
+                        <ArrowUpRight className="w-3 h-3 sm:w-3.5 sm:h-3.5" aria-hidden="true" />
                       </span>
                     </div>
                   </button>

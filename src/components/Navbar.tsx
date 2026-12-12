@@ -44,9 +44,9 @@ export function Navbar({
       >
         Skip to main content
       </a>
-      <div className="mx-auto max-w-7xl px-3 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-4">
-        <Link href="/" className="flex items-center gap-2.5 sm:gap-3 group min-w-0">
-          <span className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl overflow-hidden border border-violet-500/30 bg-[#0F1014] flex items-center justify-center shadow-[0_0_20px_rgba(124,58,237,0.35)] group-hover:scale-105 transition shrink-0">
+      <div className="mx-auto max-w-7xl px-3 sm:px-6 lg:px-8 h-12 sm:h-16 flex items-center justify-between gap-2 sm:gap-4">
+        <Link href="/" className="flex items-center gap-2 sm:gap-3 group min-w-0">
+          <span className="w-7 h-7 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl overflow-hidden border border-violet-500/30 bg-[#0F1014] flex items-center justify-center shadow-[0_0_20px_rgba(124,58,237,0.35)] group-hover:scale-105 transition shrink-0">
             <img
               src={brandLogoUrl || "/logo-mark.png"}
               alt={brandName || "OMNIFORGE"}
@@ -54,7 +54,7 @@ export function Navbar({
             />
           </span>
           <div className="leading-tight min-w-0">
-            <span className="block font-display text-sm sm:text-lg font-bold tracking-tight text-white truncate">
+            <span className="block font-display text-xs sm:text-lg font-bold tracking-tight text-white truncate">
               {brandName || "OMNIFORGE"}
             </span>
             <span className="hidden sm:block text-[9px] font-mono uppercase tracking-[0.22em] text-gray-400 truncate">
@@ -132,30 +132,43 @@ export function Navbar({
           </button>
         </div>
 
-        <div className="flex md:hidden items-center gap-2 shrink-0">
+        <div className="flex md:hidden items-center gap-1.5 shrink-0">
+          <Link
+            href={dashboardHref}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-white/10 bg-[#141720] text-[11px] font-medium text-gray-200 transition"
+          >
+            {user ? (
+              user.role === "client" ? (
+                <Settings className="w-3 h-3 text-violet-400" aria-hidden="true" />
+              ) : (
+                <UserCheck className="w-3 h-3 text-violet-400" aria-hidden="true" />
+              )
+            ) : null}
+            <span>{user ? (user.role === "client" ? "Track" : user.role) : "Sign In"}</span>
+          </Link>
           <button
             type="button"
             onClick={() => {
               setMobileOpen(false);
               onOpenHireUs();
             }}
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-xs font-semibold text-white shadow-[0_0_16px_rgba(124,58,237,0.4)] transition cursor-pointer"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 text-[11px] font-semibold text-white shadow-[0_0_12px_rgba(124,58,237,0.4)] transition cursor-pointer"
           >
             Hire Us
-            <ArrowUpRight className="w-3.5 h-3.5" />
+            <ArrowUpRight className="w-3 h-3" aria-hidden="true" />
           </button>
           <button
             type="button"
             onClick={() => setMobileOpen((prev) => !prev)}
-            className="inline-flex items-center justify-center w-10 h-10 rounded-xl border border-white/10 text-gray-300 hover:text-white transition cursor-pointer"
+            className="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-white/10 text-gray-300 hover:text-white transition cursor-pointer"
             aria-label={mobileOpen ? "Close navigation menu" : "Open navigation menu"}
             aria-expanded={mobileOpen}
             aria-controls="mobile-nav-drawer"
           >
             {mobileOpen ? (
-              <X className="w-5 h-5" aria-hidden="true" />
+              <X className="w-4 h-4" aria-hidden="true" />
             ) : (
-              <Menu className="w-5 h-5" aria-hidden="true" />
+              <Menu className="w-4 h-4" aria-hidden="true" />
             )}
           </button>
         </div>
@@ -164,7 +177,7 @@ export function Navbar({
       {mobileOpen && (
         <div
           id="mobile-nav-drawer"
-          className="md:hidden border-t border-white/[0.07] bg-[#0B0C10] px-4 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] max-h-[calc(100dvh-3.5rem)] overflow-y-auto space-y-3"
+          className="md:hidden border-t border-white/[0.07] bg-[#0B0C10] px-3 py-3 pb-[max(4.5rem,env(safe-area-inset-bottom))] max-h-[calc(100dvh-3rem)] overflow-y-auto space-y-2"
         >
           <div className="flex flex-col gap-1 text-sm text-gray-300">
             <a

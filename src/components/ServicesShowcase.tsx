@@ -39,54 +39,52 @@ export function ServicesShowcase({
       {/* 1. BENTO-GRID OVERVIEW */}
       <section
         id="services"
-        className="scroll-mt-16 sm:scroll-mt-20 py-12 sm:py-16 lg:py-20 border-b border-white/[0.06]"
+        className="scroll-mt-14 sm:scroll-mt-20 py-7 sm:py-16 lg:py-20 border-b border-white/[0.06]"
       >
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8 sm:mb-12">
+        <div className="mx-auto max-w-7xl px-3 sm:px-6 lg:px-8">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-2 sm:gap-4 mb-4 sm:mb-12">
             <div>
-              <span className="text-xs font-mono uppercase tracking-[0.16em] text-violet-400">
+              <span className="text-[10px] sm:text-xs font-mono uppercase tracking-[0.16em] text-violet-400">
                 01 / Dynamic Capabilities
               </span>
-              <h2 className="mt-2 font-display text-2xl sm:text-4xl font-bold text-white text-balance">
+              <h2 className="mt-1 sm:mt-2 font-display text-lg sm:text-4xl font-bold text-white text-balance">
                 Multi-Service Bento Matrix
               </h2>
-              <p className="mt-2 max-w-2xl text-sm sm:text-base text-gray-400">
-                Every service tile below is fetched live from Firestore. Click any card
-                to jump straight to its full specification and deliverables.
+              <p className="mt-1 sm:mt-2 max-w-2xl text-[11px] sm:text-base text-gray-400">
+                Tap any tile to inspect specifications and deliverables.
               </p>
             </div>
             {user?.role === "admin" && (
               <Link
                 href="/admin?tab=services"
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-violet-500/40 bg-violet-500/10 text-xs font-semibold text-violet-200 hover:bg-violet-500/20 transition self-start"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 sm:px-4 sm:py-2 rounded-lg sm:rounded-xl border border-violet-500/40 bg-violet-500/10 text-[11px] sm:text-xs font-semibold text-violet-200 hover:bg-violet-500/20 transition self-start"
               >
-                Manage Services in Admin
-                <ArrowUpRight className="w-3.5 h-3.5" />
+                Manage Services
+                <ArrowUpRight className="w-3 h-3 sm:w-3.5 sm:h-3.5" aria-hidden="true" />
               </Link>
             )}
           </div>
 
           {services.length === 0 ? (
-            <div className="rounded-3xl border border-dashed border-white/15 bg-[#11131A]/70 p-12 text-center space-y-3">
-              <Layers className="w-9 h-9 text-violet-400 mx-auto" />
-              <h3 className="font-display text-xl font-semibold text-white">
+            <div className="rounded-2xl sm:rounded-3xl border border-dashed border-white/15 bg-[#11131A]/70 p-8 sm:p-12 text-center space-y-2.5 sm:space-y-3">
+              <Layers className="w-7 h-7 sm:w-9 sm:h-9 text-violet-400 mx-auto" />
+              <h3 className="font-display text-base sm:text-xl font-semibold text-white">
                 No Services Published Yet
               </h3>
-              <p className="text-sm text-gray-400 max-w-md mx-auto">
+              <p className="text-xs sm:text-sm text-gray-400 max-w-md mx-auto">
                 Services are dynamically managed from the Admin Dashboard — nothing is
-                hardcoded. Add IoT, Web Development, Video Editing, or Room Decoration
-                from <span className="text-violet-300">/admin</span>.
+                hardcoded. Add services from <span className="text-violet-300">/admin</span>.
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 auto-rows-[minmax(175px,auto)] sm:auto-rows-[minmax(190px,auto)] gap-3.5 sm:gap-4">
+            <div className="grid grid-cols-2 lg:grid-cols-6 auto-rows-[minmax(130px,auto)] sm:auto-rows-[minmax(190px,auto)] gap-2.5 sm:gap-4">
               {services.map((svc) => {
                 const spanClass =
                   svc.bentoSpan === "wide"
-                    ? "sm:col-span-2 lg:col-span-4"
+                    ? "col-span-2 lg:col-span-4"
                     : svc.bentoSpan === "tall"
-                      ? "sm:col-span-1 lg:col-span-2 lg:row-span-2"
-                      : "sm:col-span-1 lg:col-span-2";
+                      ? "col-span-1 lg:col-span-2 lg:row-span-2"
+                      : "col-span-1 lg:col-span-2";
 
                 const isSelected = activeService?.id === svc.id;
                 const matchingProjects = projects.filter(
@@ -101,39 +99,44 @@ export function ServicesShowcase({
                     type="button"
                     aria-pressed={isSelected}
                     onClick={() => handleBentoClick(svc.id)}
-                    className={`${spanClass} group relative overflow-hidden rounded-2xl sm:rounded-3xl border text-left p-5 sm:p-6 flex flex-col justify-between transition duration-200 motion-reduce:transition-none cursor-pointer ${
+                    className={`${spanClass} group relative overflow-hidden rounded-xl sm:rounded-3xl border text-left p-3 sm:p-6 flex flex-col justify-between transition duration-200 motion-reduce:transition-none cursor-pointer ${
                       isSelected
-                        ? "border-violet-500/70 bg-[#151824] shadow-[0_0_40px_rgba(124,58,237,0.18)]"
+                        ? "border-violet-500/70 bg-[#151824] shadow-[0_0_24px_rgba(124,58,237,0.18)]"
                         : "border-white/[0.08] bg-[#11131A] hover:border-violet-500/45 hover:bg-[#141722] hover:shadow-[0_12px_36px_rgba(0,0,0,0.35)]"
                     }`}
                   >
                     <div className="pointer-events-none absolute -right-12 -top-12 h-36 w-36 rounded-full bg-violet-600/10 blur-2xl group-hover:bg-violet-600/20 transition" />
 
-                    <div className="relative flex items-start justify-between gap-4">
-                      <div className="w-11 h-11 rounded-2xl bg-violet-600/15 border border-violet-500/30 flex items-center justify-center text-violet-300 group-hover:bg-violet-600 group-hover:text-white transition">
-                        <ServiceIcon name={svc.icon} className="w-5 h-5" />
+                    <div className="relative flex items-start justify-between gap-2 sm:gap-4">
+                      <div className="w-8 h-8 sm:w-11 sm:h-11 rounded-lg sm:rounded-2xl bg-violet-600/15 border border-violet-500/30 flex items-center justify-center text-violet-300 group-hover:bg-violet-600 group-hover:text-white transition shrink-0">
+                        <ServiceIcon name={svc.icon} className="w-4 h-4 sm:w-5 sm:h-5" />
                       </div>
-                      <span className="rounded-full border border-white/10 bg-white/[0.03] px-3 py-1 text-[11px] font-mono text-gray-300">
+                      <span className="rounded-full border border-white/10 bg-white/[0.03] px-2 py-0.5 sm:px-3 sm:py-1 text-[9px] sm:text-[11px] font-mono text-gray-300 truncate max-w-[90px] sm:max-w-none">
                         {svc.category}
                       </span>
                     </div>
 
-                    <div className="relative mt-6 space-y-2">
-                      <h3 className="font-display text-xl font-bold text-white group-hover:text-violet-200 transition">
+                    <div className="relative mt-2.5 sm:mt-6 space-y-1 sm:space-y-2">
+                      <h3 className="font-display text-xs sm:text-xl font-bold text-white group-hover:text-violet-200 transition line-clamp-2">
                         {svc.title}
                       </h3>
-                      <p className="text-sm text-gray-400 leading-relaxed line-clamp-3">
+                      <p className="text-[10px] sm:text-sm text-gray-400 leading-snug sm:leading-relaxed line-clamp-2 sm:line-clamp-3">
                         {svc.tagline}
                       </p>
                     </div>
 
-                    <div className="relative mt-6 pt-4 border-t border-white/[0.07] flex items-center justify-between text-xs text-gray-400">
-                      <span>{svc.startingPrice || "Custom Quote"}</span>
-                      <span className="inline-flex items-center gap-1 text-violet-300 font-medium">
-                        {matchingProjects > 0
-                          ? `${matchingProjects} Showcase${matchingProjects > 1 ? "s" : ""}`
-                          : "Inspect Track"}
-                        <ArrowUpRight className="w-3.5 h-3.5" />
+                    <div className="relative mt-2.5 sm:mt-6 pt-2 sm:pt-4 border-t border-white/[0.07] flex items-center justify-between gap-1 text-[10px] sm:text-xs text-gray-400">
+                      <span className="truncate font-semibold text-white/90 sm:font-normal sm:text-gray-400">
+                        {svc.startingPrice || "Custom"}
+                      </span>
+                      <span className="inline-flex items-center gap-0.5 sm:gap-1 text-violet-300 font-medium shrink-0">
+                        <span className="hidden sm:inline">
+                          {matchingProjects > 0
+                            ? `${matchingProjects} Showcase${matchingProjects > 1 ? "s" : ""}`
+                            : "Inspect Track"}
+                        </span>
+                        <span className="sm:hidden">View</span>
+                        <ArrowUpRight className="w-3 h-3 sm:w-3.5 sm:h-3.5" aria-hidden="true" />
                       </span>
                     </div>
                   </button>
@@ -148,14 +151,14 @@ export function ServicesShowcase({
       {services.length > 0 && activeService && (
         <section
           id="service-tabs"
-          className="scroll-mt-16 sm:scroll-mt-20 py-12 sm:py-16 lg:py-20 border-b border-white/[0.06] bg-[#0D0F15]"
+          className="scroll-mt-14 sm:scroll-mt-20 py-7 sm:py-16 lg:py-20 border-b border-white/[0.06] bg-[#0D0F15]"
         >
-          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-            <div className="mb-6 sm:mb-8">
-              <span className="text-xs font-mono uppercase tracking-[0.16em] text-violet-400">
+          <div className="mx-auto max-w-7xl px-3 sm:px-6 lg:px-8">
+            <div className="mb-3 sm:mb-8">
+              <span className="text-[10px] sm:text-xs font-mono uppercase tracking-[0.16em] text-violet-400">
                 02 / Interactive Service Explorer
               </span>
-              <h2 className="mt-2 font-display text-2xl sm:text-4xl font-bold text-white text-balance">
+              <h2 className="mt-1 sm:mt-2 font-display text-lg sm:text-4xl font-bold text-white text-balance">
                 Explore Every Track in Detail
               </h2>
             </div>
@@ -164,7 +167,7 @@ export function ServicesShowcase({
             <div
               role="tablist"
               aria-label="Dynamic services tabs"
-              className="flex items-center gap-2 overflow-x-auto no-scrollbar snap-x pb-2 -mx-4 px-4 sm:mx-0 sm:px-0 mb-6 sm:mb-8"
+              className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar snap-x pb-2 -mx-3 px-3 sm:mx-0 sm:px-0 mb-3.5 sm:mb-8"
             >
               {services.map((svc) => {
                 const active = svc.id === activeService.id;
@@ -177,13 +180,13 @@ export function ServicesShowcase({
                     aria-controls="service-tabpanel"
                     type="button"
                     onClick={() => onSelectService(svc.id)}
-                    className={`inline-flex items-center gap-2 whitespace-nowrap shrink-0 snap-start px-3.5 sm:px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-semibold border transition cursor-pointer ${
+                    className={`inline-flex items-center gap-1.5 sm:gap-2 whitespace-nowrap shrink-0 snap-start px-3 py-1.5 sm:px-4 sm:py-2.5 rounded-xl sm:rounded-2xl text-[11px] sm:text-sm font-semibold border transition cursor-pointer ${
                       active
-                        ? "border-violet-500 bg-violet-600 text-white shadow-[0_0_24px_rgba(124,58,237,0.4)]"
+                        ? "border-violet-500 bg-violet-600 text-white shadow-[0_0_20px_rgba(124,58,237,0.4)]"
                         : "border-white/10 bg-[#11131A] text-gray-400 hover:text-white hover:border-white/25"
                     }`}
                   >
-                    <ServiceIcon name={svc.icon} className="w-4 h-4" />
+                    <ServiceIcon name={svc.icon} className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                     {svc.title}
                   </button>
                 );
@@ -195,70 +198,70 @@ export function ServicesShowcase({
               id="service-tabpanel"
               role="tabpanel"
               aria-labelledby={`service-tab-${activeService.id}`}
-              className="rounded-2xl sm:rounded-3xl border border-white/10 bg-[#11131A] p-4 sm:p-8 lg:p-10 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-center"
+              className="rounded-xl sm:rounded-3xl border border-white/10 bg-[#11131A] p-3.5 sm:p-8 lg:p-10 grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 lg:gap-8 items-center"
             >
-              <div className="lg:col-span-7 space-y-6">
-                <div className="flex flex-wrap items-center gap-3">
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-violet-600/20 border border-violet-500/40 px-3 py-1 text-xs font-semibold text-violet-200">
-                    <Sparkles className="w-3.5 h-3.5" />
+              <div className="lg:col-span-7 space-y-3.5 sm:space-y-6">
+                <div className="flex flex-wrap items-center gap-1.5 sm:gap-3">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-violet-600/20 border border-violet-500/40 px-2.5 py-0.5 sm:px-3 sm:py-1 text-[10px] sm:text-xs font-semibold text-violet-200">
+                    <Sparkles className="w-3 h-3 sm:w-3.5 sm:h-3.5" aria-hidden="true" />
                     {activeService.category}
                   </span>
                   {activeService.turnaround && (
-                    <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.03] px-3 py-1 text-xs text-gray-300">
-                      <Clock className="w-3.5 h-3.5 text-violet-400" />
+                    <span className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-0.5 sm:px-3 sm:py-1 text-[10px] sm:text-xs text-gray-300">
+                      <Clock className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-violet-400" aria-hidden="true" />
                       {activeService.turnaround}
                     </span>
                   )}
                   {activeService.startingPrice && (
-                    <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.03] px-3 py-1 text-xs text-gray-300">
-                      <DollarSign className="w-3.5 h-3.5 text-violet-400" />
-                      Starts at {activeService.startingPrice}
+                    <span className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-0.5 sm:px-3 sm:py-1 text-[10px] sm:text-xs text-gray-300 tabular-nums">
+                      <DollarSign className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-violet-400" aria-hidden="true" />
+                      {activeService.startingPrice}
                     </span>
                   )}
                 </div>
 
                 <div>
-                  <h3 className="font-display text-2xl sm:text-3xl font-bold text-white">
+                  <h3 className="font-display text-lg sm:text-3xl font-bold text-white">
                     {activeService.title}
                   </h3>
-                  <p className="mt-3 text-sm sm:text-base text-gray-300 leading-relaxed whitespace-pre-line">
+                  <p className="mt-1.5 sm:mt-3 text-xs sm:text-base text-gray-300 leading-relaxed whitespace-pre-line">
                     {activeService.description}
                   </p>
                 </div>
 
                 {activeService.deliverables && activeService.deliverables.length > 0 && (
                   <div>
-                    <p className="text-xs font-mono uppercase tracking-wider text-gray-400 mb-3">
+                    <p className="text-[10px] sm:text-xs font-mono uppercase tracking-wider text-gray-400 mb-2 sm:mb-3">
                       Core Deliverables
                     </p>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div className="grid grid-cols-2 gap-2 sm:gap-2.5">
                       {activeService.deliverables.map((item, index) => (
                         <div
                           key={`${activeService.id}-deliv-${index}`}
-                          className="flex items-start gap-2.5 rounded-xl border border-white/[0.07] bg-[#0B0C10]/70 px-3.5 py-2.5 text-xs sm:text-sm text-gray-200"
+                          className="flex items-start gap-1.5 sm:gap-2.5 rounded-lg sm:rounded-xl border border-white/[0.07] bg-[#0B0C10]/70 px-2.5 py-2 sm:px-3.5 sm:py-2.5 text-[11px] sm:text-sm text-gray-200"
                         >
-                          <CheckCircle2 className="w-4 h-4 text-violet-400 shrink-0 mt-0.5" />
-                          <span>{item}</span>
+                          <CheckCircle2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-violet-400 shrink-0 mt-0.5" aria-hidden="true" />
+                          <span className="leading-snug">{item}</span>
                         </div>
                       ))}
                     </div>
                   </div>
                 )}
 
-                <div className="pt-2 flex flex-col sm:flex-row flex-wrap gap-3">
+                <div className="pt-1 grid grid-cols-2 sm:flex sm:flex-wrap gap-2 sm:gap-3">
                   <button
                     type="button"
                     onClick={() => onHireForService(activeService.id)}
-                    className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-violet-600 hover:bg-violet-500 text-sm font-semibold text-white shadow-[0_0_24px_rgba(124,58,237,0.45)] transition cursor-pointer"
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 sm:px-5 sm:py-3 rounded-xl sm:rounded-2xl bg-violet-600 hover:bg-violet-500 text-xs sm:text-sm font-semibold text-white shadow-[0_0_24px_rgba(124,58,237,0.45)] transition cursor-pointer"
                   >
-                    Hire Us for {activeService.category}
-                    <ArrowUpRight className="w-4 h-4" />
+                    <span className="truncate">Hire {activeService.category}</span>
+                    <ArrowUpRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" aria-hidden="true" />
                   </button>
                   <a
                     href="#portfolio"
-                    className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-2xl border border-white/15 hover:bg-white/[0.05] text-sm font-medium text-gray-200 transition"
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 sm:px-5 sm:py-3 rounded-xl sm:rounded-2xl border border-white/15 hover:bg-white/[0.05] text-xs sm:text-sm font-medium text-gray-200 transition"
                   >
-                    View Related Work
+                    Related Work
                   </a>
                 </div>
               </div>

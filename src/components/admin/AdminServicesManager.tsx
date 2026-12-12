@@ -477,34 +477,34 @@ export function AdminServicesManager({
         </form>
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-4">
         {services.length === 0 ? (
-          <div className="md:col-span-2 rounded-2xl border border-dashed border-white/15 bg-[#11131A] p-8 text-center text-sm text-gray-400">
+          <div className="sm:col-span-2 rounded-2xl border border-dashed border-white/15 bg-[#11131A] p-8 text-center text-sm text-gray-400">
             No services in Firestore yet. Click &ldquo;Add New Service&rdquo; above.
           </div>
         ) : (
           services.map((svc) => (
             <div
               key={svc.id}
-              className="rounded-2xl border border-white/[0.08] bg-[#11131A] p-5 flex flex-col justify-between gap-4"
+              className="rounded-xl sm:rounded-2xl border border-white/[0.08] bg-[#11131A] p-3.5 sm:p-5 flex flex-col justify-between gap-3 sm:gap-4"
             >
               <div className="space-y-2">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-violet-600/15 border border-violet-500/30 flex items-center justify-center text-violet-300">
-                      <ServiceIcon name={svc.icon} className="w-5 h-5" />
+                <div className="flex items-start justify-between gap-2.5 sm:gap-3">
+                  <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                    <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl bg-violet-600/15 border border-violet-500/30 flex items-center justify-center text-violet-300 shrink-0">
+                      <ServiceIcon name={svc.icon} className="w-4 h-4 sm:w-5 sm:h-5" />
                     </div>
-                    <div>
-                      <h3 className="font-display text-base font-bold text-white">
+                    <div className="min-w-0">
+                      <h3 className="font-display text-sm sm:text-base font-bold text-white truncate">
                         {svc.title}
                       </h3>
-                      <p className="text-xs text-violet-300">
-                        {svc.category} · Order #{svc.order} · {svc.bentoSpan}
+                      <p className="text-[11px] sm:text-xs text-violet-300 truncate">
+                        {svc.category} · #{svc.order} · {svc.bentoSpan}
                       </p>
                     </div>
                   </div>
                   <span
-                    className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-semibold shrink-0 ${
                       svc.published
                         ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
                         : "bg-amber-500/15 text-amber-300 border border-amber-500/30"
@@ -516,29 +516,29 @@ export function AdminServicesManager({
                 <p className="text-xs text-gray-400 line-clamp-2">{svc.tagline}</p>
               </div>
 
-              <div className="flex items-center justify-between pt-3 border-t border-white/[0.06]">
-                <span className="text-xs text-gray-500">
+              <div className="flex items-center justify-between gap-2 pt-2.5 sm:pt-3 border-t border-white/[0.06]">
+                <span className="text-[11px] sm:text-xs text-gray-400 truncate">
                   {svc.startingPrice || "Custom"} · {svc.deliverables?.length || 0}{" "}
                   deliverables
                 </span>
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 shrink-0">
                   {onNotifyForService && (
                     <button
                       type="button"
                       onClick={() => onNotifyForService(svc)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-violet-500/35 bg-violet-600/10 hover:bg-violet-600/20 text-xs text-violet-200 transition cursor-pointer"
+                      className="inline-flex items-center gap-1 px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-lg border border-violet-500/35 bg-violet-600/10 hover:bg-violet-600/20 text-[11px] sm:text-xs text-violet-200 transition cursor-pointer"
                       title="Email active clients about this service"
                     >
-                      <Megaphone className="w-3.5 h-3.5" />
+                      <Megaphone className="w-3 h-3 sm:w-3.5 sm:h-3.5" aria-hidden="true" />
                       Notify
                     </button>
                   )}
                   <button
                     type="button"
                     onClick={() => openEdit(svc)}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-white/10 hover:border-violet-500/40 text-xs text-gray-200 transition cursor-pointer"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-lg border border-white/10 hover:border-violet-500/40 text-[11px] sm:text-xs text-gray-200 transition cursor-pointer"
                   >
-                    <Edit3 className="w-3.5 h-3.5" />
+                    <Edit3 className="w-3 h-3 sm:w-3.5 sm:h-3.5" aria-hidden="true" />
                     Edit
                   </button>
                   <button
@@ -546,9 +546,9 @@ export function AdminServicesManager({
                     onClick={() => handleDelete(svc.id)}
                     aria-label={`Delete ${svc.title}`}
                     title={`Delete ${svc.title}`}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-white/10 hover:border-rose-500/40 text-xs text-rose-300 transition cursor-pointer"
+                    className="inline-flex items-center gap-1 px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-lg border border-white/10 hover:border-rose-500/40 text-[11px] sm:text-xs text-rose-300 transition cursor-pointer"
                   >
-                    <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                    <Trash2 className="w-3 h-3 sm:w-3.5 sm:h-3.5" aria-hidden="true" />
                   </button>
                 </div>
               </div>
