@@ -91,10 +91,10 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#0B0C10] text-gray-100 flex flex-col justify-center px-4 py-12 relative overflow-hidden">
+    <div className="min-h-[100dvh] bg-[#0B0C10] text-gray-100 flex flex-col justify-center px-3.5 sm:px-4 py-8 sm:py-12 relative overflow-hidden">
       <div className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 h-96 w-96 rounded-full bg-violet-600/15 blur-[130px]" />
 
-      <div className="relative mx-auto w-full max-w-md space-y-6">
+      <div className="relative mx-auto w-full max-w-md space-y-5 sm:space-y-6">
         <Link
           href="/"
           className="inline-flex items-center gap-2 text-xs text-gray-400 hover:text-white transition"
@@ -103,7 +103,7 @@ export default function LoginPage() {
           Back to Showcase
         </Link>
 
-        <div className="rounded-3xl border border-white/10 bg-[#11131A] p-7 sm:p-8 shadow-2xl space-y-6">
+        <div className="rounded-2xl sm:rounded-3xl border border-white/10 bg-[#11131A] p-5 sm:p-8 shadow-2xl space-y-5 sm:space-y-6">
           <div className="space-y-2">
             <div className="flex items-center gap-3">
               <div className="w-11 h-11 rounded-xl overflow-hidden border border-violet-500/35 bg-[#0F1014] flex items-center justify-center shadow-[0_0_24px_rgba(124,58,237,0.35)]">

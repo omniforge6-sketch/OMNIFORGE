@@ -37,7 +37,7 @@ export function HeroSection({
       <div className="pointer-events-none absolute bottom-0 right-10 h-[360px] w-[360px] rounded-full bg-fuchsia-600/10 blur-[120px]" />
       <div className="obsidian-grid pointer-events-none absolute inset-0 opacity-60" />
 
-      <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-14 pb-20 lg:pt-24 lg:pb-28">
+      <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-8 pb-12 sm:pt-14 sm:pb-20 lg:pt-24 lg:pb-28">
         {needsSetup && (
           <div className="mb-10 rounded-2xl border border-violet-500/30 bg-violet-600/10 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 text-xs sm:text-sm text-violet-200">
@@ -57,34 +57,34 @@ export function HeroSection({
           </div>
         )}
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
           {/* Asymmetric Left Column (7 cols) */}
-          <div className="lg:col-span-7 space-y-7">
-            <div className="inline-flex items-center gap-2 rounded-full border border-violet-500/30 bg-violet-500/10 px-4 py-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-violet-300">
-              <span className="h-2 w-2 rounded-full bg-violet-400 animate-pulse" />
+          <div className="lg:col-span-7 space-y-5 sm:space-y-7">
+            <div className="inline-flex items-center gap-2 rounded-full border border-violet-500/30 bg-violet-500/10 px-3.5 sm:px-4 py-1.5 text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.14em] text-violet-300">
+              <span className="h-2 w-2 rounded-full bg-violet-400 animate-pulse shrink-0" />
               {settings.heroBadge}
             </div>
 
-            <h1 className="font-display text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-white leading-[1.06]">
+            <h1 className="font-display text-[clamp(1.9rem,6.8vw,3.75rem)] font-extrabold tracking-tight text-white leading-[1.08]">
               {settings.heroHeadline}
             </h1>
 
-            <p className="max-w-2xl text-base sm:text-lg text-gray-400 leading-relaxed">
+            <p className="max-w-2xl text-sm sm:text-lg text-gray-400 leading-relaxed">
               {settings.heroSubheadline}
             </p>
 
-            <div className="flex flex-wrap items-center gap-4 pt-1">
+            <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3 sm:gap-4 pt-1">
               <button
                 type="button"
                 onClick={onOpenHireUs}
-                className="inline-flex items-center gap-2 px-6 py-3.5 rounded-2xl bg-violet-600 hover:bg-violet-500 text-sm sm:text-base font-semibold text-white shadow-[0_0_32px_rgba(124,58,237,0.5)] transition cursor-pointer"
+                className="inline-flex items-center justify-center gap-2 px-6 py-3 sm:py-3.5 rounded-2xl bg-violet-600 hover:bg-violet-500 text-sm sm:text-base font-semibold text-white shadow-[0_0_32px_rgba(124,58,237,0.5)] transition cursor-pointer"
               >
                 Hire Us — Start a Project
                 <ArrowUpRight className="w-4 h-4" />
               </button>
               <a
                 href="#service-tabs"
-                className="inline-flex items-center gap-2 px-6 py-3.5 rounded-2xl border border-white/15 bg-white/[0.03] hover:bg-white/[0.08] text-sm sm:text-base font-medium text-gray-200 transition"
+                className="inline-flex items-center justify-center gap-2 px-6 py-3 sm:py-3.5 rounded-2xl border border-white/15 bg-white/[0.03] hover:bg-white/[0.08] text-sm sm:text-base font-medium text-gray-200 transition"
               >
                 Explore Services
                 <ArrowRight className="w-4 h-4" />
@@ -92,25 +92,29 @@ export function HeroSection({
             </div>
 
             {/* Live Dynamic Telemetry Strip */}
-            <div className="grid grid-cols-3 gap-4 pt-4 border-t border-white/[0.08] max-w-xl">
+            <div className="grid grid-cols-3 gap-2.5 sm:gap-4 pt-4 border-t border-white/[0.08] max-w-xl">
               <div>
-                <p className="font-display text-2xl sm:text-3xl font-bold text-white">
+                <p className="font-display text-xl sm:text-3xl font-bold text-white">
                   {stats.activeServices}
                 </p>
-                <p className="text-xs text-gray-400 mt-0.5">Live Service Tracks</p>
+                <p className="text-[11px] sm:text-xs text-gray-400 mt-0.5 leading-tight">
+                  Live Service Tracks
+                </p>
               </div>
               <div>
-                <p className="font-display text-2xl sm:text-3xl font-bold text-white">
+                <p className="font-display text-xl sm:text-3xl font-bold text-white">
                   {stats.projectsDelivered}
                 </p>
-                <p className="text-xs text-gray-400 mt-0.5">Showcased Builds</p>
+                <p className="text-[11px] sm:text-xs text-gray-400 mt-0.5 leading-tight">
+                  Showcased Builds
+                </p>
               </div>
               <div>
-                <p className="font-display text-2xl sm:text-3xl font-bold text-white flex items-center gap-1.5">
+                <p className="font-display text-xl sm:text-3xl font-bold text-white flex items-center gap-1 sm:gap-1.5">
                   {stats.reviewCount > 0 ? stats.averageRating : "—"}
-                  <Star className="w-4 h-4 text-amber-400 fill-amber-400" />
+                  <Star className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-400 fill-amber-400" />
                 </p>
-                <p className="text-xs text-gray-400 mt-0.5">
+                <p className="text-[11px] sm:text-xs text-gray-400 mt-0.5 leading-tight">
                   {stats.reviewCount > 0
                     ? `${stats.reviewCount} Verified Reviews`
                     : "Client Verified"}
@@ -121,7 +125,7 @@ export function HeroSection({
 
           {/* Asymmetric Right Column (5 cols) */}
           <div className="lg:col-span-5">
-            <div className="relative rounded-3xl border border-white/10 bg-[#11131A]/90 p-5 sm:p-6 shadow-[0_25px_70px_rgba(0,0,0,0.65)]">
+            <div className="relative rounded-2xl sm:rounded-3xl border border-white/10 bg-[#11131A]/90 p-4 sm:p-6 shadow-[0_25px_70px_rgba(0,0,0,0.65)]">
               <div className="flex items-center justify-between border-b border-white/[0.07] pb-4 mb-4">
                 <div className="flex items-center gap-2">
                   <Sparkles className="w-4 h-4 text-violet-400" />

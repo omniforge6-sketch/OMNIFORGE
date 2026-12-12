@@ -12,15 +12,15 @@ export default function GlobalError({
   reset: () => void;
 }) {
   return (
-    <div className="min-h-screen bg-[#0B0C10] text-gray-100 flex flex-col items-center justify-center px-6 text-center gap-4">
+    <div className="min-h-[100dvh] bg-[#0B0C10] text-gray-100 flex flex-col items-center justify-center px-5 text-center gap-4">
       <ShieldAlert className="w-10 h-10 text-violet-400" />
-      <h2 className="font-display text-2xl font-bold text-white">
+      <h2 className="font-display text-xl sm:text-2xl font-bold text-white">
         Something went wrong loading this view
       </h2>
       <p className="max-w-md text-sm text-gray-400">
         {error.message || "A temporary server error occurred."}
       </p>
-      <div className="flex flex-wrap gap-3 pt-2">
+      <div className="flex flex-wrap justify-center gap-3 pt-2">
         <button
           type="button"
           onClick={() => reset()}

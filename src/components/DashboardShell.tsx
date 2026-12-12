@@ -43,13 +43,13 @@ export function DashboardShell({
         : "bg-emerald-500/20 border-emerald-500/40 text-emerald-200";
 
   return (
-    <div className="min-h-screen bg-[#0B0C10] text-gray-100 flex flex-col">
+    <div className="min-h-[100dvh] bg-[#0B0C10] text-gray-100 flex flex-col">
       <header className="sticky top-0 z-30 border-b border-white/[0.07] bg-[#0B0C10]/85 backdrop-blur-xl">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 min-w-0">
+        <div className="mx-auto max-w-7xl px-3 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-4">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
             <Link
               href="/"
-              className="w-9 h-9 rounded-xl overflow-hidden border border-violet-500/35 bg-[#0F1014] flex items-center justify-center shrink-0"
+              className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl overflow-hidden border border-violet-500/35 bg-[#0F1014] flex items-center justify-center shrink-0"
             >
               <img
                 src="/logo-mark.png"
@@ -58,13 +58,13 @@ export function DashboardShell({
               />
             </Link>
             <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <h1 className="font-display text-base sm:text-lg font-bold text-white truncate">
+              <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+                <h1 className="font-display text-sm sm:text-lg font-bold text-white truncate">
                   {title}
                 </h1>
                 {user && (
                   <span
-                    className={`rounded-full border px-2 py-0.5 text-[10px] font-mono uppercase tracking-wider ${roleBadgeColor}`}
+                    className={`rounded-full border px-2 py-0.5 text-[10px] font-mono uppercase tracking-wider shrink-0 ${roleBadgeColor}`}
                   >
                     {user.role}
                   </span>
@@ -76,7 +76,7 @@ export function DashboardShell({
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
             {headerActions}
             <Link
               href="/"
@@ -100,16 +100,16 @@ export function DashboardShell({
         </div>
       </header>
 
-      <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8 py-8 flex-1 grid grid-cols-1 lg:grid-cols-12 gap-8">
-        <aside className="lg:col-span-3 space-y-4">
-          <div className="rounded-2xl border border-white/[0.08] bg-[#11131A] p-4 space-y-1">
+      <div className="mx-auto w-full max-w-7xl px-3 sm:px-6 lg:px-8 py-5 sm:py-8 flex-1 grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-8">
+        <aside className="lg:col-span-3 space-y-3 sm:space-y-4 min-w-0">
+          <div className="rounded-2xl border border-white/[0.08] bg-[#11131A] p-3 sm:p-4 space-y-0.5 sm:space-y-1">
             <p className="text-xs font-semibold text-white truncate">
               {user?.displayName}
             </p>
             <p className="text-xs text-gray-400 truncate">{user?.email}</p>
           </div>
 
-          <nav className="flex lg:flex-col gap-1.5 overflow-x-auto pb-2 lg:pb-0">
+          <nav className="flex lg:flex-col gap-1.5 overflow-x-auto no-scrollbar pb-2 lg:pb-0 -mx-3 px-3 sm:-mx-6 sm:px-6 lg:mx-0 lg:px-0">
             {tabs.map((tab) => {
               const active = activeTab === tab.id;
               return (
@@ -117,7 +117,7 @@ export function DashboardShell({
                   key={tab.id}
                   type="button"
                   onClick={() => onTabChange(tab.id)}
-                  className={`flex items-center justify-between gap-2.5 whitespace-nowrap px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-medium border transition cursor-pointer ${
+                  className={`flex items-center justify-between gap-2.5 whitespace-nowrap shrink-0 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-medium border transition cursor-pointer ${
                     active
                       ? "border-violet-500/60 bg-violet-600/20 text-white"
                       : "border-transparent text-gray-400 hover:text-white hover:bg-white/[0.04]"

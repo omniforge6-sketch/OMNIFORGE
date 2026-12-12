@@ -38,8 +38,8 @@ export function FeedbackAndLogosSection({
   }, [clientLogos, projects]);
 
   return (
-    <section id="feedback" className="py-20 border-b border-white/[0.06] bg-[#0D0F15]">
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-16">
+    <section id="feedback" className="py-12 sm:py-16 lg:py-20 border-b border-white/[0.06] bg-[#0D0F15]">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-12 sm:space-y-16">
         {/* Client Logos Strip */}
         {combinedLogos.length > 0 && (
           <div className="space-y-6">
@@ -77,7 +77,7 @@ export function FeedbackAndLogosSection({
               <span className="text-xs font-mono uppercase tracking-[0.16em] text-violet-400">
                 05 / Client Feedback
               </span>
-              <h2 className="mt-2 font-display text-3xl sm:text-4xl font-bold text-white">
+              <h2 className="mt-2 font-display text-2xl sm:text-4xl font-bold text-white">
                 Verified Reviews & Outcomes
               </h2>
               <p className="mt-2 max-w-xl text-sm sm:text-base text-gray-400">
@@ -107,7 +107,7 @@ export function FeedbackAndLogosSection({
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
               {feedback.map((item) => (
                 <div
                   key={item.id}

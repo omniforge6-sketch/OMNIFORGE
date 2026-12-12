@@ -150,7 +150,7 @@ export function AdminFeedbackAndSettings({
               to specific portfolio projects.
             </p>
           </div>
-          <div className="flex gap-1.5">
+          <div className="flex flex-wrap gap-1.5">
             {(["all", "pending", "approved", "rejected"] as const).map((tab) => (
               <button
                 key={tab}
@@ -180,12 +180,12 @@ export function AdminFeedbackAndSettings({
                 className="rounded-2xl border border-white/[0.08] bg-[#11131A] p-5 space-y-3"
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <div className="flex items-center gap-2">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="text-sm font-semibold text-white">
                         {item.clientName}
                       </span>
-                      <span className="text-xs text-gray-500">
+                      <span className="text-xs text-gray-500 break-all">
                         ({item.clientEmail})
                       </span>
                       <span

@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Inter, JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import { AuthProvider } from "@/context/AuthContext";
 import "./globals.css";
@@ -17,6 +17,14 @@ const mono = JetBrains_Mono({
   subsets: ["latin"],
   variable: "--font-mono",
 });
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: "#0B0C10",
+  colorScheme: "dark",
+};
 
 export const metadata: Metadata = {
   title: "OMNIFORGE — IoT, Web Development, Video Editing & Spatial Design Studio",
@@ -37,7 +45,7 @@ export default function RootLayout({
     >
       <body
         suppressHydrationWarning
-        className="min-h-screen bg-[#0B0C10] text-gray-100 antialiased selection:bg-violet-600/40 selection:text-white"
+        className="min-h-[100dvh] bg-[#0B0C10] text-gray-100 antialiased overflow-x-clip selection:bg-violet-600/40 selection:text-white"
       >
         <AuthProvider>{children}</AuthProvider>
       </body>

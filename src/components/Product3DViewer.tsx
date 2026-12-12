@@ -188,16 +188,25 @@ export function Product3DViewer({
       );
     }
 
+    const syncRendererSize = (w: number, h: number) => {
+      if (w <= 0 || h <= 0) return;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(w, h);
+    };
+
     const resizeObserver = new ResizeObserver((entries) => {
       for (const entry of entries) {
-        const w = entry.contentRect.width || 500;
-        const h = entry.contentRect.height || 360;
-        camera.aspect = w / h;
-        camera.updateProjectionMatrix();
-        renderer.setSize(w, h);
+        syncRendererSize(entry.contentRect.width, entry.contentRect.height);
       }
     });
     resizeObserver.observe(container);
+
+    const handleWindowResize = () => {
+      syncRendererSize(container.clientWidth, container.clientHeight);
+    };
+    window.addEventListener("resize", handleWindowResize);
 
     const animate = () => {
       if (cancelled) return;
@@ -211,6 +220,7 @@ export function Product3DViewer({
       cancelled = true;
       cancelAnimationFrame(animationFrameId);
       resizeObserver.disconnect();
+      window.removeEventListener("resize", handleWindowResize);
       controls.dispose();
       scene.traverse((obj) => {
         if ((obj as THREE.Mesh).isMesh) {
@@ -228,16 +238,20 @@ export function Product3DViewer({
   }, [url, resolvedFormat]);
 
   if (resolvedFormat === "image3d") {
+    const updateTilt = (clientX: number, clientY: number, el: HTMLDivElement) => {
+      const rect = el.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const px = (clientX - rect.left) / rect.width - 0.5;
+      const py = (clientY - rect.top) / rect.height - 0.5;
+      setTilt({ rx: -py * 16, ry: px * 16 });
+    };
+
     return (
       <div
-        onMouseMove={(e) => {
-          const rect = e.currentTarget.getBoundingClientRect();
-          const px = (e.clientX - rect.left) / rect.width - 0.5;
-          const py = (e.clientY - rect.top) / rect.height - 0.5;
-          setTilt({ rx: -py * 16, ry: px * 16 });
-        }}
-        onMouseLeave={() => setTilt({ rx: 0, ry: 0 })}
-        className={`relative overflow-hidden rounded-2xl border border-violet-500/30 bg-[#0B0C10] flex items-center justify-center p-4 ${className}`}
+        onPointerMove={(e) => updateTilt(e.clientX, e.clientY, e.currentTarget)}
+        onPointerLeave={() => setTilt({ rx: 0, ry: 0 })}
+        onPointerCancel={() => setTilt({ rx: 0, ry: 0 })}
+        className={`relative overflow-hidden rounded-2xl border border-violet-500/30 bg-[#0B0C10] flex items-center justify-center p-3 sm:p-4 touch-pan-y ${className}`}
         style={{ perspective: "1000px" }}
       >
         <img
@@ -261,7 +275,7 @@ export function Product3DViewer({
     <div
       className={`relative overflow-hidden rounded-2xl border border-violet-500/30 bg-[#0B0C10] ${className}`}
     >
-      <div ref={containerRef} className="w-full h-full min-h-[280px]" />
+      <div ref={containerRef} className="w-full h-full min-h-[220px] sm:min-h-[280px] touch-none" />
 
       {loading && (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-[#0B0C10]/85 text-xs text-gray-300">
@@ -277,12 +291,13 @@ export function Product3DViewer({
         </div>
       )}
 
-      <div className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-black/75 border border-violet-500/40 px-3 py-1 text-[10px] font-mono text-violet-200 pointer-events-none">
-        <Box className="w-3 h-3 text-violet-400" />
-        Drag to Rotate · Scroll to Zoom
+      <div className="absolute left-2.5 top-2.5 sm:left-3 sm:top-3 inline-flex items-center gap-1.5 rounded-full bg-black/75 border border-violet-500/40 px-2.5 sm:px-3 py-1 text-[10px] font-mono text-violet-200 pointer-events-none">
+        <Box className="w-3 h-3 text-violet-400 shrink-0" />
+        <span className="hidden sm:inline">Drag to Rotate · Scroll or Pinch to Zoom</span>
+        <span className="sm:hidden">Drag · Pinch 3D</span>
       </div>
 
-      <div className="absolute right-3 bottom-3 flex items-center gap-1.5">
+      <div className="absolute right-2.5 bottom-2.5 sm:right-3 sm:bottom-3 flex items-center gap-1.5">
         <button
           type="button"
           onClick={() => setAutoRotate((prev) => !prev)}

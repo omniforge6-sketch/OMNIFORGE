@@ -139,7 +139,7 @@ export function AdminRolesManager({
       {/* Add Admin or Member Form */}
       <form
         onSubmit={handleAddOrUpdate}
-        className="rounded-3xl border border-violet-500/30 bg-[#11131A] p-6 space-y-4"
+        className="rounded-2xl sm:rounded-3xl border border-violet-500/30 bg-[#11131A] p-4 sm:p-6 space-y-4"
       >
         <div className="flex items-center gap-2 text-sm font-semibold text-white">
           <UserPlus className="w-4 h-4 text-violet-400" />
@@ -273,8 +273,8 @@ export function AdminRolesManager({
                   className="rounded-2xl border border-white/[0.08] bg-[#11131A] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
                 >
                   <div className="space-y-1 min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-semibold text-white truncate">
+                    <div className="flex flex-wrap items-center gap-2 min-w-0">
+                      <span className="text-sm font-semibold text-white break-all sm:truncate">
                         {entry.email}
                       </span>
                       {isSelf && (

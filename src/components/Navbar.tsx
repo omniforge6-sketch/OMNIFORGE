@@ -37,21 +37,21 @@ export function Navbar({
         : "Settings & Track";
 
   return (
-    <header className="sticky top-0 z-40 border-b border-white/[0.07] bg-[#0B0C10]/80 backdrop-blur-xl">
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
-        <Link href="/" className="flex items-center gap-3 group">
-          <span className="w-9 h-9 rounded-xl overflow-hidden border border-violet-500/30 bg-[#0F1014] flex items-center justify-center shadow-[0_0_20px_rgba(124,58,237,0.35)] group-hover:scale-105 transition">
+    <header className="sticky top-0 z-40 border-b border-white/[0.07] bg-[#0B0C10]/85 backdrop-blur-xl">
+      <div className="mx-auto max-w-7xl px-3 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-4">
+        <Link href="/" className="flex items-center gap-2.5 sm:gap-3 group min-w-0">
+          <span className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl overflow-hidden border border-violet-500/30 bg-[#0F1014] flex items-center justify-center shadow-[0_0_20px_rgba(124,58,237,0.35)] group-hover:scale-105 transition shrink-0">
             <img
               src={brandLogoUrl || "/logo-mark.png"}
               alt={brandName || "OMNIFORGE"}
               className="w-full h-full object-cover"
             />
           </span>
-          <div className="leading-tight">
-            <span className="block font-display text-base sm:text-lg font-bold tracking-tight text-white">
+          <div className="leading-tight min-w-0">
+            <span className="block font-display text-sm sm:text-lg font-bold tracking-tight text-white truncate">
               {brandName || "OMNIFORGE"}
             </span>
-            <span className="hidden sm:block text-[9px] font-mono uppercase tracking-[0.22em] text-gray-400">
+            <span className="hidden sm:block text-[9px] font-mono uppercase tracking-[0.22em] text-gray-400 truncate">
               Everything Services
             </span>
           </div>
@@ -125,54 +125,76 @@ export function Navbar({
           </button>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setMobileOpen((prev) => !prev)}
-          className="md:hidden p-2 rounded-xl border border-white/10 text-gray-300"
-          aria-label="Toggle menu"
-        >
-          {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-        </button>
+        <div className="flex md:hidden items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              setMobileOpen(false);
+              onOpenHireUs();
+            }}
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-xs font-semibold text-white shadow-[0_0_16px_rgba(124,58,237,0.4)] transition cursor-pointer"
+          >
+            Hire Us
+            <ArrowUpRight className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobileOpen((prev) => !prev)}
+            className="inline-flex items-center justify-center w-10 h-10 rounded-xl border border-white/10 text-gray-300 hover:text-white transition"
+            aria-label="Toggle menu"
+          >
+            {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+          </button>
+        </div>
       </div>
 
       {mobileOpen && (
-        <div className="md:hidden border-t border-white/[0.07] bg-[#0B0C10] px-4 py-4 space-y-3">
-          <div className="flex flex-col gap-2 text-sm text-gray-300">
+        <div className="md:hidden border-t border-white/[0.07] bg-[#0B0C10] px-4 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] max-h-[calc(100dvh-3.5rem)] overflow-y-auto space-y-3">
+          <div className="flex flex-col gap-1 text-sm text-gray-300">
             <a
               href="#services"
               onClick={() => setMobileOpen(false)}
-              className="py-1.5 hover:text-white"
+              className="py-2.5 px-2 rounded-lg hover:bg-white/[0.04] hover:text-white transition"
             >
               Services
             </a>
             <a
               href="#service-tabs"
               onClick={() => setMobileOpen(false)}
-              className="py-1.5 hover:text-white"
+              className="py-2.5 px-2 rounded-lg hover:bg-white/[0.04] hover:text-white transition"
             >
               Capabilities
             </a>
             <a
               href="#portfolio"
               onClick={() => setMobileOpen(false)}
-              className="py-1.5 hover:text-white"
+              className="py-2.5 px-2 rounded-lg hover:bg-white/[0.04] hover:text-white transition"
             >
               Portfolio
             </a>
             <a
               href="#products"
               onClick={() => setMobileOpen(false)}
-              className="py-1.5 hover:text-white"
+              className="py-2.5 px-2 rounded-lg hover:bg-white/[0.04] hover:text-white transition"
             >
               Products
             </a>
             <a
               href="#feedback"
               onClick={() => setMobileOpen(false)}
-              className="py-1.5 hover:text-white"
+              className="py-2.5 px-2 rounded-lg hover:bg-white/[0.04] hover:text-white transition"
             >
               Reviews
             </a>
+            {showSetupHint && (
+              <Link
+                href="/setup"
+                onClick={() => setMobileOpen(false)}
+                className="py-2.5 px-2 rounded-lg text-violet-300 hover:bg-white/[0.04] hover:text-violet-200 font-medium transition"
+              >
+                Setup
+              </Link>
+            )}
           </div>
           <div className="pt-2 border-t border-white/[0.07] flex flex-wrap gap-2">
             {user ? (

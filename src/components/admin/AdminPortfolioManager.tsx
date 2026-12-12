@@ -177,7 +177,7 @@ export function AdminPortfolioManager({
         <button
           type="button"
           onClick={openNew}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-xs sm:text-sm font-semibold text-white transition cursor-pointer"
+          className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-xs sm:text-sm font-semibold text-white transition cursor-pointer"
         >
           <Plus className="w-4 h-4" />
           Add Project Showcase
@@ -187,7 +187,7 @@ export function AdminPortfolioManager({
       {formOpen && (
         <form
           onSubmit={handleSave}
-          className="rounded-3xl border border-violet-500/35 bg-[#11131A] p-6 space-y-5"
+          className="rounded-2xl sm:rounded-3xl border border-violet-500/35 bg-[#11131A] p-4 sm:p-6 space-y-5"
         >
           <div className="flex items-center justify-between">
             <h3 className="font-display text-lg font-bold text-white">

@@ -226,34 +226,34 @@ export function LandingPageClient({
         />
 
         {/* High-Impact Bottom Hire Us CTA */}
-        <section className="py-20">
+        <section className="py-12 sm:py-16 lg:py-20">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-            <div className="relative overflow-hidden rounded-3xl border border-violet-500/30 bg-gradient-to-br from-violet-950/50 via-[#11131A] to-[#0B0C10] p-8 sm:p-14 text-center">
+            <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl border border-violet-500/30 bg-gradient-to-br from-violet-950/50 via-[#11131A] to-[#0B0C10] p-6 sm:p-14 text-center">
               <div className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 h-64 w-64 rounded-full bg-violet-600/25 blur-[90px]" />
-              <div className="relative max-w-2xl mx-auto space-y-5">
+              <div className="relative max-w-2xl mx-auto space-y-4 sm:space-y-5">
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-violet-400/30 bg-violet-500/15 px-3.5 py-1 text-xs font-semibold text-violet-200">
                   <Sparkles className="w-3.5 h-3.5" />
                   Ready to Launch?
                 </span>
-                <h2 className="font-display text-3xl sm:text-4xl font-bold text-white">
+                <h2 className="font-display text-2xl sm:text-4xl font-bold text-white leading-tight">
                   Turn your next hardware, web, video, or spatial project into reality.
                 </h2>
                 <p className="text-sm sm:text-base text-gray-300">
                   Share your requirements in 60 seconds. Our team receives an instant
                   email alert and routes your brief into our collaboration hub.
                 </p>
-                <div className="pt-2 flex flex-wrap justify-center gap-4">
+                <div className="pt-2 flex flex-col sm:flex-row flex-wrap justify-center gap-3 sm:gap-4">
                   <button
                     type="button"
                     onClick={() => openHireModal()}
-                    className="inline-flex items-center gap-2 px-7 py-3.5 rounded-2xl bg-violet-600 hover:bg-violet-500 text-sm sm:text-base font-semibold text-white shadow-[0_0_32px_rgba(124,58,237,0.5)] transition cursor-pointer"
+                    className="inline-flex items-center justify-center gap-2 px-6 sm:px-7 py-3 sm:py-3.5 rounded-2xl bg-violet-600 hover:bg-violet-500 text-sm sm:text-base font-semibold text-white shadow-[0_0_32px_rgba(124,58,237,0.5)] transition cursor-pointer"
                   >
                     Hire Us Now
                     <ArrowUpRight className="w-4 h-4" />
                   </button>
                   <Link
                     href={user ? getDashboardPathForRole(user.role) : "/login"}
-                    className="inline-flex items-center gap-2 px-6 py-3.5 rounded-2xl border border-white/15 bg-white/[0.04] hover:bg-white/[0.08] text-sm font-medium text-gray-200 transition"
+                    className="inline-flex items-center justify-center gap-2 px-6 py-3 sm:py-3.5 rounded-2xl border border-white/15 bg-white/[0.04] hover:bg-white/[0.08] text-sm font-medium text-gray-200 transition"
                   >
                     <ShieldCheck className="w-4 h-4 text-violet-400" />
                     {user
@@ -269,20 +269,20 @@ export function LandingPageClient({
         </section>
       </main>
 
-      <footer className="border-t border-white/[0.06] py-10 text-xs text-gray-500">
+      <footer className="border-t border-white/[0.06] py-8 sm:py-10 pb-[max(2rem,env(safe-area-inset-bottom))] text-xs text-gray-500">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
+          <div className="flex flex-col sm:flex-row items-center gap-2.5 sm:gap-3 text-center sm:text-left">
             <img
               src={settings.brandLogoUrl || "/logo-mark.png"}
               alt={settings.brandName}
-              className="w-7 h-7 rounded-lg object-cover border border-white/10"
+              className="w-7 h-7 rounded-lg object-cover border border-white/10 shrink-0"
             />
             <p>
               © {new Date().getFullYear()} {settings.brandName} —
               Everything Services. Dynamic Multi-Service Studio Platform.
             </p>
           </div>
-          <div className="flex items-center gap-5">
+          <div className="flex flex-wrap items-center justify-center sm:justify-end gap-x-5 gap-y-2.5">
             <Link href="/login" className="hover:text-gray-300 transition">
               Sign In
             </Link>

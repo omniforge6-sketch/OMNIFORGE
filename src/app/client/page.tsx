@@ -233,19 +233,19 @@ function ClientPortalContent() {
             <div className="space-y-6">
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
-                  <h2 className="font-display text-2xl font-bold text-white">
+                  <h2 className="font-display text-xl sm:text-2xl font-bold text-white">
                     My Project Requests
                   </h2>
-                  <p className="text-xs sm:text-sm text-gray-400">
+                  <p className="text-xs sm:text-sm text-gray-400 break-words">
                     Requests submitted under{" "}
-                    <span className="text-violet-300">{user?.email}</span> update
+                    <span className="text-violet-300 break-all">{user?.email}</span> update
                     automatically in real time.
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setHireModalOpen(true)}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-xs sm:text-sm font-semibold text-white transition cursor-pointer"
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-xs sm:text-sm font-semibold text-white transition cursor-pointer"
                 >
                   <Plus className="w-4 h-4" />
                   Request New Project
@@ -268,7 +268,7 @@ function ClientPortalContent() {
                   {leads.map((lead) => (
                     <div
                       key={lead.id}
-                      className="rounded-3xl border border-white/[0.08] bg-[#11131A] p-6 space-y-3"
+                      className="rounded-2xl sm:rounded-3xl border border-white/[0.08] bg-[#11131A] p-4 sm:p-6 space-y-3"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-3">
                         <div className="flex flex-wrap gap-2">
@@ -308,7 +308,7 @@ function ClientPortalContent() {
             <div className="space-y-6">
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
-                  <h2 className="font-display text-2xl font-bold text-white">
+                  <h2 className="font-display text-xl sm:text-2xl font-bold text-white">
                     My Feedback & Moderation Status
                   </h2>
                   <p className="text-xs sm:text-sm text-gray-400">
@@ -321,7 +321,7 @@ function ClientPortalContent() {
                     setSelectedProjectId(undefined);
                     setFeedbackModalOpen(true);
                   }}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-xs sm:text-sm font-semibold text-white transition cursor-pointer"
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-xs sm:text-sm font-semibold text-white transition cursor-pointer"
                 >
                   <MessageSquarePlus className="w-4 h-4" />
                   Write a Review
@@ -434,21 +434,21 @@ function ClientPortalContent() {
                 </p>
               </div>
 
-              <div className="rounded-3xl border border-white/[0.08] bg-[#11131A] p-6 space-y-5">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div className="rounded-2xl border border-white/[0.06] bg-[#0B0C10] p-4">
+              <div className="rounded-2xl sm:rounded-3xl border border-white/[0.08] bg-[#11131A] p-4 sm:p-6 space-y-5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+                  <div className="rounded-2xl border border-white/[0.06] bg-[#0B0C10] p-4 min-w-0">
                     <p className="text-[11px] uppercase tracking-wider text-gray-500">
                       Signed-in Name
                     </p>
-                    <p className="text-sm font-semibold text-white mt-1">
+                    <p className="text-sm font-semibold text-white mt-1 truncate">
                       {user?.displayName || "Client"}
                     </p>
                   </div>
-                  <div className="rounded-2xl border border-white/[0.06] bg-[#0B0C10] p-4">
+                  <div className="rounded-2xl border border-white/[0.06] bg-[#0B0C10] p-4 min-w-0">
                     <p className="text-[11px] uppercase tracking-wider text-gray-500">
                       Email Address
                     </p>
-                    <p className="text-sm font-semibold text-violet-300 mt-1">
+                    <p className="text-sm font-semibold text-violet-300 mt-1 break-all">
                       {user?.email}
                     </p>
                   </div>

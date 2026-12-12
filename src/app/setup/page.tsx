@@ -82,8 +82,8 @@ export default function SetupPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#0B0C10] text-gray-100 py-12 px-4">
-      <div className="mx-auto max-w-3xl space-y-6">
+    <div className="min-h-[100dvh] bg-[#0B0C10] text-gray-100 py-8 sm:py-12 px-3.5 sm:px-4">
+      <div className="mx-auto max-w-3xl space-y-5 sm:space-y-6">
         <Link
           href="/"
           className="inline-flex items-center gap-2 text-xs text-gray-400 hover:text-white transition"
@@ -92,7 +92,7 @@ export default function SetupPage() {
           Back to Showcase
         </Link>
 
-        <div className="rounded-3xl border border-white/10 bg-[#11131A] p-6 sm:p-8 space-y-6">
+        <div className="rounded-2xl sm:rounded-3xl border border-white/10 bg-[#11131A] p-4 sm:p-8 space-y-6">
           <div className="flex items-start gap-4">
             <div className="w-12 h-12 rounded-2xl overflow-hidden border border-violet-500/40 bg-[#0F1014] flex items-center justify-center shrink-0">
               <img
@@ -244,7 +244,7 @@ export default function SetupPage() {
 
                   {user ? (
                     <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                      <p className="text-xs text-gray-300">
+                      <p className="text-xs text-gray-300 break-all">
                         Signed in as <span className="text-white font-semibold">{user.email}</span>
                       </p>
                       <button

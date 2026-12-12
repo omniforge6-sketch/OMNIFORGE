@@ -105,7 +105,7 @@ export function AdminLeadsManager({
             return (
               <div
                 key={lead.id}
-                className="rounded-3xl border border-white/[0.08] bg-[#11131A] p-6 space-y-4"
+                className="rounded-2xl sm:rounded-3xl border border-white/[0.08] bg-[#11131A] p-4 sm:p-6 space-y-4"
               >
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
                   <div className="space-y-1">
@@ -134,8 +134,8 @@ export function AdminLeadsManager({
                       )}
                     </div>
                     <div className="flex flex-wrap items-center gap-3 text-xs text-gray-400">
-                      <span className="inline-flex items-center gap-1 text-violet-300">
-                        <Mail className="w-3.5 h-3.5" />
+                      <span className="inline-flex items-center gap-1 text-violet-300 break-all">
+                        <Mail className="w-3.5 h-3.5 shrink-0" />
                         {lead.clientEmail}
                       </span>
                       {lead.clientPhone && <span>{lead.clientPhone}</span>}

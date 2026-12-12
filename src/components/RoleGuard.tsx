@@ -37,7 +37,7 @@ export function RoleGuard({ allowedRoles, children }: RoleGuardProps) {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#0B0C10] flex flex-col items-center justify-center gap-3 text-gray-300">
+      <div className="min-h-[100dvh] bg-[#0B0C10] flex flex-col items-center justify-center gap-3 text-gray-300 px-4">
         <Loader2 className="w-7 h-7 animate-spin text-violet-400" />
         <p className="text-sm tracking-wide text-gray-400">
           Verifying workspace permissions...

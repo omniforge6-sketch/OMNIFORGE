@@ -357,7 +357,7 @@ function AdminDashboardContent() {
         <>
           {activeTab === "overview" && (
             <div className="space-y-6">
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
                 {[
                   {
                     label: "Live Services",
@@ -384,10 +384,10 @@ function AdminDashboardContent() {
                     key={kpi.label}
                     type="button"
                     onClick={() => setActiveTab(kpi.tab)}
-                    className="rounded-2xl border border-white/[0.08] bg-[#11131A] hover:border-violet-500/50 p-5 text-left transition cursor-pointer"
+                    className="rounded-2xl border border-white/[0.08] bg-[#11131A] hover:border-violet-500/50 p-4 sm:p-5 text-left transition cursor-pointer"
                   >
                     <p className="text-xs text-gray-400">{kpi.label}</p>
-                    <p className="mt-2 font-display text-3xl font-bold text-white">
+                    <p className="mt-2 font-display text-2xl sm:text-3xl font-bold text-white">
                       {kpi.value}
                     </p>
                   </button>
@@ -423,8 +423,8 @@ function AdminDashboardContent() {
                 </div>
               )}
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div className="rounded-3xl border border-white/[0.08] bg-[#11131A] p-6 space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
+                <div className="rounded-2xl sm:rounded-3xl border border-white/[0.08] bg-[#11131A] p-4 sm:p-6 space-y-4">
                   <div className="flex items-center justify-between">
                     <h3 className="font-display text-base font-bold text-white">
                       Recent &ldquo;Hire Us&rdquo; Leads
@@ -463,7 +463,7 @@ function AdminDashboardContent() {
                   )}
                 </div>
 
-                <div className="rounded-3xl border border-white/[0.08] bg-[#11131A] p-6 space-y-4">
+                <div className="rounded-2xl sm:rounded-3xl border border-white/[0.08] bg-[#11131A] p-4 sm:p-6 space-y-4">
                   <div className="flex items-center justify-between">
                     <h3 className="font-display text-base font-bold text-white">
                       Active Admin & Member Roster

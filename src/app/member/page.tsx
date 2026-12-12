@@ -280,7 +280,7 @@ function MemberAreaContent() {
                     return (
                       <div
                         key={proj.id}
-                        className="rounded-3xl border border-white/[0.08] bg-[#11131A] p-6 space-y-4"
+                        className="rounded-2xl sm:rounded-3xl border border-white/[0.08] bg-[#11131A] p-4 sm:p-6 space-y-4"
                       >
                         <div className="flex flex-wrap items-start justify-between gap-3">
                           <div>

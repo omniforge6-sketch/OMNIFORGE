@@ -37,14 +37,14 @@ export function ServicesShowcase({
   return (
     <>
       {/* 1. BENTO-GRID OVERVIEW */}
-      <section id="services" className="py-20 border-b border-white/[0.06]">
+      <section id="services" className="py-12 sm:py-16 lg:py-20 border-b border-white/[0.06]">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-12">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8 sm:mb-12">
             <div>
               <span className="text-xs font-mono uppercase tracking-[0.16em] text-violet-400">
                 01 / Dynamic Capabilities
               </span>
-              <h2 className="mt-2 font-display text-3xl sm:text-4xl font-bold text-white">
+              <h2 className="mt-2 font-display text-2xl sm:text-4xl font-bold text-white">
                 Multi-Service Bento Matrix
               </h2>
               <p className="mt-2 max-w-2xl text-sm sm:text-base text-gray-400">
@@ -76,14 +76,14 @@ export function ServicesShowcase({
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-6 auto-rows-[minmax(190px,auto)] gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 auto-rows-[minmax(175px,auto)] sm:auto-rows-[minmax(190px,auto)] gap-3.5 sm:gap-4">
               {services.map((svc) => {
                 const spanClass =
                   svc.bentoSpan === "wide"
-                    ? "md:col-span-4"
+                    ? "sm:col-span-2 lg:col-span-4"
                     : svc.bentoSpan === "tall"
-                      ? "md:col-span-2 md:row-span-2"
-                      : "md:col-span-2";
+                      ? "sm:col-span-1 lg:col-span-2 lg:row-span-2"
+                      : "sm:col-span-1 lg:col-span-2";
 
                 const isSelected = activeService?.id === svc.id;
                 const matchingProjects = projects.filter(
@@ -97,7 +97,7 @@ export function ServicesShowcase({
                     key={svc.id}
                     type="button"
                     onClick={() => handleBentoClick(svc.id)}
-                    className={`${spanClass} group relative overflow-hidden rounded-3xl border text-left p-6 flex flex-col justify-between transition duration-300 cursor-pointer ${
+                    className={`${spanClass} group relative overflow-hidden rounded-2xl sm:rounded-3xl border text-left p-5 sm:p-6 flex flex-col justify-between transition duration-300 cursor-pointer ${
                       isSelected
                         ? "border-violet-500/70 bg-[#151824] shadow-[0_0_40px_rgba(124,58,237,0.18)]"
                         : "border-white/[0.08] bg-[#11131A] hover:border-violet-500/40 hover:bg-[#141722]"
@@ -144,14 +144,14 @@ export function ServicesShowcase({
       {services.length > 0 && activeService && (
         <section
           id="service-tabs"
-          className="py-20 border-b border-white/[0.06] bg-[#0D0F15]"
+          className="py-12 sm:py-16 lg:py-20 border-b border-white/[0.06] bg-[#0D0F15]"
         >
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-            <div className="mb-8">
+            <div className="mb-6 sm:mb-8">
               <span className="text-xs font-mono uppercase tracking-[0.16em] text-violet-400">
                 02 / Interactive Service Explorer
               </span>
-              <h2 className="mt-2 font-display text-3xl sm:text-4xl font-bold text-white">
+              <h2 className="mt-2 font-display text-2xl sm:text-4xl font-bold text-white">
                 Explore Every Track in Detail
               </h2>
             </div>
@@ -160,7 +160,7 @@ export function ServicesShowcase({
             <div
               role="tablist"
               aria-label="Dynamic services tabs"
-              className="flex items-center gap-2 overflow-x-auto pb-3 mb-8"
+              className="flex items-center gap-2 overflow-x-auto no-scrollbar snap-x pb-2 -mx-4 px-4 sm:mx-0 sm:px-0 mb-6 sm:mb-8"
             >
               {services.map((svc) => {
                 const active = svc.id === activeService.id;
@@ -171,7 +171,7 @@ export function ServicesShowcase({
                     aria-selected={active}
                     type="button"
                     onClick={() => onSelectService(svc.id)}
-                    className={`inline-flex items-center gap-2 whitespace-nowrap px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-semibold border transition cursor-pointer ${
+                    className={`inline-flex items-center gap-2 whitespace-nowrap shrink-0 snap-start px-3.5 sm:px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-semibold border transition cursor-pointer ${
                       active
                         ? "border-violet-500 bg-violet-600 text-white shadow-[0_0_24px_rgba(124,58,237,0.4)]"
                         : "border-white/10 bg-[#11131A] text-gray-400 hover:text-white hover:border-white/25"
@@ -185,7 +185,7 @@ export function ServicesShowcase({
             </div>
 
             {/* Active Tab Panel */}
-            <div className="rounded-3xl border border-white/10 bg-[#11131A] p-6 sm:p-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+            <div className="rounded-2xl sm:rounded-3xl border border-white/10 bg-[#11131A] p-4 sm:p-8 lg:p-10 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-center">
               <div className="lg:col-span-7 space-y-6">
                 <div className="flex flex-wrap items-center gap-3">
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-violet-600/20 border border-violet-500/40 px-3 py-1 text-xs font-semibold text-violet-200">
@@ -234,18 +234,18 @@ export function ServicesShowcase({
                   </div>
                 )}
 
-                <div className="pt-2 flex flex-wrap gap-3">
+                <div className="pt-2 flex flex-col sm:flex-row flex-wrap gap-3">
                   <button
                     type="button"
                     onClick={() => onHireForService(activeService.id)}
-                    className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-violet-600 hover:bg-violet-500 text-sm font-semibold text-white shadow-[0_0_24px_rgba(124,58,237,0.45)] transition cursor-pointer"
+                    className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-violet-600 hover:bg-violet-500 text-sm font-semibold text-white shadow-[0_0_24px_rgba(124,58,237,0.45)] transition cursor-pointer"
                   >
                     Hire Us for {activeService.category}
                     <ArrowUpRight className="w-4 h-4" />
                   </button>
                   <a
                     href="#portfolio"
-                    className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl border border-white/15 hover:bg-white/[0.05] text-sm font-medium text-gray-200 transition"
+                    className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-2xl border border-white/15 hover:bg-white/[0.05] text-sm font-medium text-gray-200 transition"
                   >
                     View Related Work
                   </a>
