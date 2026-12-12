@@ -292,15 +292,15 @@ function AdminDashboardContent() {
       icon: <Layers className="w-4 h-4" />,
     },
     {
+      id: "portfolio",
+      label: "Portfolio",
+      icon: <FolderKanban className="w-4 h-4" />,
+    },
+    {
       id: "products",
       label: "Our Products",
       icon: <Package className="w-4 h-4" />,
       badge: products.length,
-    },
-    {
-      id: "portfolio",
-      label: "Portfolio",
-      icon: <FolderKanban className="w-4 h-4" />,
     },
     {
       id: "roles",
@@ -508,19 +508,19 @@ function AdminDashboardContent() {
             />
           )}
 
-          {activeTab === "products" && (
-            <AdminProductsManager
-              products={products}
-              onRefresh={handleRefresh}
-            />
-          )}
-
           {activeTab === "portfolio" && (
             <AdminPortfolioManager
               projects={projects}
               services={services}
               feedback={feedback}
               members={members}
+              onRefresh={handleRefresh}
+            />
+          )}
+
+          {activeTab === "products" && (
+            <AdminProductsManager
+              products={products}
               onRefresh={handleRefresh}
             />
           )}

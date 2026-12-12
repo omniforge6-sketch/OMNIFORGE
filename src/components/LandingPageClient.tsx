@@ -205,17 +205,17 @@ export function LandingPageClient({
           onHireForService={(id) => openHireModal(id)}
         />
 
-        <ProductsShowcase
-          products={products}
-          onRequestProduct={handleRequestProduct}
-        />
-
         <PortfolioShowcase
           projects={projects}
           services={services}
           feedback={feedback}
           onLeaveFeedback={(projId) => openFeedbackModal(projId)}
           onRequestSimilar={(svcId) => openHireModal(svcId)}
+        />
+
+        <ProductsShowcase
+          products={products}
+          onRequestProduct={handleRequestProduct}
         />
 
         <FeedbackAndLogosSection

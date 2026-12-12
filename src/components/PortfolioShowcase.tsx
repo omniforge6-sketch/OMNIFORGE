@@ -64,7 +64,7 @@ export function PortfolioShowcase({
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10">
           <div>
             <span className="text-xs font-mono uppercase tracking-[0.16em] text-violet-400">
-              04 / Selected Showcase
+              03 / Selected Showcase
             </span>
             <h2 className="mt-2 font-display text-3xl sm:text-4xl font-bold text-white">
               Projects Built Across Hardware, Code & Space

@@ -64,11 +64,11 @@ export function Navbar({
           <a href="#service-tabs" className="hover:text-white transition">
             Capabilities
           </a>
-          <a href="#products" className="hover:text-white transition">
-            Products
-          </a>
           <a href="#portfolio" className="hover:text-white transition">
             Portfolio
+          </a>
+          <a href="#products" className="hover:text-white transition">
+            Products
           </a>
           <a href="#feedback" className="hover:text-white transition">
             Reviews
@@ -153,18 +153,18 @@ export function Navbar({
               Capabilities
             </a>
             <a
-              href="#products"
-              onClick={() => setMobileOpen(false)}
-              className="py-1.5 hover:text-white"
-            >
-              Products
-            </a>
-            <a
               href="#portfolio"
               onClick={() => setMobileOpen(false)}
               className="py-1.5 hover:text-white"
             >
               Portfolio
+            </a>
+            <a
+              href="#products"
+              onClick={() => setMobileOpen(false)}
+              className="py-1.5 hover:text-white"
+            >
+              Products
             </a>
             <a
               href="#feedback"
