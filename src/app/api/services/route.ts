@@ -1,10 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import {
-  getAdminDb,
-  isFirebaseAdminConfigured,
-  requireRole,
-  verifyAuthFromRequest,
-} from "@/lib/firebase/admin";
+import { getAdminDb, isFirebaseAdminConfigured, requireRole, verifyAuthFromRequest } from "@/lib/firebase/admin";
+import { triggerOptionalServiceLaunchNotification } from "@/lib/broadcast-service";
 import type { BentoSpan, ServiceItem } from "@/types/domain";
 
 function toSlug(text: string): string {
@@ -105,7 +101,18 @@ export async function POST(req: NextRequest) {
     };
 
     await ref.set(service);
-    return NextResponse.json({ ok: true, service }, { status: 201 });
+    const notificationResult = await triggerOptionalServiceLaunchNotification(
+      db,
+      req,
+      body,
+      service,
+      user.email
+    );
+
+    return NextResponse.json(
+      { ok: true, service, notificationResult },
+      { status: 201 }
+    );
   } catch (err) {
     const message = err instanceof Error ? err.message : "Failed to create service.";
     return NextResponse.json({ error: message }, { status: 500 });

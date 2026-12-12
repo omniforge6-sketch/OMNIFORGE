@@ -200,3 +200,27 @@ export interface PublicShowcasePayload {
     hasAdmins: boolean;
   };
 }
+
+export type BroadcastAudience =
+  | "active_clients"
+  | "clients_and_leads"
+  | "all_users"
+  | "selected";
+
+export interface BroadcastItem {
+  id: string;
+  subject: string;
+  headline: string;
+  message: string;
+  audience: BroadcastAudience;
+  serviceId?: string;
+  serviceTitle?: string;
+  recipientCount: number;
+  sentCount: number;
+  failedCount: number;
+  recipientsPreview: string[];
+  sentBy: string;
+  status: "sent" | "partial" | "failed";
+  error?: string;
+  createdAt: string;
+}

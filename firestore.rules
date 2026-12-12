@@ -93,5 +93,9 @@ service cloud.firestore {
       allow read: if isAdmin() || (isSignedIn() && request.auth.uid == uid);
       allow write: if isAdmin();
     }
+
+    match /broadcasts/{broadcastId} {
+      allow read, write: if isAdmin();
+    }
   }
 }

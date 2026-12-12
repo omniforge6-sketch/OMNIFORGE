@@ -9,6 +9,7 @@ import {
   Layers,
   LayoutDashboard,
   Loader2,
+  Megaphone,
   MessageSquareQuote,
   Package,
   Radio,
@@ -21,6 +22,7 @@ import { DashboardShell, type DashboardTabItem } from "@/components/DashboardShe
 import { AdminServicesManager } from "@/components/admin/AdminServicesManager";
 import { AdminProductsManager } from "@/components/admin/AdminProductsManager";
 import { AdminPortfolioManager } from "@/components/admin/AdminPortfolioManager";
+import { AdminBroadcastManager } from "@/components/admin/AdminBroadcastManager";
 import { AdminRolesManager } from "@/components/admin/AdminRolesManager";
 import { AdminLeadsManager } from "@/components/admin/AdminLeadsManager";
 import { AdminFeedbackAndSettings } from "@/components/admin/AdminFeedbackAndSettings";
@@ -43,6 +45,7 @@ import {
 } from "@/lib/firebase/realtime";
 import type {
   AppUser,
+  BroadcastItem,
   FeedbackItem,
   LeadItem,
   ProductItem,
@@ -58,6 +61,9 @@ function AdminDashboardContent() {
   const initialTab = searchParams.get("tab") || "overview";
 
   const [activeTab, setActiveTab] = useState(initialTab);
+  const [preselectedNotifyServiceId, setPreselectedNotifyServiceId] = useState<
+    string | null
+  >(null);
   const [loading, setLoading] = useState(true);
   const [seeding, setSeeding] = useState(false);
   const [services, setServices] = useState<ServiceItem[]>([]);
@@ -67,13 +73,28 @@ function AdminDashboardContent() {
   const [feedback, setFeedback] = useState<FeedbackItem[]>([]);
   const [assignments, setAssignments] = useState<RoleAssignment[]>([]);
   const [users, setUsers] = useState<AppUser[]>([]);
+  const [broadcasts, setBroadcasts] = useState<BroadcastItem[]>([]);
+  const [broadcastsFallbackApi, setBroadcastsFallbackApi] = useState(false);
   const [settings, setSettings] = useState<SiteSettings>(DEFAULT_SITE_SETTINGS);
   const [error, setError] = useState("");
   const [rulesFallbackNotice, setRulesFallbackNotice] = useState(false);
 
+  const loadBroadcastsFromApi = useCallback(async () => {
+    try {
+      const res = await authFetch("/api/admin/notify");
+      if (!res.ok) return;
+      const data = await res.json();
+      if (Array.isArray(data.broadcasts)) {
+        setBroadcasts(data.broadcasts as BroadcastItem[]);
+      }
+    } catch {
+      // Ignore secondary fetch failures
+    }
+  }, []);
+
   const loadFallbackFromApi = useCallback(async () => {
     try {
-      const [svcRes, prodRes, projRes, leadsRes, fbRes, rolesRes, setRes] =
+      const [svcRes, prodRes, projRes, leadsRes, fbRes, rolesRes, setRes, notifyRes] =
         await Promise.all([
           authFetch("/api/services?all=true"),
           authFetch("/api/products?all=true"),
@@ -82,18 +103,28 @@ function AdminDashboardContent() {
           authFetch("/api/feedback?scope=all"),
           authFetch("/api/admin/roles"),
           authFetch("/api/admin/settings"),
+          authFetch("/api/admin/notify"),
         ]);
 
-      const [svcData, prodData, projData, leadsData, fbData, rolesData, setData] =
-        await Promise.all([
-          svcRes.json(),
-          prodRes.json(),
-          projRes.json(),
-          leadsRes.json(),
-          fbRes.json(),
-          rolesRes.json(),
-          setRes.json(),
-        ]);
+      const [
+        svcData,
+        prodData,
+        projData,
+        leadsData,
+        fbData,
+        rolesData,
+        setData,
+        notifyData,
+      ] = await Promise.all([
+        svcRes.json(),
+        prodRes.json(),
+        projRes.json(),
+        leadsRes.json(),
+        fbRes.json(),
+        rolesRes.json(),
+        setRes.json(),
+        notifyRes.json(),
+      ]);
 
       setServices(svcData.services || []);
       setProducts(prodData.products || []);
@@ -102,6 +133,7 @@ function AdminDashboardContent() {
       setFeedback(fbData.feedback || []);
       setAssignments(rolesData.assignments || []);
       setUsers(rolesData.users || []);
+      setBroadcasts(notifyData.broadcasts || []);
       if (setData.settings) setSettings(setData.settings);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load admin data.");
@@ -245,6 +277,21 @@ function AdminDashboardContent() {
       handleListenerError
     );
 
+    const unsubBroadcasts = subscribeQuery<BroadcastItem>(
+      query(collection(db, "broadcasts")),
+      (items) => {
+        if (!cancelled) {
+          setBroadcasts(sortByCreatedDesc(items));
+        }
+      },
+      () => {
+        if (!cancelled) {
+          setBroadcastsFallbackApi(true);
+          void loadBroadcastsFromApi();
+        }
+      }
+    );
+
     return () => {
       cancelled = true;
       unsubServices();
@@ -255,14 +302,22 @@ function AdminDashboardContent() {
       unsubRoles();
       unsubUsers();
       unsubSettings();
+      unsubBroadcasts();
     };
-  }, [user, firebaseUser, loadFallbackFromApi]);
+  }, [user, firebaseUser, loadFallbackFromApi, loadBroadcastsFromApi]);
 
   const handleRefresh = useCallback(async () => {
     if (rulesFallbackNotice) {
       await loadFallbackFromApi();
+    } else if (broadcastsFallbackApi) {
+      await loadBroadcastsFromApi();
     }
-  }, [rulesFallbackNotice, loadFallbackFromApi]);
+  }, [
+    rulesFallbackNotice,
+    broadcastsFallbackApi,
+    loadFallbackFromApi,
+    loadBroadcastsFromApi,
+  ]);
 
   async function handleSeedStarter() {
     setSeeding(true);
@@ -277,6 +332,9 @@ function AdminDashboardContent() {
   }
 
   const members = assignments.filter((a) => a.role === "member" && a.active !== false);
+  const activeClientCount = users.filter(
+    (u) => (!u.role || u.role === "client") && u.email
+  ).length;
   const pendingFeedbackCount = feedback.filter((f) => f.status === "pending").length;
   const newLeadsCount = leads.filter((l) => l.status === "new").length;
 
@@ -301,6 +359,12 @@ function AdminDashboardContent() {
       label: "Our Products",
       icon: <Package className="w-4 h-4" />,
       badge: products.length,
+    },
+    {
+      id: "notify",
+      label: "Notify Clients",
+      icon: <Megaphone className="w-4 h-4" />,
+      badge: activeClientCount,
     },
     {
       id: "roles",
@@ -504,7 +568,13 @@ function AdminDashboardContent() {
           {activeTab === "services" && (
             <AdminServicesManager
               services={services}
+              users={users}
+              leads={leads}
               onRefresh={handleRefresh}
+              onNotifyForService={(svc) => {
+                setPreselectedNotifyServiceId(svc.id);
+                setActiveTab("notify");
+              }}
             />
           )}
 
@@ -522,6 +592,26 @@ function AdminDashboardContent() {
             <AdminProductsManager
               products={products}
               onRefresh={handleRefresh}
+            />
+          )}
+
+          {activeTab === "notify" && (
+            <AdminBroadcastManager
+              users={users}
+              leads={leads}
+              services={services}
+              broadcasts={broadcasts}
+              preselectedServiceId={preselectedNotifyServiceId}
+              onClearPreselectedService={() => setPreselectedNotifyServiceId(null)}
+              onSent={async (created) => {
+                if (created) {
+                  setBroadcasts((prev) => [
+                    created,
+                    ...prev.filter((b) => b.id !== created.id),
+                  ]);
+                }
+                await handleRefresh();
+              }}
             />
           )}
 

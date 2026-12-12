@@ -265,3 +265,130 @@ export async function sendLeadNotificationEmail(
     return { sent: false, recipients, error: message };
   }
 }
+
+export async function sendClientAnnouncementEmail(
+  options: {
+    recipients: string[];
+    subject: string;
+    headline: string;
+    message: string;
+    badgeText?: string;
+    serviceTitle?: string;
+    ctaLabel?: string;
+    ctaPath?: string;
+  },
+  brandName = "OMNIFORGE",
+  appBaseUrl?: string
+): Promise<{
+  sent: boolean;
+  sentCount: number;
+  failedCount: number;
+  recipients: string[];
+  error?: string;
+}> {
+  const uniqueRecipients = Array.from(
+    new Set(
+      options.recipients
+        .map((e) => e.trim().toLowerCase())
+        .filter((e) => e && e.includes("@"))
+    )
+  );
+
+  if (uniqueRecipients.length === 0) {
+    return {
+      sent: false,
+      sentCount: 0,
+      failedCount: 0,
+      recipients: [],
+      error: "No valid active client email addresses selected.",
+    };
+  }
+
+  if (!isMailerConfigured()) {
+    return {
+      sent: false,
+      sentCount: 0,
+      failedCount: uniqueRecipients.length,
+      recipients: uniqueRecipients,
+      error: "Gmail SMTP credentials (GMAIL_USER / GMAIL_APP_PASSWORD) are not configured.",
+    };
+  }
+
+  const { user: senderEmail } = getGmailCredentials();
+  const transporter = createGmailTransporter();
+  const appUrl = resolvePublicAppUrl(appBaseUrl);
+
+  const rawPath = (options.ctaPath || "/#services").trim();
+  const ctaHref = /^https?:\/\//i.test(rawPath)
+    ? rawPath
+    : `${appUrl}${rawPath.startsWith("/") ? rawPath : `/${rawPath}`}`;
+  const ctaLabel = (options.ctaLabel || "Explore Services →").trim();
+  const badgeText = (
+    options.badgeText ||
+    (options.serviceTitle ? `New Launch · ${options.serviceTitle}` : `Update · ${brandName}`)
+  ).trim();
+  const formattedMessage = escapeHtml(options.message).replace(/\r?\n/g, "<br />");
+
+  const html = `
+    <div style="background:#0B0C10;color:#E5E7EB;font-family:Inter,Arial,sans-serif;padding:32px;border-radius:16px;border:1px solid #1F2430;max-width:640px;margin:0 auto;">
+      <div style="display:inline-block;padding:6px 12px;background:#7C3AED22;border:1px solid #7C3AED66;color:#C4B5FD;border-radius:999px;font-size:12px;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;">
+        ${escapeHtml(badgeText)}
+      </div>
+      <h1 style="color:#FFFFFF;font-size:24px;margin:18px 0 12px;line-height:1.3;">
+        ${escapeHtml(options.headline || options.subject)}
+      </h1>
+      ${
+        options.serviceTitle
+          ? `<div style="background:#161923;border:1px solid #7C3AED44;border-radius:12px;padding:12px 16px;margin-bottom:18px;font-size:13px;color:#DDD6FE;">
+               <strong style="color:#A78BFA;">Featured Service:</strong> ${escapeHtml(options.serviceTitle)}
+             </div>`
+          : ""
+      }
+      <div style="background:#11131A;border:1px solid #1F2430;border-radius:12px;padding:20px;margin-bottom:24px;color:#E5E7EB;font-size:14px;line-height:1.7;">
+        ${formattedMessage}
+      </div>
+      <div style="margin-bottom:24px;">
+        <a href="${escapeHtml(ctaHref)}" style="display:inline-block;background:#7C3AED;color:#FFFFFF;text-decoration:none;font-weight:600;padding:12px 22px;border-radius:10px;margin-right:10px;">
+          ${escapeHtml(ctaLabel)}
+        </a>
+        <a href="${escapeHtml(appUrl)}/client" style="display:inline-block;background:#161923;color:#E5E7EB;text-decoration:none;font-weight:600;padding:12px 18px;border-radius:10px;border:1px solid #2D3343;">
+          Client Portal &amp; Track
+        </a>
+      </div>
+      <p style="color:#6B7280;font-size:12px;margin:0;border-top:1px solid #1F2430;padding-top:16px;">
+        Sent from ${escapeHtml(brandName)} (${escapeHtml(senderEmail)}). Visit anytime at ${escapeHtml(appUrl)}.
+      </p>
+    </div>
+  `;
+
+  // Send individually if 1 recipient; use BCC batches of 40 for privacy across multiple clients.
+  const BATCH_SIZE = 40;
+  let sentCount = 0;
+  let failedCount = 0;
+  let lastError = "";
+
+  for (let i = 0; i < uniqueRecipients.length; i += BATCH_SIZE) {
+    const batch = uniqueRecipients.slice(i, i + BATCH_SIZE);
+    try {
+      await transporter.sendMail({
+        from: `"${brandName}" <${senderEmail}>`,
+        to: batch.length === 1 ? batch[0] : senderEmail,
+        bcc: batch.length > 1 ? batch.join(", ") : undefined,
+        subject: options.subject,
+        html,
+      });
+      sentCount += batch.length;
+    } catch (err) {
+      failedCount += batch.length;
+      lastError = err instanceof Error ? err.message : "Failed to send batch notification.";
+    }
+  }
+
+  return {
+    sent: sentCount > 0 && failedCount === 0,
+    sentCount,
+    failedCount,
+    recipients: uniqueRecipients,
+    error: lastError || undefined,
+  };
+}

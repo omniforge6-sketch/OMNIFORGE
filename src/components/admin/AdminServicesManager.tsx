@@ -1,15 +1,24 @@
 "use client";
 
 import React, { useState } from "react";
-import { Edit3, Loader2, Plus, Trash2, X } from "lucide-react";
+import { CheckCircle2, Edit3, Loader2, Megaphone, Plus, Trash2, X } from "lucide-react";
 import { CloudinaryUploadButton } from "@/components/CloudinaryUploadButton";
 import { AVAILABLE_SERVICE_ICONS, ServiceIcon } from "@/components/ServiceIcon";
 import { authFetch } from "@/lib/api-client";
-import type { BentoSpan, ServiceItem } from "@/types/domain";
+import type {
+  AppUser,
+  BentoSpan,
+  BroadcastAudience,
+  LeadItem,
+  ServiceItem,
+} from "@/types/domain";
 
 interface AdminServicesManagerProps {
   services: ServiceItem[];
+  users?: AppUser[];
+  leads?: LeadItem[];
   onRefresh: () => Promise<void>;
+  onNotifyForService?: (service: ServiceItem) => void;
 }
 
 const EMPTY_FORM = {
@@ -30,13 +39,31 @@ const EMPTY_FORM = {
 
 export function AdminServicesManager({
   services,
+  users = [],
+  leads = [],
   onRefresh,
+  onNotifyForService,
 }: AdminServicesManagerProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
+  const [notifyClients, setNotifyClients] = useState(false);
+  const [notifyAudience, setNotifyAudience] =
+    useState<BroadcastAudience>("active_clients");
+  const [notifyMessage, setNotifyMessage] = useState("");
+  const [launchNotice, setLaunchNotice] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+
+  const activeClientCount = users.filter(
+    (u) => (!u.role || u.role === "client") && u.email
+  ).length;
+  const clientsAndLeadsCount = new Set([
+    ...users
+      .filter((u) => (!u.role || u.role === "client") && u.email)
+      .map((u) => u.email.toLowerCase()),
+    ...leads.map((l) => (l.clientEmail || "").toLowerCase()).filter(Boolean),
+  ]).size;
 
   function openNew() {
     setEditingId(null);
@@ -44,6 +71,8 @@ export function AdminServicesManager({
       ...EMPTY_FORM,
       order: services.length + 1,
     });
+    setNotifyClients(false);
+    setNotifyMessage("");
     setFormOpen(true);
     setError("");
   }
@@ -65,6 +94,8 @@ export function AdminServicesManager({
       order: svc.order ?? 1,
       published: svc.published !== false,
     });
+    setNotifyClients(false);
+    setNotifyMessage("");
     setFormOpen(true);
     setError("");
   }
@@ -73,6 +104,7 @@ export function AdminServicesManager({
     e.preventDefault();
     setSaving(true);
     setError("");
+    setLaunchNotice("");
 
     try {
       const deliverables = form.deliverablesText
@@ -94,6 +126,9 @@ export function AdminServicesManager({
         mediaType: form.mediaType,
         order: Number(form.order) || 1,
         published: form.published,
+        notifyClients,
+        notifyAudience,
+        notifyMessage,
       };
 
       const url = editingId ? `/api/services/${editingId}` : "/api/services";
@@ -104,6 +139,18 @@ export function AdminServicesManager({
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to save service.");
+
+      if (data.notificationResult?.attempted) {
+        if (data.notificationResult.sentCount > 0) {
+          setLaunchNotice(
+            `Service saved & launch notification emailed to ${data.notificationResult.sentCount} active recipient(s)!`
+          );
+        } else {
+          setLaunchNotice(
+            `Service saved, but email notification did not send (${data.notificationResult.error || "no matching recipients yet"}).`
+          );
+        }
+      }
 
       setFormOpen(false);
       await onRefresh();
@@ -141,6 +188,22 @@ export function AdminServicesManager({
           Add New Service
         </button>
       </div>
+
+      {launchNotice && (
+        <div className="rounded-2xl border border-violet-500/35 bg-violet-600/10 px-4 py-3 text-xs text-violet-200 flex items-center justify-between gap-3">
+          <span className="inline-flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-violet-400 shrink-0" />
+            {launchNotice}
+          </span>
+          <button
+            type="button"
+            onClick={() => setLaunchNotice("")}
+            className="text-gray-400 hover:text-white cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
 
       {formOpen && (
         <form
@@ -322,6 +385,66 @@ export function AdminServicesManager({
             />
           </div>
 
+          {form.published && (
+            <div className="rounded-2xl border border-violet-500/30 bg-[#0B0C10] p-4 space-y-3">
+              <label className="flex items-start gap-2.5 text-xs text-gray-200 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={notifyClients}
+                  onChange={(e) => setNotifyClients(e.target.checked)}
+                  className="mt-0.5 rounded border-white/20 bg-[#11131A] text-violet-600"
+                />
+                <span>
+                  <strong className="text-white">
+                    Also notify active clients by email about this service launch
+                  </strong>{" "}
+                  ({activeClientCount} registered client{activeClientCount === 1 ? "" : "s"} /{" "}
+                  {clientsAndLeadsCount} including leads)
+                </span>
+              </label>
+
+              {notifyClients && (
+                <div className="space-y-3 pt-1">
+                  <div>
+                    <label className="block text-xs text-gray-400 mb-1">
+                      Notification Audience
+                    </label>
+                    <select
+                      value={notifyAudience}
+                      onChange={(e) =>
+                        setNotifyAudience(e.target.value as BroadcastAudience)
+                      }
+                      className="w-full rounded-xl border border-white/10 bg-[#11131A] px-3 py-2 text-xs text-white"
+                    >
+                      <option value="active_clients">
+                        Active Registered Clients ({activeClientCount})
+                      </option>
+                      <option value="clients_and_leads">
+                        Active Clients + Hire-Us Leads ({clientsAndLeadsCount})
+                      </option>
+                      <option value="all_users">
+                        All Registered Users ({users.length})
+                      </option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs text-gray-400 mb-1">
+                      Custom Launch Message (optional — leave blank to auto-generate
+                      from service details)
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={notifyMessage}
+                      onChange={(e) => setNotifyMessage(e.target.value)}
+                      placeholder="Write any custom launch announcement for your clients..."
+                      className="w-full rounded-xl border border-white/10 bg-[#11131A] px-3 py-2 text-xs text-white focus:border-violet-500 focus:outline-none"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
           <div className="flex flex-wrap items-center justify-between gap-4 pt-2">
             <label className="inline-flex items-center gap-2 text-xs text-gray-300 cursor-pointer">
               <input
@@ -398,7 +521,18 @@ export function AdminServicesManager({
                   {svc.startingPrice || "Custom"} · {svc.deliverables?.length || 0}{" "}
                   deliverables
                 </span>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  {onNotifyForService && (
+                    <button
+                      type="button"
+                      onClick={() => onNotifyForService(svc)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-violet-500/35 bg-violet-600/10 hover:bg-violet-600/20 text-xs text-violet-200 transition cursor-pointer"
+                      title="Email active clients about this service"
+                    >
+                      <Megaphone className="w-3.5 h-3.5" />
+                      Notify
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => openEdit(svc)}

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminDb, requireRole } from "@/lib/firebase/admin";
+import { triggerOptionalServiceLaunchNotification } from "@/lib/broadcast-service";
 import type { ServiceItem } from "@/types/domain";
 
 export async function PATCH(
@@ -9,6 +10,7 @@ export async function PATCH(
   const authResult = await requireRole(req, ["admin"]);
   if (authResult.errorResponse) return authResult.errorResponse;
 
+  const { user } = authResult;
   const { id } = await context.params;
   const db = getAdminDb();
   if (!db) {
@@ -58,9 +60,23 @@ export async function PATCH(
 
     await ref.update(updates);
     const updatedSnap = await ref.get();
+    const updatedService = {
+      id: updatedSnap.id,
+      ...(updatedSnap.data() as Omit<ServiceItem, "id">),
+    };
+
+    const notificationResult = await triggerOptionalServiceLaunchNotification(
+      db,
+      req,
+      body,
+      updatedService,
+      user.email
+    );
+
     return NextResponse.json({
       ok: true,
-      service: { id: updatedSnap.id, ...updatedSnap.data() },
+      service: updatedService,
+      notificationResult,
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Failed to update service.";
@@ -75,6 +91,7 @@ export async function DELETE(
   const authResult = await requireRole(req, ["admin"]);
   if (authResult.errorResponse) return authResult.errorResponse;
 
+  const { user } = authResult;
   const { id } = await context.params;
   const db = getAdminDb();
   if (!db) {
