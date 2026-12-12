@@ -198,6 +198,7 @@ export interface AuthenticatedContext {
   displayName: string;
   photoURL: string;
   role: UserRole;
+  isNewUser?: boolean;
 }
 
 export async function syncUserProfileAndRole(params: {
@@ -211,22 +212,32 @@ export async function syncUserProfileAndRole(params: {
   const normalized = normalizeEmail(params.email);
   const role = await resolveRoleForEmail(normalized, params.displayName);
   const now = new Date().toISOString();
+  let isNewUser = false;
 
   if (db) {
     const userRef = db.collection("users").doc(params.uid);
-    const existing = await userRef.get();
-    await userRef.set(
-      {
-        uid: params.uid,
-        email: normalized,
-        displayName: params.displayName || normalized.split("@")[0],
-        photoURL: params.photoURL || "",
-        role,
-        lastLoginAt: now,
-        ...(existing.exists ? {} : { createdAt: now }),
-      },
-      { merge: true }
-    );
+    await db.runTransaction(async (tx) => {
+      const existing = await tx.get(userRef);
+      const existingData = existing.exists
+        ? (existing.data() as Record<string, unknown>)
+        : null;
+      isNewUser = !existing.exists && !existingData?.welcomeEmailSent;
+
+      tx.set(
+        userRef,
+        {
+          uid: params.uid,
+          email: normalized,
+          displayName: params.displayName || normalized.split("@")[0],
+          photoURL: params.photoURL || "",
+          role,
+          lastLoginAt: now,
+          ...(existing.exists ? {} : { createdAt: now }),
+          ...(isNewUser ? { welcomeEmailSent: true, welcomeEmailSentAt: now } : {}),
+        },
+        { merge: true }
+      );
+    });
   }
 
   if (auth) {
@@ -243,6 +254,7 @@ export async function syncUserProfileAndRole(params: {
     displayName: params.displayName || normalized.split("@")[0],
     photoURL: params.photoURL || "",
     role,
+    isNewUser,
   };
 }
 

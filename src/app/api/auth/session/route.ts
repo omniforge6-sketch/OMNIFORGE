@@ -2,11 +2,14 @@ import { NextRequest, NextResponse } from "next/server";
 import {
   SESSION_COOKIE_NAME,
   getAdminAuth,
+  getAdminDb,
   getDashboardRoute,
   isFirebaseAdminConfigured,
   syncUserProfileAndRole,
   verifyAuthFromRequest,
 } from "@/lib/firebase/admin";
+import { getSiteSettings } from "@/lib/firestore-data";
+import { sendWelcomeEmail } from "@/lib/mailer";
 
 const FIVE_DAYS_MS = 5 * 24 * 60 * 60 * 1000;
 
@@ -78,6 +81,34 @@ export async function POST(req: NextRequest) {
       photoURL: decoded.picture,
     });
 
+    let welcomeEmailSent = false;
+    if (user.isNewUser) {
+      try {
+        const settings = await getSiteSettings();
+        const mailResult = await sendWelcomeEmail(
+          {
+            email: user.email,
+            displayName: user.displayName,
+            role: user.role,
+          },
+          settings.brandName || "OMNIFORGE"
+        );
+        welcomeEmailSent = mailResult.sent;
+
+        if (!mailResult.sent) {
+          const db = getAdminDb();
+          if (db) {
+            await db
+              .collection("users")
+              .doc(user.uid)
+              .set({ welcomeEmailSent: false }, { merge: true });
+          }
+        }
+      } catch {
+        // Non-fatal: do not block sign-in if email sending fails
+      }
+    }
+
     const sessionCookie = await adminAuth.createSessionCookie(idToken, {
       expiresIn: FIVE_DAYS_MS,
     });
@@ -85,6 +116,7 @@ export async function POST(req: NextRequest) {
     const response = NextResponse.json({
       authenticated: true,
       user,
+      welcomeEmailSent,
       redirectTo: getDashboardRoute(user.role),
     });
 

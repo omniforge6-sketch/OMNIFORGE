@@ -1,15 +1,28 @@
 import nodemailer from "nodemailer";
-import type { LeadItem } from "@/types/domain";
+import type { LeadItem, UserRole } from "@/types/domain";
+
+function getGmailCredentials() {
+  const user = (process.env.GMAIL_USER || "").trim();
+  const pass = (process.env.GMAIL_APP_PASSWORD || "").replace(/\s+/g, "").trim();
+  return { user, pass };
+}
 
 export function isMailerConfigured(): boolean {
-  const user = process.env.GMAIL_USER || "";
-  const pass = process.env.GMAIL_APP_PASSWORD || "";
+  const { user, pass } = getGmailCredentials();
   return Boolean(
     user &&
       pass &&
       user !== "yourstudio@gmail.com" &&
       !pass.includes("xxxx")
   );
+}
+
+export function createGmailTransporter() {
+  const { user, pass } = getGmailCredentials();
+  return nodemailer.createTransport({
+    service: "gmail",
+    auth: { user, pass },
+  });
 }
 
 function escapeHtml(text: string): string {
@@ -19,6 +32,81 @@ function escapeHtml(text: string): string {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#039;");
+}
+
+export async function sendWelcomeEmail(
+  recipient: { email: string; displayName?: string; role?: UserRole },
+  brandName = "OMNIFORGE"
+): Promise<{ sent: boolean; error?: string }> {
+  const to = recipient.email.trim().toLowerCase();
+  if (!to || !to.includes("@")) {
+    return { sent: false, error: "Invalid recipient email." };
+  }
+
+  if (!isMailerConfigured()) {
+    return {
+      sent: false,
+      error: "Gmail SMTP credentials (GMAIL_USER / GMAIL_APP_PASSWORD) are not configured.",
+    };
+  }
+
+  const { user: senderEmail } = getGmailCredentials();
+  const transporter = createGmailTransporter();
+  const appUrl = (process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000").replace(
+    /\/+$/,
+    ""
+  );
+  const name = (recipient.displayName || to.split("@")[0]).trim();
+
+  const html = `
+    <div style="background:#0B0C10;color:#E5E7EB;font-family:Inter,Arial,sans-serif;padding:32px;border-radius:16px;border:1px solid #1F2430;max-width:640px;margin:0 auto;">
+      <div style="display:inline-block;padding:6px 12px;background:#7C3AED22;border:1px solid #7C3AED66;color:#C4B5FD;border-radius:999px;font-size:12px;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;">
+        Welcome to ${escapeHtml(brandName)} · Everything Services
+      </div>
+      <h1 style="color:#FFFFFF;font-size:24px;margin:18px 0 10px;">
+        Thank you for using the ${escapeHtml(brandName)} website!
+      </h1>
+      <p style="color:#D1D5DB;font-size:15px;line-height:1.65;margin:0 0 18px;">
+        Hi ${escapeHtml(name)},
+      </p>
+      <p style="color:#D1D5DB;font-size:14px;line-height:1.7;margin:0 0 20px;">
+        Thank you for registering and signing in to ${escapeHtml(brandName)}. We appreciate you choosing our platform for IoT solutions, website development, video editing, room decoration, and custom creative engineering.
+      </p>
+      <div style="background:#11131A;border:1px solid #1F2430;border-radius:12px;padding:18px;margin-bottom:24px;">
+        <p style="color:#A78BFA;font-weight:600;font-size:13px;margin:0 0 8px;">What you can do right now:</p>
+        <ul style="color:#E5E7EB;font-size:13px;line-height:1.75;margin:0;padding-left:18px;">
+          <li>Explore our dynamic services and portfolio showcases on the home page.</li>
+          <li>Click <strong>Hire Us</strong> anytime to submit your project requirements.</li>
+          <li>Track your service requests and post verified project reviews from <strong>Settings &amp; Track</strong>.</li>
+        </ul>
+      </div>
+      <div style="margin-bottom:24px;">
+        <a href="${escapeHtml(appUrl)}/#services" style="display:inline-block;background:#7C3AED;color:#FFFFFF;text-decoration:none;font-weight:600;padding:12px 22px;border-radius:10px;margin-right:10px;">
+          Explore Services →
+        </a>
+        <a href="${escapeHtml(appUrl)}/client" style="display:inline-block;background:#161923;color:#E5E7EB;text-decoration:none;font-weight:600;padding:12px 18px;border-radius:10px;border:1px solid #2D3343;">
+          Track Your Services
+        </a>
+      </div>
+      <p style="color:#6B7280;font-size:12px;margin:0;border-top:1px solid #1F2430;padding-top:16px;">
+        Sent automatically upon your first sign-in at ${escapeHtml(brandName)} (${escapeHtml(senderEmail)}).
+      </p>
+    </div>
+  `;
+
+  try {
+    await transporter.sendMail({
+      from: `"${brandName}" <${senderEmail}>`,
+      to,
+      subject: `Welcome to ${brandName} — Thank you for joining us!`,
+      html,
+    });
+    return { sent: true };
+  } catch (err) {
+    const message =
+      err instanceof Error ? err.message : "Failed to send welcome email.";
+    return { sent: false, error: message };
+  }
 }
 
 export async function sendLeadNotificationEmail(
@@ -51,15 +139,13 @@ export async function sendLeadNotificationEmail(
     };
   }
 
-  const transporter = nodemailer.createTransport({
-    service: "gmail",
-    auth: {
-      user: process.env.GMAIL_USER,
-      pass: process.env.GMAIL_APP_PASSWORD,
-    },
-  });
+  const { user: senderEmail } = getGmailCredentials();
+  const transporter = createGmailTransporter();
 
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
+  const appUrl = (process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000").replace(
+    /\/+$/,
+    ""
+  );
   const servicesList =
     lead.serviceTitles.length > 0 ? lead.serviceTitles.join(", ") : "Custom Inquiry";
 
@@ -92,7 +178,7 @@ export async function sendLeadNotificationEmail(
 
   try {
     await transporter.sendMail({
-      from: `"${brandName} Leads" <${process.env.GMAIL_USER}>`,
+      from: `"${brandName} Leads" <${senderEmail}>`,
       to: recipients.join(", "),
       replyTo: lead.clientEmail,
       subject: `[${brandName}] New Lead: ${lead.clientName} — ${servicesList}`,
