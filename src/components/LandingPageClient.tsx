@@ -296,7 +296,8 @@ export function LandingPageClient({
             0 && (
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 sm:pb-5 border-b border-white/[0.06]">
               <p className="text-[10px] sm:text-xs font-mono uppercase tracking-[0.16em] text-gray-400 text-center sm:text-left">
-                Follow {settings.brandName} · Official Channels
+                {settings.socialSectionTitle?.trim() ||
+                  `Follow ${settings.brandName} · Official Channels`}
               </p>
               <div className="flex flex-wrap items-center justify-center sm:justify-end gap-1.5 sm:gap-2">
                 {(settings.socialLinks || [])
@@ -316,6 +317,8 @@ export function LandingPageClient({
                     >
                       <SocialIcon
                         platform={social.platform}
+                        customIconUrl={social.customIconUrl}
+                        alt={social.label}
                         className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-violet-400 shrink-0"
                       />
                       <span>{social.label}</span>

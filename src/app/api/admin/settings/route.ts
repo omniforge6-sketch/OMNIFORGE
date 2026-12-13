@@ -15,9 +15,12 @@ const VALID_PLATFORMS = new Set<SocialPlatform>([
   "twitter",
   "facebook",
   "linkedin",
+  "whatsapp",
+  "telegram",
   "github",
   "discord",
   "website",
+  "custom",
 ]);
 
 function sanitizeSocialUrl(raw: string): string {
@@ -26,6 +29,20 @@ function sanitizeSocialUrl(raw: string): string {
   const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
   try {
     const parsed = new URL(candidate);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return "";
+    return parsed.toString();
+  } catch {
+    return "";
+  }
+}
+
+function sanitizeIconUrl(raw: unknown): string {
+  if (typeof raw !== "string") return "";
+  const trimmed = raw.trim();
+  if (!trimmed) return "";
+  if (trimmed.startsWith("/")) return trimmed;
+  try {
+    const parsed = new URL(trimmed);
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return "";
     return parsed.toString();
   } catch {
@@ -111,6 +128,10 @@ export async function PATCH(req: NextRequest) {
               websiteUrl: l.websiteUrl ? String(l.websiteUrl).trim() : "",
             }))
         : current.clientLogos,
+      socialSectionTitle:
+        typeof body?.socialSectionTitle === "string"
+          ? body.socialSectionTitle.trim()
+          : current.socialSectionTitle || "",
       socialLinks: Array.isArray(body?.socialLinks)
         ? body.socialLinks
             .filter(
@@ -124,11 +145,13 @@ export async function PATCH(req: NextRequest) {
                 : "website";
               const cleanUrl = sanitizeSocialUrl(String(s.url || ""));
               if (!cleanUrl) return null;
+              const customIconUrl = sanitizeIconUrl(s.customIconUrl);
               return {
                 id: s.id || `social-${Date.now()}-${idx}`,
                 platform,
                 label: String(s.label || platform).trim(),
                 url: cleanUrl,
+                ...(customIconUrl ? { customIconUrl } : {}),
                 active: s.active !== false,
                 isPlaceholder: Boolean(s.isPlaceholder),
               };

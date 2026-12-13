@@ -56,6 +56,7 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   requireFeedbackModeration: true,
   notificationEmails: [],
   clientLogos: [],
+  socialSectionTitle: "",
   socialLinks: DEFAULT_SOCIAL_LINKS,
   updatedAt: new Date(0).toISOString(),
 };

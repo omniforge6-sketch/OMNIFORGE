@@ -13,6 +13,7 @@ import {
   MessageSquareQuote,
   Package,
   Radio,
+  Share2,
   Shield,
   Sparkles,
 } from "lucide-react";
@@ -25,6 +26,7 @@ import { AdminPortfolioManager } from "@/components/admin/AdminPortfolioManager"
 import { AdminBroadcastManager } from "@/components/admin/AdminBroadcastManager";
 import { AdminRolesManager } from "@/components/admin/AdminRolesManager";
 import { AdminLeadsManager } from "@/components/admin/AdminLeadsManager";
+import { AdminSocialManager } from "@/components/admin/AdminSocialManager";
 import { AdminFeedbackAndSettings } from "@/components/admin/AdminFeedbackAndSettings";
 import { useAuth } from "@/context/AuthContext";
 import { authFetch } from "@/lib/api-client";
@@ -337,6 +339,9 @@ function AdminDashboardContent() {
   ).length;
   const pendingFeedbackCount = feedback.filter((f) => f.status === "pending").length;
   const newLeadsCount = leads.filter((l) => l.status === "new").length;
+  const activeSocialCount = (settings.socialLinks || []).filter(
+    (s) => s.active !== false && s.url
+  ).length;
 
   const tabs: DashboardTabItem[] = [
     {
@@ -361,6 +366,12 @@ function AdminDashboardContent() {
       badge: products.length,
     },
     {
+      id: "social",
+      label: "Social Media",
+      icon: <Share2 className="w-4 h-4" />,
+      badge: activeSocialCount,
+    },
+    {
       id: "notify",
       label: "Notify Clients",
       icon: <Megaphone className="w-4 h-4" />,
@@ -379,7 +390,7 @@ function AdminDashboardContent() {
     },
     {
       id: "feedback",
-      label: "Feedback, Social & Site",
+      label: "Feedback & Site",
       icon: <MessageSquareQuote className="w-4 h-4" />,
       badge: pendingFeedbackCount,
     },
@@ -562,6 +573,27 @@ function AdminDashboardContent() {
                   </div>
                 </div>
               </div>
+              <div className="rounded-2xl sm:rounded-3xl border border-white/[0.08] bg-[#11131A] p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-xs sm:text-sm font-semibold text-white flex items-center gap-2">
+                    <Share2 className="w-4 h-4 text-violet-400" aria-hidden="true" />
+                    Social Media Channels ({activeSocialCount} active)
+                  </p>
+                  <p className="text-[11px] sm:text-xs text-gray-400 mt-0.5">
+                    {(settings.socialLinks || [])
+                      .filter((s) => s.active !== false)
+                      .map((s) => (s.isPlaceholder ? `${s.label} (Soon)` : s.label))
+                      .join(" · ") || "No social accounts enabled yet."}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("social")}
+                  className="text-xs font-medium text-violet-300 hover:text-violet-200 cursor-pointer shrink-0"
+                >
+                  Customize Social Media →
+                </button>
+              </div>
             </div>
           )}
 
@@ -593,6 +625,10 @@ function AdminDashboardContent() {
               products={products}
               onRefresh={handleRefresh}
             />
+          )}
+
+          {activeTab === "social" && (
+            <AdminSocialManager settings={settings} onRefresh={handleRefresh} />
           )}
 
           {activeTab === "notify" && (

@@ -145,15 +145,19 @@ export type SocialPlatform =
   | "twitter"
   | "facebook"
   | "linkedin"
+  | "whatsapp"
+  | "telegram"
   | "github"
   | "discord"
-  | "website";
+  | "website"
+  | "custom";
 
 export interface SocialLinkItem {
   id: string;
   platform: SocialPlatform;
   label: string;
   url: string;
+  customIconUrl?: string;
   active: boolean;
   isPlaceholder?: boolean;
 }
@@ -169,6 +173,7 @@ export interface SiteSettings {
   requireFeedbackModeration: boolean;
   notificationEmails: string[];
   clientLogos: ClientLogoItem[];
+  socialSectionTitle?: string;
   socialLinks?: SocialLinkItem[];
   updatedAt: string;
 }

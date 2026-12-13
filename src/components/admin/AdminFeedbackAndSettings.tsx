@@ -1,10 +1,8 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Check, Loader2, Plus, Share2, Star, Trash2, X } from "lucide-react";
+import { Check, Loader2, Plus, Star, Trash2, X } from "lucide-react";
 import { CloudinaryUploadButton } from "@/components/CloudinaryUploadButton";
-import { SOCIAL_PLATFORM_OPTIONS, SocialIcon } from "@/components/SocialIcon";
-import { DEFAULT_SOCIAL_LINKS } from "@/lib/constants";
 import { authFetch } from "@/lib/api-client";
 import type {
   ClientLogoItem,
@@ -12,8 +10,6 @@ import type {
   FeedbackStatus,
   ProjectItem,
   SiteSettings,
-  SocialLinkItem,
-  SocialPlatform,
 } from "@/types/domain";
 
 interface AdminFeedbackAndSettingsProps {
@@ -41,22 +37,11 @@ export function AdminFeedbackAndSettings({
     requireFeedbackModeration: settings.requireFeedbackModeration !== false,
     notificationEmailsText: (settings.notificationEmails || []).join(", "),
     clientLogos: settings.clientLogos || ([] as ClientLogoItem[]),
-    socialLinks: Array.isArray(settings.socialLinks)
-      ? settings.socialLinks
-      : DEFAULT_SOCIAL_LINKS,
   });
   const [newLogoName, setNewLogoName] = useState("");
   const [newLogoUrl, setNewLogoUrl] = useState("");
-  const [newSocialPlatform, setNewSocialPlatform] =
-    useState<SocialPlatform>("instagram");
-  const [newSocialLabel, setNewSocialLabel] = useState("");
-  const [newSocialUrl, setNewSocialUrl] = useState("");
-  const [newSocialPlaceholder, setNewSocialPlaceholder] = useState(false);
   const [savingSettings, setSavingSettings] = useState(false);
-  const [savingSocial, setSavingSocial] = useState(false);
   const [savedBanner, setSavedBanner] = useState("");
-  const [socialBanner, setSocialBanner] = useState("");
-  const [socialError, setSocialError] = useState("");
 
   useEffect(() => {
     setForm({
@@ -70,9 +55,6 @@ export function AdminFeedbackAndSettings({
       requireFeedbackModeration: settings.requireFeedbackModeration !== false,
       notificationEmailsText: (settings.notificationEmails || []).join(", "),
       clientLogos: settings.clientLogos || ([] as ClientLogoItem[]),
-      socialLinks: Array.isArray(settings.socialLinks)
-        ? settings.socialLinks
-        : DEFAULT_SOCIAL_LINKS,
     });
   }, [settings]);
 
@@ -115,75 +97,6 @@ export function AdminFeedbackAndSettings({
     setNewLogoUrl("");
   }
 
-  function addSocialAccount() {
-    const rawUrl = newSocialUrl.trim();
-    if (!rawUrl) return;
-    const normalizedUrl = /^https?:\/\//i.test(rawUrl)
-      ? rawUrl
-      : `https://${rawUrl}`;
-    const defaultLabel =
-      SOCIAL_PLATFORM_OPTIONS.find((opt) => opt.value === newSocialPlatform)?.label ||
-      "Social Link";
-    const entry: SocialLinkItem = {
-      id: `social-${Date.now()}`,
-      platform: newSocialPlatform,
-      label: newSocialLabel.trim() || defaultLabel,
-      url: normalizedUrl,
-      active: true,
-      isPlaceholder: newSocialPlaceholder,
-    };
-    setForm((prev) => ({
-      ...prev,
-      socialLinks: [...prev.socialLinks, entry],
-    }));
-    setNewSocialLabel("");
-    setNewSocialUrl("");
-    setNewSocialPlaceholder(false);
-    setSocialBanner("");
-    setSocialError("");
-  }
-
-  function updateSocialField<K extends keyof SocialLinkItem>(
-    id: string,
-    key: K,
-    value: SocialLinkItem[K]
-  ) {
-    setForm((prev) => ({
-      ...prev,
-      socialLinks: prev.socialLinks.map((item) =>
-        item.id === id ? { ...item, [key]: value } : item
-      ),
-    }));
-    setSocialBanner("");
-    setSocialError("");
-  }
-
-  async function saveSocialLinksNow() {
-    setSavingSocial(true);
-    setSocialBanner("");
-    setSocialError("");
-    try {
-      const res = await authFetch("/api/admin/settings", {
-        method: "PATCH",
-        body: JSON.stringify({ socialLinks: form.socialLinks }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || "Failed to save social links.");
-      }
-      setSocialBanner(
-        "Social media accounts saved to Firestore! Changes are live on the website."
-      );
-      await onRefresh();
-    } catch (err) {
-      setSocialError(
-        err instanceof Error ? err.message : "Failed to save social links."
-      );
-    } finally {
-      setSavingSocial(false);
-    }
-  }
-
   async function handleSaveSettings(e: React.FormEvent) {
     e.preventDefault();
     setSavingSettings(true);
@@ -207,11 +120,10 @@ export function AdminFeedbackAndSettings({
           requireFeedbackModeration: form.requireFeedbackModeration,
           notificationEmails,
           clientLogos: form.clientLogos,
-          socialLinks: form.socialLinks,
         }),
       });
       if (res.ok) {
-        setSavedBanner("Site settings, social media & client logos saved to Firestore.");
+        setSavedBanner("Site settings & client logos saved to Firestore.");
         await onRefresh();
       }
     } finally {
@@ -348,210 +260,6 @@ export function AdminFeedbackAndSettings({
             ))}
           </div>
         )}
-      </div>
-
-      {/* Dynamic Social Media Accounts Manager */}
-      <div className="rounded-2xl sm:rounded-3xl border border-violet-500/30 bg-[#11131A] p-4 sm:p-6 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h3 className="font-display text-lg sm:text-xl font-bold text-white flex items-center gap-2">
-              <Share2 className="w-4 h-4 text-violet-400" aria-hidden="true" />
-              Social Media Accounts (Dynamic DB)
-            </h3>
-            <p className="text-xs text-gray-400 mt-0.5">
-              Customize Instagram, YouTube, X (Twitter), Facebook, LinkedIn, or add extra
-              accounts anytime—saved in Firestore without touching existing data.
-            </p>
-          </div>
-          <button
-            type="button"
-            disabled={savingSocial}
-            onClick={saveSocialLinksNow}
-            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-xs font-semibold text-white transition disabled:opacity-50 cursor-pointer"
-          >
-            {savingSocial && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-            Save Social Links
-          </button>
-        </div>
-
-        {socialError && (
-          <div
-            role="alert"
-            aria-live="assertive"
-            className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-300"
-          >
-            {socialError}
-          </div>
-        )}
-
-        {socialBanner && (
-          <div
-            role="status"
-            aria-live="polite"
-            className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-xs text-emerald-300"
-          >
-            {socialBanner}
-          </div>
-        )}
-
-        <div className="space-y-2.5">
-          {form.socialLinks.map((social) => (
-            <div
-              key={social.id}
-              className="rounded-xl border border-white/10 bg-[#0B0C10] p-3 space-y-2.5"
-            >
-              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
-                <div className="sm:col-span-3 flex items-center gap-2">
-                  <span className="w-8 h-8 rounded-lg border border-white/10 bg-[#11131A] flex items-center justify-center text-violet-300 shrink-0">
-                    <SocialIcon platform={social.platform} className="w-4 h-4" />
-                  </span>
-                  <select
-                    aria-label="Social platform"
-                    value={social.platform}
-                    onChange={(e) =>
-                      updateSocialField(
-                        social.id,
-                        "platform",
-                        e.target.value as SocialPlatform
-                      )
-                    }
-                    className="w-full rounded-lg border border-white/10 bg-[#11131A] px-2.5 py-1.5 text-xs text-white"
-                  >
-                    {SOCIAL_PLATFORM_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="sm:col-span-3">
-                  <input
-                    type="text"
-                    aria-label="Social display label"
-                    value={social.label}
-                    onChange={(e) =>
-                      updateSocialField(social.id, "label", e.target.value)
-                    }
-                    placeholder="Display Name (e.g. Instagram)"
-                    className="w-full rounded-lg border border-white/10 bg-[#11131A] px-2.5 py-1.5 text-xs text-white"
-                  />
-                </div>
-
-                <div className="sm:col-span-6 flex items-center gap-2">
-                  <input
-                    type="url"
-                    aria-label="Social URL"
-                    value={social.url}
-                    onChange={(e) =>
-                      updateSocialField(social.id, "url", e.target.value)
-                    }
-                    placeholder="https://..."
-                    className="flex-1 min-w-0 rounded-lg border border-white/10 bg-[#11131A] px-2.5 py-1.5 text-xs text-white"
-                  />
-                  <button
-                    type="button"
-                    aria-label={`Remove ${social.label}`}
-                    onClick={() =>
-                      setForm((prev) => ({
-                        ...prev,
-                        socialLinks: prev.socialLinks.filter(
-                          (item) => item.id !== social.id
-                        ),
-                      }))
-                    }
-                    className="p-1.5 rounded-lg border border-white/10 hover:border-rose-500/40 text-rose-300 transition cursor-pointer shrink-0"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                  </button>
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-4 text-[11px] text-gray-300">
-                <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={social.active !== false}
-                    onChange={(e) =>
-                      updateSocialField(social.id, "active", e.target.checked)
-                    }
-                    className="rounded border-white/20 bg-[#11131A] text-violet-600"
-                  />
-                  Show on website
-                </label>
-                <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(social.isPlaceholder)}
-                    onChange={(e) =>
-                      updateSocialField(
-                        social.id,
-                        "isPlaceholder",
-                        e.target.checked
-                      )
-                    }
-                    className="rounded border-white/20 bg-[#11131A] text-violet-600"
-                  />
-                  Dummy / Coming Soon link
-                </label>
-              </div>
-            </div>
-          ))}
-        </div>
-
-        {/* Add Any Additional Social Account */}
-        <div className="rounded-xl border border-dashed border-white/15 bg-[#0B0C10]/70 p-3 space-y-2.5">
-          <p className="text-xs font-semibold text-white">
-            Add Another Social Media Account (Instagram #2, Threads, Portfolio, etc.)
-          </p>
-          <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
-            <select
-              aria-label="New social platform"
-              value={newSocialPlatform}
-              onChange={(e) =>
-                setNewSocialPlatform(e.target.value as SocialPlatform)
-              }
-              className="sm:col-span-3 rounded-lg border border-white/10 bg-[#11131A] px-2.5 py-2 text-xs text-white"
-            >
-              {SOCIAL_PLATFORM_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-            <input
-              type="text"
-              value={newSocialLabel}
-              onChange={(e) => setNewSocialLabel(e.target.value)}
-              placeholder="Label (e.g. Instagram Studio)"
-              className="sm:col-span-3 rounded-lg border border-white/10 bg-[#11131A] px-2.5 py-2 text-xs text-white"
-            />
-            <input
-              type="url"
-              value={newSocialUrl}
-              onChange={(e) => setNewSocialUrl(e.target.value)}
-              placeholder="https://www.instagram.com/..."
-              className="sm:col-span-4 rounded-lg border border-white/10 bg-[#11131A] px-2.5 py-2 text-xs text-white"
-            />
-            <button
-              type="button"
-              onClick={addSocialAccount}
-              className="sm:col-span-2 inline-flex items-center justify-center gap-1 px-3 py-2 rounded-lg bg-white/10 hover:bg-white/15 text-xs font-semibold text-white cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-              Add
-            </button>
-          </div>
-          <label className="inline-flex items-center gap-1.5 text-[11px] text-gray-300 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={newSocialPlaceholder}
-              onChange={(e) => setNewSocialPlaceholder(e.target.checked)}
-              className="rounded border-white/20 bg-[#11131A] text-violet-600"
-            />
-            Mark new link as Dummy / Coming Soon
-          </label>
-        </div>
       </div>
 
       {/* Site Content & Client Logos Form */}
