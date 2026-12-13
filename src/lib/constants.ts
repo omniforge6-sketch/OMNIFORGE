@@ -1,4 +1,47 @@
-import type { SiteSettings } from "@/types/domain";
+import type { SiteSettings, SocialLinkItem } from "@/types/domain";
+
+export const DEFAULT_SOCIAL_LINKS: SocialLinkItem[] = [
+  {
+    id: "social-instagram",
+    platform: "instagram",
+    label: "Instagram",
+    url: "https://www.instagram.com/omniforgeofficial/",
+    active: true,
+    isPlaceholder: false,
+  },
+  {
+    id: "social-youtube",
+    platform: "youtube",
+    label: "YouTube",
+    url: "https://www.youtube.com/@OmniForge1",
+    active: true,
+    isPlaceholder: false,
+  },
+  {
+    id: "social-twitter",
+    platform: "twitter",
+    label: "X (Twitter)",
+    url: "https://x.com/omniforge1",
+    active: true,
+    isPlaceholder: false,
+  },
+  {
+    id: "social-facebook",
+    platform: "facebook",
+    label: "Facebook",
+    url: "https://www.facebook.com/",
+    active: true,
+    isPlaceholder: true,
+  },
+  {
+    id: "social-linkedin",
+    platform: "linkedin",
+    label: "LinkedIn",
+    url: "https://www.linkedin.com/",
+    active: true,
+    isPlaceholder: true,
+  },
+];
 
 export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   brandName: "OMNIFORGE",
@@ -13,5 +56,6 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   requireFeedbackModeration: true,
   notificationEmails: [],
   clientLogos: [],
+  socialLinks: DEFAULT_SOCIAL_LINKS,
   updatedAt: new Date(0).toISOString(),
 };

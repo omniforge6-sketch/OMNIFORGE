@@ -6,7 +6,7 @@ import {
 import { isCloudinaryConfigured } from "@/lib/cloudinary";
 import { isMailerConfigured } from "@/lib/mailer";
 import { isFirebaseClientConfigured } from "@/lib/firebase/client";
-import { DEFAULT_SITE_SETTINGS } from "@/lib/constants";
+import { DEFAULT_SITE_SETTINGS, DEFAULT_SOCIAL_LINKS } from "@/lib/constants";
 import type {
   FeedbackItem,
   ProductItem,
@@ -52,6 +52,16 @@ export async function getSiteSettings(): Promise<SiteSettings> {
     const doc = await db.collection("site_settings").doc("main").get();
     if (!doc.exists) return DEFAULT_SITE_SETTINGS;
     const plain = toPlainValue(doc.data()) as Partial<SiteSettings>;
+    const hasSocialLinks = Array.isArray(plain.socialLinks);
+    if (!hasSocialLinks) {
+      // Non-destructive backfill: keep all existing settings untouched while persisting default social links once.
+      void db
+        .collection("site_settings")
+        .doc("main")
+        .set({ socialLinks: DEFAULT_SOCIAL_LINKS }, { merge: true })
+        .catch(() => {});
+    }
+
     return {
       ...DEFAULT_SITE_SETTINGS,
       ...plain,
@@ -59,6 +69,7 @@ export async function getSiteSettings(): Promise<SiteSettings> {
         ? plain.notificationEmails
         : [],
       clientLogos: Array.isArray(plain.clientLogos) ? plain.clientLogos : [],
+      socialLinks: hasSocialLinks ? plain.socialLinks! : DEFAULT_SOCIAL_LINKS,
     };
   } catch {
     return DEFAULT_SITE_SETTINGS;

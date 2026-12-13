@@ -379,7 +379,7 @@ function AdminDashboardContent() {
     },
     {
       id: "feedback",
-      label: "Feedback & Site",
+      label: "Feedback, Social & Site",
       icon: <MessageSquareQuote className="w-4 h-4" />,
       badge: pendingFeedbackCount,
     },

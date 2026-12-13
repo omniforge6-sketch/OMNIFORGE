@@ -20,6 +20,7 @@ import { ServicesShowcase } from "@/components/ServicesShowcase";
 import { ProductsShowcase } from "@/components/ProductsShowcase";
 import { PortfolioShowcase } from "@/components/PortfolioShowcase";
 import { FeedbackAndLogosSection } from "@/components/FeedbackAndLogosSection";
+import { SocialIcon } from "@/components/SocialIcon";
 
 const HireUsModal = dynamic(
   () => import("@/components/HireUsModal").then((mod) => mod.HireUsModal),
@@ -289,36 +290,77 @@ export function LandingPageClient({
       </main>
 
       <footer className="border-t border-white/[0.06] py-6 sm:py-10 pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-10 text-[11px] sm:text-xs text-gray-400">
-        <div className="mx-auto max-w-7xl px-3 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-3 sm:gap-4">
-          <div className="flex flex-col sm:flex-row items-center gap-2 sm:gap-3 text-center sm:text-left">
-            <img
-              src={settings.brandLogoUrl || "/logo-mark.png"}
-              alt={settings.brandName}
-              loading="lazy"
-              decoding="async"
-              className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg object-cover border border-white/10 shrink-0"
-            />
-            <p>
-              © {new Date().getFullYear()} {settings.brandName} —
-              Everything Services.
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center justify-center sm:justify-end gap-x-4 sm:gap-x-5 gap-y-2">
-            <Link href="/login" className="hover:text-white transition">
-              Sign In
-            </Link>
-            <Link href="/admin" className="hover:text-white transition">
-              Admin Panel
-            </Link>
-            <Link href="/member" className="hover:text-white transition">
-              Member Area
-            </Link>
-            <Link href="/client" className="hover:text-white transition">
-              Settings &amp; Track
-            </Link>
-            <Link href="/setup" className="hover:text-white transition">
-              Setup
-            </Link>
+        <div className="mx-auto max-w-7xl px-3 sm:px-6 lg:px-8 space-y-5 sm:space-y-6">
+          {/* Dynamic Social Media Channels Strip */}
+          {(settings.socialLinks || []).filter((s) => s.active !== false && s.url).length >
+            0 && (
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 sm:pb-5 border-b border-white/[0.06]">
+              <p className="text-[10px] sm:text-xs font-mono uppercase tracking-[0.16em] text-gray-400 text-center sm:text-left">
+                Follow {settings.brandName} · Official Channels
+              </p>
+              <div className="flex flex-wrap items-center justify-center sm:justify-end gap-1.5 sm:gap-2">
+                {(settings.socialLinks || [])
+                  .filter((s) => s.active !== false && s.url)
+                  .map((social) => (
+                    <a
+                      key={social.id}
+                      href={social.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title={
+                        social.isPlaceholder
+                          ? `${social.label} (Profile launching soon)`
+                          : social.label
+                      }
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-lg sm:rounded-xl border border-white/10 bg-[#11131A] hover:border-violet-500/50 hover:text-white text-[11px] sm:text-xs font-medium text-gray-200 transition"
+                    >
+                      <SocialIcon
+                        platform={social.platform}
+                        className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-violet-400 shrink-0"
+                      />
+                      <span>{social.label}</span>
+                      {social.isPlaceholder && (
+                        <span className="rounded bg-white/[0.06] px-1 py-0.2 text-[9px] font-mono text-gray-400">
+                          Soon
+                        </span>
+                      )}
+                    </a>
+                  ))}
+              </div>
+            </div>
+          )}
+
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 sm:gap-4">
+            <div className="flex flex-col sm:flex-row items-center gap-2 sm:gap-3 text-center sm:text-left">
+              <img
+                src={settings.brandLogoUrl || "/logo-mark.png"}
+                alt={settings.brandName}
+                loading="lazy"
+                decoding="async"
+                className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg object-cover border border-white/10 shrink-0"
+              />
+              <p>
+                © {new Date().getFullYear()} {settings.brandName} —
+                Everything Services.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center justify-center sm:justify-end gap-x-4 sm:gap-x-5 gap-y-2">
+              <Link href="/login" className="hover:text-white transition">
+                Sign In
+              </Link>
+              <Link href="/admin" className="hover:text-white transition">
+                Admin Panel
+              </Link>
+              <Link href="/member" className="hover:text-white transition">
+                Member Area
+              </Link>
+              <Link href="/client" className="hover:text-white transition">
+                Settings &amp; Track
+              </Link>
+              <Link href="/setup" className="hover:text-white transition">
+                Setup
+              </Link>
+            </div>
           </div>
         </div>
       </footer>

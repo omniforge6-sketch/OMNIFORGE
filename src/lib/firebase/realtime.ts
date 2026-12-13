@@ -9,7 +9,7 @@ import {
   type Unsubscribe,
 } from "firebase/firestore";
 import { getFirebaseDb } from "@/lib/firebase/client";
-import { DEFAULT_SITE_SETTINGS } from "@/lib/constants";
+import { DEFAULT_SITE_SETTINGS, DEFAULT_SOCIAL_LINKS } from "@/lib/constants";
 import type {
   FeedbackItem,
   LeadItem,
@@ -142,6 +142,9 @@ export function normalizeSiteSettings(
       ? raw.notificationEmails
       : [],
     clientLogos: Array.isArray(raw.clientLogos) ? raw.clientLogos : [],
+    socialLinks: Array.isArray(raw.socialLinks)
+      ? raw.socialLinks
+      : DEFAULT_SOCIAL_LINKS,
   };
 }
 

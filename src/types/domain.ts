@@ -139,6 +139,25 @@ export interface ClientLogoItem {
   websiteUrl?: string;
 }
 
+export type SocialPlatform =
+  | "instagram"
+  | "youtube"
+  | "twitter"
+  | "facebook"
+  | "linkedin"
+  | "github"
+  | "discord"
+  | "website";
+
+export interface SocialLinkItem {
+  id: string;
+  platform: SocialPlatform;
+  label: string;
+  url: string;
+  active: boolean;
+  isPlaceholder?: boolean;
+}
+
 export interface SiteSettings {
   brandName: string;
   brandLogoUrl?: string;
@@ -150,6 +169,7 @@ export interface SiteSettings {
   requireFeedbackModeration: boolean;
   notificationEmails: string[];
   clientLogos: ClientLogoItem[];
+  socialLinks?: SocialLinkItem[];
   updatedAt: string;
 }
 

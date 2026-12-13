@@ -1,8 +1,37 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminDb, normalizeEmail, requireRole } from "@/lib/firebase/admin";
-import { DEFAULT_SITE_SETTINGS } from "@/lib/constants";
+import { DEFAULT_SITE_SETTINGS, DEFAULT_SOCIAL_LINKS } from "@/lib/constants";
 import { getSiteSettings } from "@/lib/firestore-data";
-import type { ClientLogoItem, SiteSettings } from "@/types/domain";
+import type {
+  ClientLogoItem,
+  SiteSettings,
+  SocialLinkItem,
+  SocialPlatform,
+} from "@/types/domain";
+
+const VALID_PLATFORMS = new Set<SocialPlatform>([
+  "instagram",
+  "youtube",
+  "twitter",
+  "facebook",
+  "linkedin",
+  "github",
+  "discord",
+  "website",
+]);
+
+function sanitizeSocialUrl(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return "";
+  const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return "";
+    return parsed.toString();
+  } catch {
+    return "";
+  }
+}
 
 export async function GET(req: NextRequest) {
   const authResult = await requireRole(req, ["admin"]);
@@ -82,6 +111,32 @@ export async function PATCH(req: NextRequest) {
               websiteUrl: l.websiteUrl ? String(l.websiteUrl).trim() : "",
             }))
         : current.clientLogos,
+      socialLinks: Array.isArray(body?.socialLinks)
+        ? body.socialLinks
+            .filter(
+              (s: unknown) =>
+                Boolean(s && typeof s === "object" && (s as SocialLinkItem).url)
+            )
+            .map((s: SocialLinkItem, idx: number) => {
+              const platformRaw = String(s.platform || "website") as SocialPlatform;
+              const platform: SocialPlatform = VALID_PLATFORMS.has(platformRaw)
+                ? platformRaw
+                : "website";
+              const cleanUrl = sanitizeSocialUrl(String(s.url || ""));
+              if (!cleanUrl) return null;
+              return {
+                id: s.id || `social-${Date.now()}-${idx}`,
+                platform,
+                label: String(s.label || platform).trim(),
+                url: cleanUrl,
+                active: s.active !== false,
+                isPlaceholder: Boolean(s.isPlaceholder),
+              };
+            })
+            .filter((item: SocialLinkItem | null): item is SocialLinkItem =>
+              Boolean(item)
+            )
+        : current.socialLinks || DEFAULT_SOCIAL_LINKS,
       updatedAt: new Date().toISOString(),
     };
 
