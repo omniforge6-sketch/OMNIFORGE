@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Check, Loader2, Plus, Star, Trash2, X } from "lucide-react";
+import { Check, Loader2, Plus, Save, Star, Trash2, X } from "lucide-react";
+import { AdminSaveBar } from "@/components/admin/AdminSaveBar";
 import { CloudinaryUploadButton } from "@/components/CloudinaryUploadButton";
 import { authFetch } from "@/lib/api-client";
 import type {
@@ -40,10 +41,13 @@ export function AdminFeedbackAndSettings({
   });
   const [newLogoName, setNewLogoName] = useState("");
   const [newLogoUrl, setNewLogoUrl] = useState("");
+  const [dirty, setDirty] = useState(false);
   const [savingSettings, setSavingSettings] = useState(false);
   const [savedBanner, setSavedBanner] = useState("");
+  const [settingsError, setSettingsError] = useState("");
 
   useEffect(() => {
+    if (dirty) return;
     setForm({
       brandName: settings.brandName,
       brandLogoUrl: settings.brandLogoUrl || "/logo-mark.png",
@@ -56,7 +60,14 @@ export function AdminFeedbackAndSettings({
       notificationEmailsText: (settings.notificationEmails || []).join(", "),
       clientLogos: settings.clientLogos || ([] as ClientLogoItem[]),
     });
-  }, [settings]);
+  }, [settings, dirty]);
+
+  function updateFormFields(updater: Partial<typeof form>) {
+    setForm((prev) => ({ ...prev, ...updater }));
+    setDirty(true);
+    setSavedBanner("");
+    setSettingsError("");
+  }
 
   async function moderateFeedback(id: string, status: FeedbackStatus) {
     const res = await authFetch(`/api/feedback/${id}`, {
@@ -95,13 +106,31 @@ export function AdminFeedbackAndSettings({
     }));
     setNewLogoName("");
     setNewLogoUrl("");
+    setDirty(true);
+    setSavedBanner("");
+    setSettingsError("");
   }
 
-  async function handleSaveSettings(e: React.FormEvent) {
-    e.preventDefault();
+  async function saveSettingsPayload(overrideLogos?: ClientLogoItem[]) {
     setSavingSettings(true);
     setSavedBanner("");
+    setSettingsError("");
     try {
+      let nextLogos = overrideLogos || form.clientLogos;
+      if (!overrideLogos && newLogoName.trim()) {
+        nextLogos = [
+          ...nextLogos,
+          {
+            id: `logo-${Date.now()}`,
+            name: newLogoName.trim(),
+            logoUrl: newLogoUrl.trim(),
+          },
+        ];
+        setForm((prev) => ({ ...prev, clientLogos: nextLogos }));
+        setNewLogoName("");
+        setNewLogoUrl("");
+      }
+
       const notificationEmails = form.notificationEmailsText
         .split(",")
         .map((e) => e.trim())
@@ -119,16 +148,47 @@ export function AdminFeedbackAndSettings({
           heroMediaType: form.heroMediaType,
           requireFeedbackModeration: form.requireFeedbackModeration,
           notificationEmails,
-          clientLogos: form.clientLogos,
+          clientLogos: nextLogos,
         }),
       });
-      if (res.ok) {
-        setSavedBanner("Site settings & client logos saved to Firestore.");
-        await onRefresh();
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to save site settings.");
       }
+      setDirty(false);
+      setSavedBanner("Site settings & client logos saved to Firestore (all existing data preserved).");
+      await onRefresh();
+    } catch (err) {
+      setSettingsError(
+        err instanceof Error ? err.message : "Failed to save site settings."
+      );
     } finally {
       setSavingSettings(false);
     }
+  }
+
+  async function handleAddAndSaveClientLogo() {
+    if (!newLogoName.trim()) {
+      setSettingsError("Please enter a Client Brand Name before saving.");
+      return;
+    }
+    const nextLogos = [
+      ...form.clientLogos,
+      {
+        id: `logo-${Date.now()}`,
+        name: newLogoName.trim(),
+        logoUrl: newLogoUrl.trim(),
+      },
+    ];
+    setForm((prev) => ({ ...prev, clientLogos: nextLogos }));
+    setNewLogoName("");
+    setNewLogoUrl("");
+    await saveSettingsPayload(nextLogos);
+  }
+
+  async function handleSaveSettings(e: React.FormEvent) {
+    e.preventDefault();
+    await saveSettingsPayload();
   }
 
   const filteredFeedback =
@@ -267,15 +327,35 @@ export function AdminFeedbackAndSettings({
         onSubmit={handleSaveSettings}
         className="rounded-2xl sm:rounded-3xl border border-white/10 bg-[#11131A] p-4 sm:p-6 space-y-5"
       >
-        <div>
-          <h3 className="font-display text-xl font-bold text-white">
-            Site Content, Hero Media & Client Logos
-          </h3>
-          <p className="text-xs text-gray-400 mt-1">
-            Customize landing page copy, feedback moderation mode, lead email alerts,
-            and client logos stored in Firestore.
-          </p>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="font-display text-xl font-bold text-white">
+              Site Content, Hero Media & Client Logos
+            </h3>
+            <p className="text-xs text-gray-400 mt-1">
+              Customize landing page copy, feedback moderation mode, lead email alerts,
+              and client logos stored in Firestore.
+            </p>
+          </div>
+          <button
+            type="submit"
+            disabled={savingSettings}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-xs font-semibold text-white transition disabled:opacity-50 cursor-pointer"
+          >
+            {savingSettings ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+            ) : (
+              <Save className="w-3.5 h-3.5" aria-hidden="true" />
+            )}
+            Save Settings
+          </button>
         </div>
+
+        {settingsError && (
+          <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-300">
+            {settingsError}
+          </div>
+        )}
 
         {savedBanner && (
           <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-xs text-emerald-300">
@@ -289,7 +369,7 @@ export function AdminFeedbackAndSettings({
             <input
               type="text"
               value={form.brandName}
-              onChange={(e) => setForm({ ...form, brandName: e.target.value })}
+              onChange={(e) => updateFormFields({ brandName: e.target.value })}
               className="w-full rounded-xl border border-white/10 bg-[#0B0C10] px-3.5 py-2 text-sm text-white"
             />
           </div>
@@ -301,16 +381,14 @@ export function AdminFeedbackAndSettings({
               <input
                 type="text"
                 value={form.brandLogoUrl}
-                onChange={(e) => setForm({ ...form, brandLogoUrl: e.target.value })}
+                onChange={(e) => updateFormFields({ brandLogoUrl: e.target.value })}
                 className="flex-1 min-w-[140px] rounded-xl border border-white/10 bg-[#0B0C10] px-3.5 py-2 text-xs text-white"
               />
               <CloudinaryUploadButton
                 folder="logos"
                 accept="image/*"
                 label="Upload"
-                onUploaded={(res) =>
-                  setForm((prev) => ({ ...prev, brandLogoUrl: res.url }))
-                }
+                onUploaded={(res) => updateFormFields({ brandLogoUrl: res.url })}
               />
             </div>
           </div>
@@ -321,7 +399,7 @@ export function AdminFeedbackAndSettings({
           <input
             type="text"
             value={form.heroBadge}
-            onChange={(e) => setForm({ ...form, heroBadge: e.target.value })}
+            onChange={(e) => updateFormFields({ heroBadge: e.target.value })}
             className="w-full rounded-xl border border-white/10 bg-[#0B0C10] px-3.5 py-2 text-sm text-white"
           />
         </div>
@@ -331,7 +409,7 @@ export function AdminFeedbackAndSettings({
           <input
             type="text"
             value={form.heroHeadline}
-            onChange={(e) => setForm({ ...form, heroHeadline: e.target.value })}
+            onChange={(e) => updateFormFields({ heroHeadline: e.target.value })}
             className="w-full rounded-xl border border-white/10 bg-[#0B0C10] px-3.5 py-2 text-sm text-white"
           />
         </div>
@@ -341,7 +419,7 @@ export function AdminFeedbackAndSettings({
           <textarea
             rows={2}
             value={form.heroSubheadline}
-            onChange={(e) => setForm({ ...form, heroSubheadline: e.target.value })}
+            onChange={(e) => updateFormFields({ heroSubheadline: e.target.value })}
             className="w-full rounded-xl border border-white/10 bg-[#0B0C10] px-3.5 py-2 text-sm text-white"
           />
         </div>
@@ -355,7 +433,7 @@ export function AdminFeedbackAndSettings({
               <input
                 type="url"
                 value={form.heroMediaUrl}
-                onChange={(e) => setForm({ ...form, heroMediaUrl: e.target.value })}
+                onChange={(e) => updateFormFields({ heroMediaUrl: e.target.value })}
                 placeholder="Optional custom Cloudinary hero reel..."
                 className="flex-1 min-w-[160px] rounded-xl border border-white/10 bg-[#0B0C10] px-3.5 py-2 text-xs text-white"
               />
@@ -363,12 +441,11 @@ export function AdminFeedbackAndSettings({
                 folder="hero"
                 label="Upload Hero Media"
                 onUploaded={(res) =>
-                  setForm((prev) => ({
-                    ...prev,
+                  updateFormFields({
                     heroMediaUrl: res.url,
                     heroMediaType:
                       res.resourceType === "video" ? "video" : "image",
-                  }))
+                  })
                 }
               />
             </div>
@@ -382,7 +459,7 @@ export function AdminFeedbackAndSettings({
               type="text"
               value={form.notificationEmailsText}
               onChange={(e) =>
-                setForm({ ...form, notificationEmailsText: e.target.value })
+                updateFormFields({ notificationEmailsText: e.target.value })
               }
               placeholder="alerts@studio.com, sales@studio.com"
               className="w-full rounded-xl border border-white/10 bg-[#0B0C10] px-3.5 py-2 text-xs text-white"
@@ -395,7 +472,7 @@ export function AdminFeedbackAndSettings({
             type="checkbox"
             checked={form.requireFeedbackModeration}
             onChange={(e) =>
-              setForm({ ...form, requireFeedbackModeration: e.target.checked })
+              updateFormFields({ requireFeedbackModeration: e.target.checked })
             }
             className="rounded border-white/20 bg-[#0B0C10] text-violet-600"
           />
@@ -429,10 +506,19 @@ export function AdminFeedbackAndSettings({
             <button
               type="button"
               onClick={addClientLogo}
-              className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs text-white"
+              className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs text-white cursor-pointer"
             >
-              <Plus className="w-3.5 h-3.5" />
+              <Plus className="w-3.5 h-3.5" aria-hidden="true" />
               Add
+            </button>
+            <button
+              type="button"
+              disabled={savingSettings}
+              onClick={handleAddAndSaveClientLogo}
+              className="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-xs font-semibold text-white disabled:opacity-50 cursor-pointer"
+            >
+              <Save className="w-3.5 h-3.5" aria-hidden="true" />
+              Add &amp; Save
             </button>
           </div>
 
@@ -453,13 +539,13 @@ export function AdminFeedbackAndSettings({
                   <span>{logo.name}</span>
                   <button
                     type="button"
+                    aria-label={`Remove ${logo.name}`}
                     onClick={() =>
-                      setForm((prev) => ({
-                        ...prev,
-                        clientLogos: prev.clientLogos.filter((l) => l.id !== logo.id),
-                      }))
+                      updateFormFields({
+                        clientLogos: form.clientLogos.filter((l) => l.id !== logo.id),
+                      })
                     }
-                    className="text-rose-300 hover:text-white"
+                    className="text-rose-300 hover:text-white cursor-pointer"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -469,16 +555,16 @@ export function AdminFeedbackAndSettings({
           )}
         </div>
 
-        <div className="flex justify-end">
-          <button
-            type="submit"
-            disabled={savingSettings}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-xs sm:text-sm font-semibold text-white transition disabled:opacity-50"
-          >
-            {savingSettings && <Loader2 className="w-4 h-4 animate-spin" />}
-            Save Settings
-          </button>
-        </div>
+        <AdminSaveBar
+          type="submit"
+          dirty={dirty || Boolean(newLogoName.trim())}
+          saving={savingSettings}
+          buttonLabel="Save Settings"
+          dirtyNote="You edited website settings—click Save Settings to update without losing old data."
+          idleNote="Site content & client logos are synced with Firestore."
+          savedMessage={savedBanner}
+          errorMessage={settingsError}
+        />
       </form>
     </div>
   );

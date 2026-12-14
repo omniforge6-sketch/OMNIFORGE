@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useState } from "react";
-import { Edit3, Film, Image as ImageIcon, Loader2, Plus, Star, Trash2, X } from "lucide-react";
+import React, { useRef, useState } from "react";
+import { CheckCircle2, Edit3, Film, Image as ImageIcon, Loader2, Plus, Save, Star, Trash2, X } from "lucide-react";
 import { CloudinaryUploadButton } from "@/components/CloudinaryUploadButton";
 import { authFetch } from "@/lib/api-client";
 import type {
@@ -45,13 +45,21 @@ export function AdminPortfolioManager({
   members,
   onRefresh,
 }: AdminPortfolioManagerProps) {
+  const formRef = useRef<HTMLFormElement>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(EMPTY_PROJECT);
   const [manualMediaUrl, setManualMediaUrl] = useState("");
   const [manualMediaType, setManualMediaType] = useState<"image" | "video">("image");
   const [saving, setSaving] = useState(false);
+  const [savedBanner, setSavedBanner] = useState("");
   const [error, setError] = useState("");
+
+  function scrollToForm() {
+    requestAnimationFrame(() =>
+      formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+    );
+  }
 
   function openNew() {
     setEditingId(null);
@@ -60,8 +68,11 @@ export function AdminPortfolioManager({
       serviceId: services[0]?.id || "",
       category: services[0]?.category || "Web Development",
     });
+    setManualMediaUrl("");
     setFormOpen(true);
     setError("");
+    setSavedBanner("");
+    scrollToForm();
   }
 
   function openEdit(proj: ProjectItem) {
@@ -82,8 +93,11 @@ export function AdminPortfolioManager({
       media: proj.media || [],
       assignedMemberEmails: proj.assignedMemberEmails || [],
     });
+    setManualMediaUrl("");
     setFormOpen(true);
     setError("");
+    setSavedBanner("");
+    scrollToForm();
   }
 
   function addManualMedia() {
@@ -114,12 +128,17 @@ export function AdminPortfolioManager({
     e.preventDefault();
     setSaving(true);
     setError("");
+    setSavedBanner("");
 
     try {
       const tags = form.tagsText
         .split(",")
         .map((t) => t.trim())
         .filter(Boolean);
+
+      const finalMedia = manualMediaUrl.trim()
+        ? [...form.media, { url: manualMediaUrl.trim(), type: manualMediaType }]
+        : form.media;
 
       const payload = {
         title: form.title,
@@ -134,7 +153,7 @@ export function AdminPortfolioManager({
         status: form.status,
         featured: form.featured,
         published: form.published,
-        media: form.media,
+        media: finalMedia,
         assignedMemberEmails: form.assignedMemberEmails,
       };
 
@@ -147,6 +166,10 @@ export function AdminPortfolioManager({
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to save project.");
 
+      setManualMediaUrl("");
+      setSavedBanner(
+        `Project "${form.title}" saved to Firestore (all existing projects preserved).`
+      );
       setFormOpen(false);
       await onRefresh();
     } catch (err) {
@@ -184,8 +207,25 @@ export function AdminPortfolioManager({
         </button>
       </div>
 
+      {savedBanner && (
+        <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-300 flex items-center justify-between gap-3">
+          <span className="inline-flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+            {savedBanner}
+          </span>
+          <button
+            type="button"
+            onClick={() => setSavedBanner("")}
+            className="text-gray-400 hover:text-white cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
       {formOpen && (
         <form
+          ref={formRef}
           onSubmit={handleSave}
           className="rounded-2xl sm:rounded-3xl border border-violet-500/35 bg-[#11131A] p-4 sm:p-6 space-y-5"
         >
@@ -512,10 +552,14 @@ export function AdminPortfolioManager({
               <button
                 type="submit"
                 disabled={saving}
-                className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-xs sm:text-sm font-semibold text-white transition disabled:opacity-50"
+                className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-xs sm:text-sm font-semibold text-white transition disabled:opacity-50 cursor-pointer"
               >
-                {saving && <Loader2 className="w-4 h-4 animate-spin" />}
-                {editingId ? "Update Project" : "Create Project"}
+                {saving ? (
+                  <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Save className="w-4 h-4" aria-hidden="true" />
+                )}
+                {editingId ? "Save Project Changes" : "Save Project"}
               </button>
             </div>
           </div>

@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { Box, Edit3, Loader2, Package, Plus, Trash2, X } from "lucide-react";
+import { Box, CheckCircle2, Edit3, Loader2, Package, Plus, Save, Trash2, X } from "lucide-react";
 import { CloudinaryUploadButton } from "@/components/CloudinaryUploadButton";
 import { authFetch } from "@/lib/api-client";
 import type { ProductAvailability, ProductItem } from "@/types/domain";
@@ -46,12 +46,20 @@ export function AdminProductsManager({
   products,
   onRefresh,
 }: AdminProductsManagerProps) {
+  const formRef = useRef<HTMLFormElement>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(EMPTY_PRODUCT);
   const [manualImageUrl, setManualImageUrl] = useState("");
   const [saving, setSaving] = useState(false);
+  const [savedBanner, setSavedBanner] = useState("");
   const [error, setError] = useState("");
+
+  function scrollToForm() {
+    requestAnimationFrame(() =>
+      formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+    );
+  }
 
   const existingCategories = useMemo(() => {
     const set = new Set<string>([
@@ -70,8 +78,11 @@ export function AdminProductsManager({
   function openNew() {
     setEditingId(null);
     setForm({ ...EMPTY_PRODUCT, order: products.length + 1 });
+    setManualImageUrl("");
     setFormOpen(true);
     setError("");
+    setSavedBanner("");
+    scrollToForm();
   }
 
   function openEdit(product: ProductItem) {
@@ -92,8 +103,11 @@ export function AdminProductsManager({
       featured: Boolean(product.featured),
       published: product.published !== false,
     });
+    setManualImageUrl("");
     setFormOpen(true);
     setError("");
+    setSavedBanner("");
+    scrollToForm();
   }
 
   function addManualImage() {
@@ -109,12 +123,17 @@ export function AdminProductsManager({
     e.preventDefault();
     setSaving(true);
     setError("");
+    setSavedBanner("");
 
     try {
       const specs = form.specsText
         .split("\n")
         .map((line) => line.trim())
         .filter(Boolean);
+
+      const finalImages = manualImageUrl.trim()
+        ? [...form.images, manualImageUrl.trim()]
+        : form.images;
 
       const payload = {
         name: form.name,
@@ -124,7 +143,7 @@ export function AdminProductsManager({
         availability: form.availability,
         tagline: form.tagline,
         description: form.description || form.tagline,
-        images: form.images,
+        images: finalImages,
         model3dUrl: form.model3dUrl,
         model3dFormat: form.model3dFormat,
         specs,
@@ -142,6 +161,10 @@ export function AdminProductsManager({
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to save product.");
 
+      setManualImageUrl("");
+      setSavedBanner(
+        `Product "${form.name}" saved to Firestore (all existing products preserved).`
+      );
       setFormOpen(false);
       await onRefresh();
     } catch (err) {
@@ -179,8 +202,25 @@ export function AdminProductsManager({
         </button>
       </div>
 
+      {savedBanner && (
+        <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-300 flex items-center justify-between gap-3">
+          <span className="inline-flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+            {savedBanner}
+          </span>
+          <button
+            type="button"
+            onClick={() => setSavedBanner("")}
+            className="text-gray-400 hover:text-white cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
       {formOpen && (
         <form
+          ref={formRef}
           onSubmit={handleSave}
           className="rounded-2xl sm:rounded-3xl border border-violet-500/35 bg-[#11131A] p-4 sm:p-6 space-y-5"
         >
@@ -517,10 +557,14 @@ export function AdminProductsManager({
               <button
                 type="submit"
                 disabled={saving}
-                className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-xs sm:text-sm font-semibold text-white transition disabled:opacity-50"
+                className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-xs sm:text-sm font-semibold text-white transition disabled:opacity-50 cursor-pointer"
               >
-                {saving && <Loader2 className="w-4 h-4 animate-spin" />}
-                {editingId ? "Update Product" : "Save Product"}
+                {saving ? (
+                  <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Save className="w-4 h-4" aria-hidden="true" />
+                )}
+                {editingId ? "Save Product Changes" : "Save Product"}
               </button>
             </div>
           </div>

@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useState } from "react";
-import { CheckCircle2, Edit3, Loader2, Megaphone, Plus, Trash2, X } from "lucide-react";
+import React, { useRef, useState } from "react";
+import { CheckCircle2, Edit3, Loader2, Megaphone, Plus, Save, Trash2, X } from "lucide-react";
 import { CloudinaryUploadButton } from "@/components/CloudinaryUploadButton";
 import { AVAILABLE_SERVICE_ICONS, ServiceIcon } from "@/components/ServiceIcon";
 import { authFetch } from "@/lib/api-client";
@@ -44,6 +44,7 @@ export function AdminServicesManager({
   onRefresh,
   onNotifyForService,
 }: AdminServicesManagerProps) {
+  const formRef = useRef<HTMLFormElement>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
@@ -54,6 +55,12 @@ export function AdminServicesManager({
   const [launchNotice, setLaunchNotice] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+
+  function scrollToForm() {
+    requestAnimationFrame(() =>
+      formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+    );
+  }
 
   const activeClientCount = users.filter(
     (u) => (!u.role || u.role === "client") && u.email
@@ -75,6 +82,7 @@ export function AdminServicesManager({
     setNotifyMessage("");
     setFormOpen(true);
     setError("");
+    scrollToForm();
   }
 
   function openEdit(svc: ServiceItem) {
@@ -98,6 +106,7 @@ export function AdminServicesManager({
     setNotifyMessage("");
     setFormOpen(true);
     setError("");
+    scrollToForm();
   }
 
   async function handleSave(e: React.FormEvent) {
@@ -150,6 +159,10 @@ export function AdminServicesManager({
             `Service saved, but email notification did not send (${data.notificationResult.error || "no matching recipients yet"}).`
           );
         }
+      } else {
+        setLaunchNotice(
+          `Service "${form.title}" saved to Firestore (all existing services preserved).`
+        );
       }
 
       setFormOpen(false);
@@ -207,6 +220,7 @@ export function AdminServicesManager({
 
       {formOpen && (
         <form
+          ref={formRef}
           onSubmit={handleSave}
           className="rounded-2xl sm:rounded-3xl border border-violet-500/35 bg-[#11131A] p-4 sm:p-6 space-y-4"
         >
@@ -467,10 +481,14 @@ export function AdminServicesManager({
               <button
                 type="submit"
                 disabled={saving}
-                className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-xs sm:text-sm font-semibold text-white transition disabled:opacity-50"
+                className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-xs sm:text-sm font-semibold text-white transition disabled:opacity-50 cursor-pointer"
               >
-                {saving && <Loader2 className="w-4 h-4 animate-spin" />}
-                {editingId ? "Update Service" : "Save Service"}
+                {saving ? (
+                  <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Save className="w-4 h-4" aria-hidden="true" />
+                )}
+                {editingId ? "Save Service Changes" : "Save Service"}
               </button>
             </div>
           </div>

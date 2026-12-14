@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
-import { Loader2, Shield, Trash2, UserPlus, Users } from "lucide-react";
+import React, { useMemo, useRef, useState } from "react";
+import { Edit3, Loader2, Save, Shield, Trash2, UserPlus, Users } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { authFetch } from "@/lib/api-client";
 import type { AppUser, RoleAssignment, UserRole } from "@/types/domain";
@@ -17,6 +17,7 @@ export function AdminRolesManager({
   users,
   onRefresh,
 }: AdminRolesManagerProps) {
+  const formRef = useRef<HTMLFormElement>(null);
   const { user: currentUser } = useAuth();
   const [filterTab, setFilterTab] = useState<"admins" | "members" | "users">(
     "admins"
@@ -97,6 +98,18 @@ export function AdminRolesManager({
     await onRefresh();
   }
 
+  function startEditAssignment(entry: RoleAssignment) {
+    setEmail(entry.email);
+    setRole(entry.role);
+    setName(entry.name || "");
+    setTitle(entry.title || "");
+    setError("");
+    setSuccess("");
+    requestAnimationFrame(() =>
+      formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+    );
+  }
+
   async function handleRemove(targetEmail: string) {
     if (
       !confirm(
@@ -138,6 +151,7 @@ export function AdminRolesManager({
 
       {/* Add Admin or Member Form */}
       <form
+        ref={formRef}
         onSubmit={handleAddOrUpdate}
         className="rounded-2xl sm:rounded-3xl border border-violet-500/30 bg-[#11131A] p-4 sm:p-6 space-y-4"
       >
@@ -211,7 +225,11 @@ export function AdminRolesManager({
             disabled={saving}
             className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-xs sm:text-sm font-semibold text-white transition disabled:opacity-50 cursor-pointer"
           >
-            {saving && <Loader2 className="w-4 h-4 animate-spin" />}
+            {saving ? (
+              <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+            ) : (
+              <Save className="w-4 h-4" aria-hidden="true" />
+            )}
             Save to Role Database
           </button>
         </div>
@@ -299,6 +317,15 @@ export function AdminRolesManager({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => startEditAssignment(entry)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-white/10 hover:border-violet-500/40 text-xs text-gray-200 transition cursor-pointer"
+                      title="Edit name, title, or role"
+                    >
+                      <Edit3 className="w-3.5 h-3.5" aria-hidden="true" />
+                      Edit
+                    </button>
                     <select
                       disabled={isSelf}
                       value={entry.role}

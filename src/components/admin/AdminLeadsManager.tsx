@@ -27,6 +27,7 @@ export function AdminLeadsManager({
   const [filterStatus, setFilterStatus] = useState<string>("all");
   const [notesDraft, setNotesDraft] = useState<Record<string, string>>({});
   const [savingId, setSavingId] = useState<string | null>(null);
+  const [savedId, setSavedId] = useState<string | null>(null);
 
   const filteredLeads = useMemo(() => {
     if (filterStatus === "all") return leads;
@@ -42,12 +43,16 @@ export function AdminLeadsManager({
     }
   ) {
     setSavingId(id);
+    setSavedId(null);
     try {
       const res = await authFetch(`/api/leads/${id}`, {
         method: "PATCH",
         body: JSON.stringify(payload),
       });
-      if (res.ok) await onRefresh();
+      if (res.ok) {
+        setSavedId(id);
+        await onRefresh();
+      }
     } finally {
       setSavingId(null);
     }
@@ -249,7 +254,7 @@ export function AdminLeadsManager({
                     className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl border border-violet-500/40 bg-violet-600/15 hover:bg-violet-600/25 text-xs font-medium text-violet-200 transition cursor-pointer"
                   >
                     <Save className="w-3.5 h-3.5" />
-                    Save Note
+                    {savedId === lead.id ? "Saved Note" : "Save Note"}
                   </button>
                 </div>
               </div>
