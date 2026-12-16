@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import { useMemo, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import {
   ArrowUpRight,
@@ -13,6 +13,8 @@ import {
   Star,
 } from "lucide-react";
 import { ModalDialog } from "@/components/ModalDialog";
+import { Button } from "@/components/ui/Button";
+import SpotlightCard from "@/components/react-bits/SpotlightCard";
 import { useAuth } from "@/context/AuthContext";
 import type { FeedbackItem, ProjectItem, ServiceItem } from "@/types/domain";
 
@@ -21,7 +23,7 @@ interface PortfolioShowcaseProps {
   services: ServiceItem[];
   feedback: FeedbackItem[];
   onLeaveFeedback: (projectId: string) => void;
-  onRequestSimilar: (serviceId?: string) => void;
+  onRequestSimilar: (serviceId?: string, project?: ProjectItem) => void;
 }
 
 export function PortfolioShowcase({
@@ -35,6 +37,7 @@ export function PortfolioShowcase({
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [activeProject, setActiveProject] = useState<ProjectItem | null>(null);
   const [activeMediaIndex, setActiveMediaIndex] = useState(0);
+  const [brokenMediaUrls, setBrokenMediaUrls] = useState<Record<string, boolean>>({});
 
   const categories = useMemo(() => {
     const set = new Set<string>(["All"]);
@@ -97,7 +100,7 @@ export function PortfolioShowcase({
                 type="button"
                 aria-pressed={active}
                 onClick={() => setSelectedCategory(category)}
-                className={`shrink-0 px-3 py-1.5 sm:px-4 sm:py-2 rounded-full text-[11px] sm:text-xs font-semibold border transition cursor-pointer ${
+                className={`shrink-0 min-h-[38px] px-3 py-1.5 sm:px-4 sm:py-2 rounded-full text-[11px] sm:text-xs font-semibold border transition cursor-pointer ${
                   active
                     ? "border-violet-500 bg-violet-600 text-white shadow-[0_0_20px_rgba(124,58,237,0.35)]"
                     : "border-white/10 bg-[#11131A] text-gray-400 hover:text-white hover:border-white/25"
@@ -136,21 +139,33 @@ export function PortfolioShowcase({
                   : null;
 
               return (
-                <article
-                  key={project.id}
-                  className="group rounded-xl sm:rounded-3xl border border-white/[0.08] bg-[#11131A] overflow-hidden hover:border-violet-500/50 hover:shadow-[0_12px_36px_rgba(0,0,0,0.4)] transition duration-200 motion-reduce:transition-none"
-                >
+                <article key={project.id} className="group h-full">
+                  <SpotlightCard
+                    spotlightColor="var(--of-accent)"
+                    intensity={0.14}
+                    spotlightSize={260}
+                    borderGlow={0.55}
+                    className="h-full p-0 transition duration-200"
+                    style={
+                      {
+                        borderRadius: "var(--of-card-radius)",
+                        "--spotlight-card-surface": "var(--of-surface-1)",
+                        "--spotlight-card-border": "var(--of-hairline)",
+                        "--spotlight-card-shadow": "0 18px 42px -20px rgba(0, 0, 0, 0.7)",
+                      } as CSSProperties
+                    }
+                  >
                   <button
                     type="button"
                     onClick={() => {
                       setActiveProject(project);
                       setActiveMediaIndex(0);
                     }}
-                    className="w-full h-full flex flex-col justify-between text-left cursor-pointer focus:outline-none"
+                    className="w-full h-full flex flex-col justify-between text-left cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400 focus-visible:ring-inset"
                   >
                     <div className="w-full">
                       <div className="relative aspect-[4/3] sm:aspect-[16/10] bg-[#0B0C10] overflow-hidden border-b border-white/[0.06]">
-                        {primaryMedia?.url ? (
+                        {primaryMedia?.url && !brokenMediaUrls[primaryMedia.url] ? (
                           primaryMedia.type === "video" ? (
                             <div className="relative w-full h-full">
                               <video
@@ -172,6 +187,12 @@ export function PortfolioShowcase({
                               alt={project.title}
                               loading="lazy"
                               decoding="async"
+                              onError={() =>
+                                setBrokenMediaUrls((prev) => ({
+                                  ...prev,
+                                  [primaryMedia.url]: true,
+                                }))
+                              }
                               className="w-full h-full object-cover group-hover:scale-105 motion-reduce:group-hover:scale-100 transition duration-500"
                             />
                           )
@@ -226,9 +247,9 @@ export function PortfolioShowcase({
 
                     <div className="w-full px-2.5 pb-2.5 pt-1.5 sm:px-6 sm:pb-5 sm:pt-2 flex items-center justify-between gap-1.5 sm:gap-2 border-t border-white/[0.05]">
                       <div className="hidden sm:flex flex-wrap gap-1.5">
-                        {(project.tags || []).slice(0, 3).map((tag) => (
+                        {(project.tags || []).slice(0, 3).map((tag, idx) => (
                           <span
-                            key={tag}
+                            key={`${tag}-${idx}`}
                             className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-white/[0.04] text-gray-300"
                           >
                             {tag}
@@ -245,6 +266,7 @@ export function PortfolioShowcase({
                       </span>
                     </div>
                   </button>
+                  </SpotlightCard>
                 </article>
               );
             })}
@@ -437,18 +459,18 @@ export function PortfolioShowcase({
                     </a>
                   )}
                 </div>
-                <button
-                  type="button"
+                <Button
+                  variant="primary"
+                  size="md"
                   onClick={() => {
-                    const svcId = activeProject.serviceId;
+                    const target = activeProject;
                     setActiveProject(null);
-                    onRequestSimilar(svcId || undefined);
+                    onRequestSimilar(target.serviceId || undefined, target);
                   }}
-                  className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-xs sm:text-sm font-semibold text-white transition cursor-pointer"
                 >
-                  Request a Similar Build
+                  Send Request to Build
                   <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
-                </button>
+                </Button>
               </div>
           </div>
         )}

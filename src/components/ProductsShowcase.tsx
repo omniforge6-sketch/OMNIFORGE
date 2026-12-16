@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import { useMemo, useState, type CSSProperties } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import {
@@ -12,6 +12,7 @@ import {
   Package,
 } from "lucide-react";
 import { ModalDialog } from "@/components/ModalDialog";
+import SpotlightCard from "@/components/react-bits/SpotlightCard";
 import { useAuth } from "@/context/AuthContext";
 import type { ProductItem } from "@/types/domain";
 
@@ -50,6 +51,7 @@ export function ProductsShowcase({
   const [activeProduct, setActiveProduct] = useState<ProductItem | null>(null);
   const [viewMode, setViewMode] = useState<"3d" | "images">("images");
   const [activeImageIndex, setActiveImageIndex] = useState(0);
+  const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
 
   const categories = useMemo(() => {
     const set = new Set<string>(["All"]);
@@ -75,7 +77,7 @@ export function ProductsShowcase({
   return (
     <section
       id="products"
-      className="scroll-mt-14 sm:scroll-mt-20 py-7 sm:py-16 lg:py-20 border-b border-white/[0.06] bg-[#0D0F15]"
+      className="scroll-mt-14 sm:scroll-mt-20 py-7 sm:py-16 lg:py-20 border-b border-[var(--of-hairline)] bg-[var(--of-surface-1)]/60"
     >
       <div className="mx-auto max-w-7xl px-3 sm:px-6 lg:px-8">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-2 sm:gap-4 mb-4 sm:mb-10">
@@ -112,7 +114,7 @@ export function ProductsShowcase({
                   type="button"
                   aria-pressed={active}
                   onClick={() => setSelectedCategory(category)}
-                  className={`shrink-0 px-3 py-1.5 sm:px-4 sm:py-2 rounded-full text-[11px] sm:text-xs font-semibold border transition cursor-pointer ${
+                  className={`shrink-0 min-h-[38px] px-3 py-1.5 sm:px-4 sm:py-2 rounded-full text-[11px] sm:text-xs font-semibold border transition cursor-pointer ${
                     active
                       ? "border-violet-500 bg-violet-600 text-white shadow-[0_0_20px_rgba(124,58,237,0.35)]"
                       : "border-white/10 bg-[#11131A] text-gray-400 hover:text-white hover:border-white/25"
@@ -145,10 +147,22 @@ export function ProductsShowcase({
               const primaryImage = product.images?.[0];
 
               return (
-                <article
-                  key={product.id}
-                  className="group rounded-xl sm:rounded-3xl border border-white/[0.08] bg-[#11131A] overflow-hidden hover:border-violet-500/50 hover:shadow-[0_12px_36px_rgba(0,0,0,0.4)] transition duration-200 motion-reduce:transition-none"
-                >
+                <article key={product.id} className="group h-full">
+                  <SpotlightCard
+                    spotlightColor="var(--of-accent)"
+                    intensity={0.14}
+                    spotlightSize={260}
+                    borderGlow={0.55}
+                    className="h-full p-0 transition duration-200"
+                    style={
+                      {
+                        borderRadius: "var(--of-card-radius)",
+                        "--spotlight-card-surface": "var(--of-surface-1)",
+                        "--spotlight-card-border": "var(--of-hairline)",
+                        "--spotlight-card-shadow": "0 18px 42px -20px rgba(0, 0, 0, 0.7)",
+                      } as CSSProperties
+                    }
+                  >
                   <button
                     type="button"
                     onClick={() => openProductModal(product)}
@@ -158,16 +172,22 @@ export function ProductsShowcase({
                     onFocus={() => {
                       if (product.model3dUrl) void loadProduct3DViewer();
                     }}
-                    className="w-full h-full flex flex-col justify-between text-left cursor-pointer focus:outline-none"
+                    className="w-full h-full flex flex-col justify-between text-left cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400 focus-visible:ring-inset"
                   >
                     <div className="w-full">
                       <div className="relative aspect-square sm:aspect-[16/10] bg-[#0B0C10] overflow-hidden border-b border-white/[0.06]">
-                        {primaryImage ? (
+                        {primaryImage && !brokenImages[primaryImage] ? (
                           <img
                             src={primaryImage}
                             alt={product.name}
                             loading="lazy"
                             decoding="async"
+                            onError={() =>
+                              setBrokenImages((prev) => ({
+                                ...prev,
+                                [primaryImage]: true,
+                              }))
+                            }
                             className="w-full h-full object-cover group-hover:scale-105 motion-reduce:group-hover:scale-100 transition duration-500"
                           />
                         ) : product.model3dUrl ? (
@@ -233,6 +253,7 @@ export function ProductsShowcase({
                       </span>
                     </div>
                   </button>
+                  </SpotlightCard>
                 </article>
               );
             })}

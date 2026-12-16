@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -30,21 +30,36 @@ export default function SetupPage() {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
+  const redirectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (redirectTimerRef.current) clearTimeout(redirectTimerRef.current);
+    };
+  }, []);
+
   const loadStatus = useCallback(async () => {
     setLoading(true);
     try {
       const res = await fetch("/api/setup/status");
       const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data?.error || "Failed to inspect environment configuration.");
+      }
       setStatus(data);
-    } catch {
-      setError("Failed to inspect environment configuration.");
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Failed to inspect environment configuration."
+      );
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    loadStatus();
+    void loadStatus();
   }, [loadStatus]);
 
   async function handleClaimFirstAdmin() {
@@ -71,7 +86,7 @@ export default function SetupPage() {
 
       await refreshSession();
       setMessage("Primary Admin account created! Redirecting to Admin Panel...");
-      setTimeout(() => {
+      redirectTimerRef.current = setTimeout(() => {
         router.push("/admin");
       }, 900);
     } catch (err) {

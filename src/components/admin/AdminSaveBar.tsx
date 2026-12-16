@@ -1,6 +1,5 @@
 "use client";
 
-import React from "react";
 import { CheckCircle2, Loader2, Save } from "lucide-react";
 
 interface AdminSaveBarProps {
@@ -32,7 +31,7 @@ export function AdminSaveBar({
 }: AdminSaveBarProps) {
   return (
     <div
-      className={`sticky bottom-3 z-30 rounded-2xl border p-3.5 sm:p-4 backdrop-blur-xl transition ${
+      className={`sticky bottom-3 z-20 rounded-2xl border p-3.5 sm:p-4 backdrop-blur-xl transition ${
         dirty
           ? "border-violet-500/70 bg-[#151725]/95 shadow-[0_12px_36px_rgba(124,58,237,0.3)]"
           : "border-white/10 bg-[#11131A]/95 shadow-lg"
@@ -63,7 +62,10 @@ export function AdminSaveBar({
         <div className="min-w-0">
           <div className="flex items-center gap-2">
             {dirty && (
-              <span className="inline-block w-2 h-2 rounded-full bg-amber-400 animate-pulse shrink-0" />
+              <span
+                aria-hidden="true"
+                className="inline-block w-2 h-2 rounded-full bg-amber-400 animate-pulse motion-reduce:animate-none shrink-0"
+              />
             )}
             <p className="text-xs font-medium text-gray-200">
               {dirty ? dirtyNote : idleNote}
@@ -73,7 +75,7 @@ export function AdminSaveBar({
 
         <button
           type={type}
-          disabled={saving}
+          disabled={saving || (type === "button" && !onSave)}
           onClick={type === "button" ? onSave : undefined}
           className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-xs sm:text-sm font-semibold text-white transition disabled:opacity-50 cursor-pointer shrink-0"
         >

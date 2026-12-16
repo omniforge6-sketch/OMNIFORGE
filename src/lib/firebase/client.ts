@@ -1,6 +1,12 @@
 import { initializeApp, getApps, getApp, type FirebaseApp } from "firebase/app";
 import { getAuth, GoogleAuthProvider, type Auth } from "firebase/auth";
-import { getFirestore, type Firestore } from "firebase/firestore";
+import {
+  getFirestore,
+  initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
+  type Firestore,
+} from "firebase/firestore";
 
 const firebaseConfig = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY || "",
@@ -16,11 +22,14 @@ export function isFirebaseClientConfigured(): boolean {
     firebaseConfig.apiKey &&
       firebaseConfig.authDomain &&
       firebaseConfig.projectId &&
-      firebaseConfig.apiKey !== "your_firebase_api_key"
+      firebaseConfig.apiKey !== "your_firebase_api_key" &&
+      firebaseConfig.projectId !== "your_project_id" &&
+      firebaseConfig.authDomain !== "your_project_id.firebaseapp.com"
   );
 }
 
 let cachedApp: FirebaseApp | null = null;
+let cachedDb: Firestore | null = null;
 
 export function getFirebaseApp(): FirebaseApp | null {
   if (!isFirebaseClientConfigured()) {
@@ -38,8 +47,26 @@ export function getFirebaseAuth(): Auth | null {
 }
 
 export function getFirebaseDb(): Firestore | null {
+  if (cachedDb) return cachedDb;
   const app = getFirebaseApp();
-  return app ? getFirestore(app) : null;
+  if (!app) return null;
+
+  if (typeof window !== "undefined") {
+    try {
+      cachedDb = initializeFirestore(app, {
+        localCache: persistentLocalCache({
+          tabManager: persistentMultipleTabManager(),
+        }),
+      });
+      return cachedDb;
+    } catch {
+      cachedDb = getFirestore(app);
+      return cachedDb;
+    }
+  }
+
+  cachedDb = getFirestore(app);
+  return cachedDb;
 }
 
 export const googleProvider = new GoogleAuthProvider();

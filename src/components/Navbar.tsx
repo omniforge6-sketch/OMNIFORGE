@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   ArrowUpRight,
@@ -27,6 +27,20 @@ export function Navbar({
 }: NavbarProps) {
   const { user, signOut } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [logoSrc, setLogoSrc] = useState(brandLogoUrl || "/logo-mark.png");
+
+  useEffect(() => {
+    setLogoSrc(brandLogoUrl || "/logo-mark.png");
+  }, [brandLogoUrl]);
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMobileOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [mobileOpen]);
 
   const dashboardHref = user ? getDashboardPathForRole(user.role) : "/login";
   const roleLabel =
@@ -37,7 +51,7 @@ export function Navbar({
         : "Settings & Track";
 
   return (
-    <header className="sticky top-0 z-40 border-b border-white/[0.07] bg-[#0B0C10]/85 backdrop-blur-xl backdrop-saturate-150">
+    <header className="sticky top-0 z-40 border-b border-[var(--of-hairline)] bg-[var(--of-canvas)]/85 backdrop-blur-xl backdrop-saturate-150">
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-3 focus:z-50 focus:rounded-xl focus:bg-violet-600 focus:px-4 focus:py-2 focus:text-xs focus:font-semibold focus:text-white focus:shadow-lg"
@@ -46,10 +60,13 @@ export function Navbar({
       </a>
       <div className="mx-auto max-w-7xl px-3 sm:px-6 lg:px-8 h-12 sm:h-16 flex items-center justify-between gap-2 sm:gap-4">
         <Link href="/" className="flex items-center gap-2 sm:gap-3 group min-w-0">
-          <span className="w-7 h-7 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl overflow-hidden border border-violet-500/30 bg-[#0F1014] flex items-center justify-center shadow-[0_0_20px_rgba(124,58,237,0.35)] group-hover:scale-105 transition shrink-0">
+          <span className="w-7 h-7 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl overflow-hidden border border-violet-500/30 bg-[var(--of-surface-1)] flex items-center justify-center shadow-[0_0_20px_rgba(124,58,237,0.35)] group-hover:scale-105 transition shrink-0">
             <img
-              src={brandLogoUrl || "/logo-mark.png"}
+              src={logoSrc}
               alt={brandName || "OMNIFORGE"}
+              width={36}
+              height={36}
+              onError={() => setLogoSrc("/logo-mark.png")}
               className="w-full h-full object-cover"
             />
           </span>
@@ -135,7 +152,7 @@ export function Navbar({
         <div className="flex md:hidden items-center gap-1.5 shrink-0">
           <Link
             href={dashboardHref}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-white/10 bg-[#141720] text-[11px] font-medium text-gray-200 transition"
+            className="inline-flex items-center gap-1 min-h-[38px] px-2.5 py-1.5 rounded-lg border border-white/10 bg-[#141720] text-[11px] font-medium text-gray-200 transition"
           >
             {user ? (
               user.role === "client" ? (
@@ -152,7 +169,7 @@ export function Navbar({
               setMobileOpen(false);
               onOpenHireUs();
             }}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 text-[11px] font-semibold text-white shadow-[0_0_12px_rgba(124,58,237,0.4)] transition cursor-pointer"
+            className="inline-flex items-center gap-1 min-h-[38px] px-2.5 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 text-[11px] font-semibold text-white shadow-[0_0_12px_rgba(124,58,237,0.4)] transition cursor-pointer"
           >
             Hire Us
             <ArrowUpRight className="w-3 h-3" aria-hidden="true" />
@@ -160,7 +177,7 @@ export function Navbar({
           <button
             type="button"
             onClick={() => setMobileOpen((prev) => !prev)}
-            className="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-white/10 text-gray-300 hover:text-white transition cursor-pointer"
+            className="inline-flex items-center justify-center w-10 h-10 rounded-lg border border-white/10 text-gray-300 hover:text-white transition cursor-pointer"
             aria-label={mobileOpen ? "Close navigation menu" : "Open navigation menu"}
             aria-expanded={mobileOpen}
             aria-controls="mobile-nav-drawer"
@@ -237,8 +254,8 @@ export function Navbar({
                 </Link>
                 <button
                   type="button"
-                  onClick={() => {
-                    signOut();
+                  onClick={async () => {
+                    await signOut().catch(() => {});
                     setMobileOpen(false);
                   }}
                   className="px-3.5 py-2.5 rounded-xl border border-white/10 text-xs text-gray-300"

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Check, Loader2, Plus, Save, Star, Trash2, X } from "lucide-react";
 import { AdminSaveBar } from "@/components/admin/AdminSaveBar";
 import { CloudinaryUploadButton } from "@/components/CloudinaryUploadButton";
@@ -45,6 +45,9 @@ export function AdminFeedbackAndSettings({
   const [savingSettings, setSavingSettings] = useState(false);
   const [savedBanner, setSavedBanner] = useState("");
   const [settingsError, setSettingsError] = useState("");
+  const [fbBusyId, setFbBusyId] = useState<string | null>(null);
+  const [fbError, setFbError] = useState("");
+  const [brokenLogoIds, setBrokenLogoIds] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     if (dirty) return;
@@ -69,30 +72,94 @@ export function AdminFeedbackAndSettings({
     setSettingsError("");
   }
 
+  function inferHeroMediaType(url: string, current: "image" | "video"): "image" | "video" {
+    const clean = url.trim().toLowerCase().split("?")[0]?.split("#")[0] || "";
+    if (!clean) return current;
+    if (
+      clean.includes("/video/upload/") ||
+      clean.endsWith(".mp4") ||
+      clean.endsWith(".webm") ||
+      clean.endsWith(".mov") ||
+      clean.endsWith(".m4v")
+    ) {
+      return "video";
+    }
+    return current;
+  }
+
+  function isValidOptionalAssetUrl(raw: string): boolean {
+    const trimmed = raw.trim();
+    if (!trimmed) return true;
+    if (trimmed.startsWith("/")) return !trimmed.startsWith("//");
+    try {
+      const parsed = new URL(trimmed);
+      return parsed.protocol === "http:" || parsed.protocol === "https:";
+    } catch {
+      return false;
+    }
+  }
+
   async function moderateFeedback(id: string, status: FeedbackStatus) {
-    const res = await authFetch(`/api/feedback/${id}`, {
-      method: "PATCH",
-      body: JSON.stringify({ status }),
-    });
-    if (res.ok) await onRefresh();
+    setFbBusyId(id);
+    setFbError("");
+    try {
+      const res = await authFetch(`/api/feedback/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ status }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Failed to update feedback status.");
+      await onRefresh();
+    } catch (err) {
+      setFbError(err instanceof Error ? err.message : "Failed to update feedback status.");
+    } finally {
+      setFbBusyId(null);
+    }
   }
 
   async function relinkFeedbackProject(id: string, projectId: string) {
-    const res = await authFetch(`/api/feedback/${id}`, {
-      method: "PATCH",
-      body: JSON.stringify({ projectId }),
-    });
-    if (res.ok) await onRefresh();
+    setFbBusyId(id);
+    setFbError("");
+    try {
+      const res = await authFetch(`/api/feedback/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ projectId }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Failed to relink feedback project.");
+      await onRefresh();
+    } catch (err) {
+      setFbError(err instanceof Error ? err.message : "Failed to relink feedback project.");
+    } finally {
+      setFbBusyId(null);
+    }
   }
 
   async function deleteFeedback(id: string) {
     if (!confirm("Delete this client review?")) return;
-    const res = await authFetch(`/api/feedback/${id}`, { method: "DELETE" });
-    if (res.ok) await onRefresh();
+    setFbBusyId(id);
+    setFbError("");
+    try {
+      const res = await authFetch(`/api/feedback/${id}`, { method: "DELETE" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Failed to delete feedback.");
+      await onRefresh();
+    } catch (err) {
+      setFbError(err instanceof Error ? err.message : "Failed to delete feedback.");
+    } finally {
+      setFbBusyId(null);
+    }
   }
 
   function addClientLogo() {
-    if (!newLogoName.trim()) return;
+    if (!newLogoName.trim()) {
+      setSettingsError("Please enter a Client Brand Name before adding.");
+      return;
+    }
+    if (!isValidOptionalAssetUrl(newLogoUrl)) {
+      setSettingsError("Logo URL must be an https://, http://, or local /path.");
+      return;
+    }
     setForm((prev) => ({
       ...prev,
       clientLogos: [
@@ -111,13 +178,20 @@ export function AdminFeedbackAndSettings({
     setSettingsError("");
   }
 
-  async function saveSettingsPayload(overrideLogos?: ClientLogoItem[]) {
+  async function saveSettingsPayload(
+    overrideLogos?: ClientLogoItem[],
+    clearLogoDraftAfterSave = false
+  ) {
     setSavingSettings(true);
     setSavedBanner("");
     setSettingsError("");
     try {
       let nextLogos = overrideLogos || form.clientLogos;
+      let shouldClearDraft = clearLogoDraftAfterSave;
       if (!overrideLogos && newLogoName.trim()) {
+        if (!isValidOptionalAssetUrl(newLogoUrl)) {
+          throw new Error("Logo URL must be an https://, http://, or local /path.");
+        }
         nextLogos = [
           ...nextLogos,
           {
@@ -126,9 +200,14 @@ export function AdminFeedbackAndSettings({
             logoUrl: newLogoUrl.trim(),
           },
         ];
-        setForm((prev) => ({ ...prev, clientLogos: nextLogos }));
-        setNewLogoName("");
-        setNewLogoUrl("");
+        shouldClearDraft = true;
+      }
+
+      if (!isValidOptionalAssetUrl(form.brandLogoUrl)) {
+        throw new Error("Brand Logo URL must be an https://, http://, or local /path.");
+      }
+      if (!isValidOptionalAssetUrl(form.heroMediaUrl)) {
+        throw new Error("Hero Media URL must be a valid https:// or http:// link.");
       }
 
       const notificationEmails = form.notificationEmailsText
@@ -151,9 +230,15 @@ export function AdminFeedbackAndSettings({
           clientLogos: nextLogos,
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         throw new Error(data.error || "Failed to save site settings.");
+      }
+
+      if (shouldClearDraft) {
+        setForm((prev) => ({ ...prev, clientLogos: nextLogos }));
+        setNewLogoName("");
+        setNewLogoUrl("");
       }
       setDirty(false);
       setSavedBanner("Site settings & client logos saved to Firestore (all existing data preserved).");
@@ -172,6 +257,10 @@ export function AdminFeedbackAndSettings({
       setSettingsError("Please enter a Client Brand Name before saving.");
       return;
     }
+    if (!isValidOptionalAssetUrl(newLogoUrl)) {
+      setSettingsError("Logo URL must be an https://, http://, or local /path.");
+      return;
+    }
     const nextLogos = [
       ...form.clientLogos,
       {
@@ -180,10 +269,7 @@ export function AdminFeedbackAndSettings({
         logoUrl: newLogoUrl.trim(),
       },
     ];
-    setForm((prev) => ({ ...prev, clientLogos: nextLogos }));
-    setNewLogoName("");
-    setNewLogoUrl("");
-    await saveSettingsPayload(nextLogos);
+    await saveSettingsPayload(nextLogos, true);
   }
 
   async function handleSaveSettings(e: React.FormEvent) {
@@ -228,13 +314,27 @@ export function AdminFeedbackAndSettings({
           </div>
         </div>
 
+        {fbError && (
+          <div
+            role="alert"
+            aria-live="assertive"
+            className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-300"
+          >
+            {fbError}
+          </div>
+        )}
+
         {filteredFeedback.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-white/15 bg-[#11131A] p-8 text-center text-sm text-gray-400">
             No reviews in this filter.
           </div>
         ) : (
           <div className="space-y-3">
-            {filteredFeedback.map((item) => (
+            {filteredFeedback.map((item) => {
+              const fbBusy = fbBusyId === item.id;
+              const hasProjectOption =
+                !item.projectId || projects.some((p) => p.id === item.projectId);
+              return (
               <div
                 key={item.id}
                 className="rounded-2xl border border-white/[0.08] bg-[#11131A] p-5 space-y-3"
@@ -245,7 +345,7 @@ export function AdminFeedbackAndSettings({
                       <span className="text-sm font-semibold text-white">
                         {item.clientName}
                       </span>
-                      <span className="text-xs text-gray-500 break-all">
+                      <span className="text-xs text-gray-400 break-all">
                         ({item.clientEmail})
                       </span>
                       <span
@@ -260,11 +360,12 @@ export function AdminFeedbackAndSettings({
                         {item.status}
                       </span>
                     </div>
-                    <div className="flex items-center gap-1 mt-1">
-                      {Array.from({ length: item.rating }).map((_, i) => (
+                    <div className="flex items-center gap-1 mt-1" aria-label={`Rated ${item.rating} out of 5`}>
+                      {Array.from({ length: Math.min(5, Math.max(0, Math.round(item.rating || 0))) }).map((_, i) => (
                         <Star
                           key={i}
                           className="w-3.5 h-3.5 text-amber-400 fill-amber-400"
+                          aria-hidden="true"
                         />
                       ))}
                     </div>
@@ -273,26 +374,29 @@ export function AdminFeedbackAndSettings({
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
+                      disabled={fbBusy}
                       onClick={() => moderateFeedback(item.id, "approved")}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 text-xs text-emerald-300 cursor-pointer"
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 text-xs text-emerald-300 cursor-pointer disabled:opacity-50"
                     >
-                      <Check className="w-3.5 h-3.5" />
+                      <Check className="w-3.5 h-3.5" aria-hidden="true" />
                       Approve
                     </button>
                     <button
                       type="button"
+                      disabled={fbBusy}
                       onClick={() => moderateFeedback(item.id, "rejected")}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-xs text-amber-300 cursor-pointer"
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-xs text-amber-300 cursor-pointer disabled:opacity-50"
                     >
-                      <X className="w-3.5 h-3.5" />
+                      <X className="w-3.5 h-3.5" aria-hidden="true" />
                       Hide
                     </button>
                     <button
                       type="button"
+                      disabled={fbBusy}
                       onClick={() => deleteFeedback(item.id)}
                       aria-label={`Delete feedback from ${item.clientName}`}
                       title="Delete review"
-                      className="p-1.5 rounded-xl border border-white/10 hover:border-rose-500/40 text-rose-300 cursor-pointer"
+                      className="p-1.5 rounded-xl border border-white/10 hover:border-rose-500/40 text-rose-300 cursor-pointer disabled:opacity-50"
                     >
                       <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                     </button>
@@ -302,13 +406,22 @@ export function AdminFeedbackAndSettings({
                 <p className="text-sm text-gray-200">&ldquo;{item.comment}&rdquo;</p>
 
                 <div className="flex flex-wrap items-center gap-2 pt-1">
-                  <span className="text-xs text-gray-500">Linked Project:</span>
+                  <label htmlFor={`fb-project-${item.id}`} className="text-xs text-gray-400">
+                    Linked Project:
+                  </label>
                   <select
+                    id={`fb-project-${item.id}`}
+                    disabled={fbBusy}
                     value={item.projectId || ""}
                     onChange={(e) => relinkFeedbackProject(item.id, e.target.value)}
-                    className="rounded-xl border border-white/10 bg-[#0B0C10] px-3 py-1.5 text-xs text-white"
+                    className="rounded-xl border border-white/10 bg-[#0B0C10] px-3 py-1.5 text-xs text-white disabled:opacity-50"
                   >
                     <option value="">General Studio Collaboration</option>
+                    {!hasProjectOption && item.projectId && (
+                      <option value={item.projectId}>
+                        {item.projectTitle || "Archived Project"} (unlisted)
+                      </option>
+                    )}
                     {projects.map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.title}
@@ -317,7 +430,8 @@ export function AdminFeedbackAndSettings({
                   </select>
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>
@@ -365,8 +479,11 @@ export function AdminFeedbackAndSettings({
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <label className="block text-xs text-gray-300 mb-1">Brand Name</label>
+            <label htmlFor="settings-brand-name" className="block text-xs text-gray-300 mb-1">
+              Brand Name
+            </label>
             <input
+              id="settings-brand-name"
               type="text"
               value={form.brandName}
               onChange={(e) => updateFormFields({ brandName: e.target.value })}
@@ -374,11 +491,12 @@ export function AdminFeedbackAndSettings({
             />
           </div>
           <div>
-            <label className="block text-xs text-gray-300 mb-1">
+            <label htmlFor="settings-brand-logo" className="block text-xs text-gray-300 mb-1">
               Brand Logo URL
             </label>
             <div className="flex flex-wrap gap-2">
               <input
+                id="settings-brand-logo"
                 type="text"
                 value={form.brandLogoUrl}
                 onChange={(e) => updateFormFields({ brandLogoUrl: e.target.value })}
@@ -395,8 +513,11 @@ export function AdminFeedbackAndSettings({
         </div>
 
         <div>
-          <label className="block text-xs text-gray-300 mb-1">Hero Badge</label>
+          <label htmlFor="settings-hero-badge" className="block text-xs text-gray-300 mb-1">
+            Hero Badge
+          </label>
           <input
+            id="settings-hero-badge"
             type="text"
             value={form.heroBadge}
             onChange={(e) => updateFormFields({ heroBadge: e.target.value })}
@@ -405,8 +526,11 @@ export function AdminFeedbackAndSettings({
         </div>
 
         <div>
-          <label className="block text-xs text-gray-300 mb-1">Hero Headline</label>
+          <label htmlFor="settings-hero-headline" className="block text-xs text-gray-300 mb-1">
+            Hero Headline
+          </label>
           <input
+            id="settings-hero-headline"
             type="text"
             value={form.heroHeadline}
             onChange={(e) => updateFormFields({ heroHeadline: e.target.value })}
@@ -415,8 +539,11 @@ export function AdminFeedbackAndSettings({
         </div>
 
         <div>
-          <label className="block text-xs text-gray-300 mb-1">Hero Subheadline</label>
+          <label htmlFor="settings-hero-subheadline" className="block text-xs text-gray-300 mb-1">
+            Hero Subheadline
+          </label>
           <textarea
+            id="settings-hero-subheadline"
             rows={2}
             value={form.heroSubheadline}
             onChange={(e) => updateFormFields({ heroSubheadline: e.target.value })}
@@ -426,17 +553,36 @@ export function AdminFeedbackAndSettings({
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <label className="block text-xs text-gray-300 mb-1">
+            <label htmlFor="settings-hero-media" className="block text-xs text-gray-300 mb-1">
               Hero Showcase Photo/Video (Cloudinary)
             </label>
             <div className="flex flex-wrap gap-2">
               <input
-                type="url"
+                id="settings-hero-media"
+                type="text"
                 value={form.heroMediaUrl}
-                onChange={(e) => updateFormFields({ heroMediaUrl: e.target.value })}
+                onChange={(e) =>
+                  updateFormFields({
+                    heroMediaUrl: e.target.value,
+                    heroMediaType: inferHeroMediaType(e.target.value, form.heroMediaType),
+                  })
+                }
                 placeholder="Optional custom Cloudinary hero reel..."
                 className="flex-1 min-w-[160px] rounded-xl border border-white/10 bg-[#0B0C10] px-3.5 py-2 text-xs text-white"
               />
+              <select
+                aria-label="Hero media type"
+                value={form.heroMediaType}
+                onChange={(e) =>
+                  updateFormFields({
+                    heroMediaType: e.target.value === "video" ? "video" : "image",
+                  })
+                }
+                className="rounded-xl border border-white/10 bg-[#0B0C10] px-2.5 py-2 text-xs text-white"
+              >
+                <option value="image">Image</option>
+                <option value="video">Video</option>
+              </select>
               <CloudinaryUploadButton
                 folder="hero"
                 label="Upload Hero Media"
@@ -452,10 +598,11 @@ export function AdminFeedbackAndSettings({
           </div>
 
           <div>
-            <label className="block text-xs text-gray-300 mb-1">
+            <label htmlFor="settings-notify-emails" className="block text-xs text-gray-300 mb-1">
               Extra Lead Notification Emails (comma-separated)
             </label>
             <input
+              id="settings-notify-emails"
               type="text"
               value={form.notificationEmailsText}
               onChange={(e) =>
@@ -485,13 +632,15 @@ export function AdminFeedbackAndSettings({
           <div className="flex flex-wrap gap-2 items-center">
             <input
               type="text"
+              aria-label="New client brand name"
               value={newLogoName}
               onChange={(e) => setNewLogoName(e.target.value)}
               placeholder="Client Brand Name"
               className="rounded-xl border border-white/10 bg-[#11131A] px-3 py-2 text-xs text-white"
             />
             <input
-              type="url"
+              type="text"
+              aria-label="New client brand logo URL"
               value={newLogoUrl}
               onChange={(e) => setNewLogoUrl(e.target.value)}
               placeholder="Logo URL (optional)"
@@ -529,10 +678,13 @@ export function AdminFeedbackAndSettings({
                   key={logo.id}
                   className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-[#11131A] px-3 py-1.5 text-xs text-gray-200"
                 >
-                  {logo.logoUrl && (
+                  {logo.logoUrl && !brokenLogoIds[logo.id] && (
                     <img
                       src={logo.logoUrl}
                       alt={logo.name}
+                      onError={() =>
+                        setBrokenLogoIds((prev) => ({ ...prev, [logo.id]: true }))
+                      }
                       className="w-4 h-4 object-contain"
                     />
                   )}
@@ -547,7 +699,7 @@ export function AdminFeedbackAndSettings({
                     }
                     className="text-rose-300 hover:text-white cursor-pointer"
                   >
-                    <X className="w-3.5 h-3.5" />
+                    <X className="w-3.5 h-3.5" aria-hidden="true" />
                   </button>
                 </div>
               ))}

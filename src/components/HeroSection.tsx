@@ -1,9 +1,11 @@
 "use client";
 
-import React from "react";
 import Link from "next/link";
 import { ArrowRight, ArrowUpRight, Layers, Shield, Sparkles, Star } from "lucide-react";
 import { ServiceIcon } from "@/components/ServiceIcon";
+import BlurText from "@/components/react-bits/BlurText";
+import ShinyText from "@/components/react-bits/ShinyText";
+import Magnet from "@/components/react-bits/Magnet";
 import type { ProjectItem, ServiceItem, SiteSettings } from "@/types/domain";
 
 interface HeroSectionProps {
@@ -59,35 +61,53 @@ export function HeroSection({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-8 lg:gap-12 items-center">
           {/* Asymmetric Left Column (7 cols) */}
           <div className="lg:col-span-7 space-y-3 sm:space-y-7">
-            <div className="inline-flex items-center gap-1.5 sm:gap-2 rounded-full border border-violet-500/30 bg-violet-500/10 px-2.5 sm:px-4 py-1 sm:py-1.5 text-[9px] sm:text-[11px] font-semibold uppercase tracking-[0.12em] sm:tracking-[0.14em] text-violet-300">
+            <div className="inline-flex items-center gap-1.5 sm:gap-2 rounded-full border border-[var(--of-hairline)] bg-[var(--of-surface-1)]/90 px-2.5 sm:px-4 py-1 sm:py-1.5 text-[9px] sm:text-[11px] font-semibold uppercase tracking-[0.12em] sm:tracking-[0.14em] text-violet-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]">
               <span
                 className="h-1.5 w-1.5 sm:h-2 sm:w-2 rounded-full bg-violet-400 animate-pulse motion-reduce:animate-none shrink-0"
                 aria-hidden="true"
               />
-              {settings.heroBadge}
+              <ShinyText
+                text={settings.heroBadge}
+                color="#C4B5FD"
+                shineColor="#FFFFFF"
+                speed={2.8}
+                delay={1.5}
+              />
             </div>
 
-            <h1 className="font-display text-2xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-white leading-[1.1] sm:leading-[1.08] text-balance">
-              {settings.heroHeadline}
+            <h1 className="font-display text-2xl sm:text-5xl lg:text-6xl font-bold tracking-[-0.03em] text-[var(--of-ink-primary)] leading-[1.08] sm:leading-[1.05] text-balance">
+              <BlurText
+                text={settings.heroHeadline}
+                trigger="load"
+                animateBy="words"
+                direction="top"
+                blur={8}
+                distance={18}
+                stepDuration={0.3}
+                delay={65}
+                className="gap-y-1"
+              />
             </h1>
 
-            <p className="max-w-2xl text-xs sm:text-lg text-gray-400 leading-relaxed">
+            <p className="max-w-2xl text-xs sm:text-lg text-[#d0d6e0]/80 leading-relaxed">
               {settings.heroSubheadline}
             </p>
 
             <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 sm:gap-4 pt-0.5 sm:pt-1">
-              <button
-                type="button"
-                onClick={onOpenHireUs}
-                className="inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 py-2.5 sm:px-6 sm:py-3.5 rounded-xl sm:rounded-2xl bg-violet-600 hover:bg-violet-500 text-xs sm:text-base font-semibold text-white shadow-[0_0_24px_rgba(124,58,237,0.45)] transition cursor-pointer"
-              >
-                <span>Hire Us</span>
-                <span className="hidden sm:inline">— Start a Project</span>
-                <ArrowUpRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
-              </button>
+              <Magnet padding={48} magnetStrength={5} maxOffset={6} wrapperClassName="w-full sm:w-auto" innerClassName="w-full sm:w-auto">
+                <button
+                  type="button"
+                  onClick={onOpenHireUs}
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 py-2.5 sm:px-6 sm:py-3.5 rounded-xl sm:rounded-2xl bg-violet-600 hover:bg-violet-500 text-xs sm:text-base font-semibold text-white shadow-[0_0_28px_rgba(124,58,237,0.45),inset_0_1px_0_rgba(255,255,255,0.2)] transition cursor-pointer"
+                >
+                  <span>Hire Us</span>
+                  <span className="hidden sm:inline">— Start a Project</span>
+                  <ArrowUpRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
+                </button>
+              </Magnet>
               <a
-                href="#service-tabs"
-                className="inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 py-2.5 sm:px-6 sm:py-3.5 rounded-xl sm:rounded-2xl border border-white/15 bg-white/[0.03] hover:bg-white/[0.08] text-xs sm:text-base font-medium text-gray-200 transition"
+                href={services.length > 0 ? "#service-tabs" : "#services"}
+                className="inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 py-2.5 sm:px-6 sm:py-3.5 rounded-xl sm:rounded-2xl border border-[var(--of-hairline)] bg-[var(--of-surface-1)] hover:border-white/25 hover:bg-[var(--of-surface-2)] text-xs sm:text-base font-medium text-[var(--of-ink-primary)] transition"
               >
                 Explore Services
                 <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
@@ -131,7 +151,7 @@ export function HeroSection({
 
           {/* Asymmetric Right Column (5 cols) */}
           <div className="lg:col-span-5">
-            <div className="relative rounded-xl sm:rounded-3xl border border-white/10 bg-[#11131A]/90 p-3 sm:p-6 shadow-[0_25px_70px_rgba(0,0,0,0.65)]">
+            <div className="linear-panel relative rounded-xl sm:rounded-3xl p-3 sm:p-6">
               <div className="flex items-center justify-between border-b border-white/[0.07] pb-2.5 sm:pb-4 mb-2.5 sm:mb-4">
                 <div className="flex items-center gap-1.5 sm:gap-2">
                   <Sparkles className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-violet-400" aria-hidden="true" />
@@ -211,7 +231,7 @@ export function HeroSection({
                         key={svc.id}
                         type="button"
                         onClick={() => onSelectServiceTab(svc.id)}
-                        className="w-full text-left flex items-center justify-between gap-2 sm:gap-3 rounded-xl sm:rounded-2xl border border-white/[0.07] bg-[#0B0C10]/80 hover:border-violet-500/40 p-2 sm:p-3.5 transition group cursor-pointer"
+                        className="w-full text-left flex items-center justify-between gap-2 sm:gap-3 rounded-xl sm:rounded-2xl border border-[var(--of-hairline)] bg-[var(--of-canvas)]/80 hover:border-violet-500/40 p-2 sm:p-3.5 transition group cursor-pointer"
                       >
                         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
                           <div className="w-7 h-7 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl bg-violet-600/15 border border-violet-500/30 flex items-center justify-center text-violet-300 shrink-0 group-hover:bg-violet-600 group-hover:text-white transition">
@@ -233,7 +253,7 @@ export function HeroSection({
                       </button>
                     ))
                   ) : (
-                    <div className="rounded-2xl border border-dashed border-white/15 bg-[#0B0C10]/60 p-8 text-center space-y-2">
+                    <div className="col-span-2 sm:col-span-1 rounded-2xl border border-dashed border-white/15 bg-[#0B0C10]/60 p-8 text-center space-y-2">
                       <Layers className="w-8 h-8 text-violet-400 mx-auto" />
                       <p className="text-sm font-medium text-white">
                         Services Load Dynamically from Firestore

@@ -3,6 +3,7 @@ import type { Firestore } from "firebase-admin/firestore";
 import { normalizeEmail } from "@/lib/firebase/admin";
 import { getSiteSettings } from "@/lib/firestore-data";
 import { getRequestBaseUrl, sendClientAnnouncementEmail } from "@/lib/mailer";
+import { isValidEmailAddress } from "@/lib/validation";
 import type {
   AppUser,
   BroadcastAudience,
@@ -26,7 +27,7 @@ function collectValidEmails(raw: Array<string | undefined>): string[] {
     new Set(
       raw
         .map((e) => normalizeEmail(e || ""))
-        .filter((e) => e && e.includes("@"))
+        .filter((e) => isValidEmailAddress(e))
     )
   );
 }
@@ -35,8 +36,8 @@ export async function getBroadcastAudienceSnapshot(
   db: Firestore
 ): Promise<AudienceSummary> {
   const [usersSnap, leadsSnap] = await Promise.all([
-    db.collection("users").get(),
-    db.collection("leads").get(),
+    db.collection("users").select("email", "role").limit(500).get(),
+    db.collection("leads").select("clientEmail").limit(500).get(),
   ]);
 
   const users = usersSnap.docs.map((d) => d.data() as Partial<AppUser>);
@@ -80,7 +81,7 @@ export async function sendAndLogClientBroadcast(
     appBaseUrl?: string;
   }
 ): Promise<{
-  broadcast: BroadcastItem;
+  broadcast: BroadcastItem | null;
   mailResult: Awaited<ReturnType<typeof sendClientAnnouncementEmail>>;
 }> {
   const [snapshot, settings] = await Promise.all([
@@ -106,6 +107,19 @@ export async function sendAndLogClientBroadcast(
   const subject = params.subject.trim();
   const headline = (params.headline || subject).trim();
   const message = params.message.trim();
+
+  if (targetRecipients.length === 0) {
+    return {
+      broadcast: null,
+      mailResult: {
+        sent: false,
+        sentCount: 0,
+        failedCount: 0,
+        recipients: [],
+        error: "No valid recipient email addresses matched the selected audience.",
+      },
+    };
+  }
 
   const mailResult = await sendClientAnnouncementEmail(
     {

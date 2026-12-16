@@ -1,4 +1,6 @@
-import React from "react";
+"use client";
+
+import { useState } from "react";
 import { Globe, Sparkles } from "lucide-react";
 import type { SocialPlatform } from "@/types/domain";
 
@@ -22,7 +24,7 @@ export const SOCIAL_PLATFORM_OPTIONS: Array<{
 export function SocialIcon({
   platform,
   customIconUrl,
-  alt,
+  alt = "",
   className = "w-4 h-4",
 }: {
   platform: SocialPlatform;
@@ -30,11 +32,15 @@ export function SocialIcon({
   alt?: string;
   className?: string;
 }) {
-  if (customIconUrl && customIconUrl.trim()) {
+  const [imgError, setImgError] = useState(false);
+
+  if (customIconUrl && customIconUrl.trim() && !imgError) {
     return (
       <img
         src={customIconUrl.trim()}
-        alt={alt || platform}
+        alt={alt}
+        aria-hidden={alt === "" ? "true" : undefined}
+        onError={() => setImgError(true)}
         className={`${className} rounded-sm object-contain`}
       />
     );

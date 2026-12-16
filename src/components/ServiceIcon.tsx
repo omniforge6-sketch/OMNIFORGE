@@ -38,5 +38,5 @@ export function ServiceIcon({
   className?: string;
 }) {
   const Icon = ICON_MAP[name as keyof typeof ICON_MAP] || Layers;
-  return <Icon className={className} />;
+  return <Icon className={className} aria-hidden="true" />;
 }

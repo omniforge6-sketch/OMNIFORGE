@@ -3,6 +3,10 @@
 import React, { useEffect, useRef } from "react";
 import { X } from "lucide-react";
 
+let openDialogCount = 0;
+let savedBodyOverflow = "";
+let savedHtmlOverflow = "";
+
 interface ModalDialogProps {
   open: boolean;
   onClose: () => void;
@@ -34,10 +38,14 @@ export function ModalDialog({
     if (!open) return;
 
     previousFocusRef.current = document.activeElement as HTMLElement | null;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    if (openDialogCount === 0) {
+      savedBodyOverflow = document.body.style.overflow;
+      savedHtmlOverflow = document.documentElement.style.overflow;
+      document.body.style.overflow = "hidden";
+      document.documentElement.style.overflow = "hidden";
+    }
+    openDialogCount += 1;
 
-    // Move focus into the dialog container for keyboard & screen reader users.
     const focusTimer = window.requestAnimationFrame(() => {
       panelRef.current?.focus({ preventScroll: true });
     });
@@ -46,6 +54,33 @@ export function ModalDialog({
       if (e.key === "Escape") {
         e.stopPropagation();
         onCloseRef.current();
+        return;
+      }
+
+      if (e.key === "Tab" && panelRef.current) {
+        const focusable = Array.from(
+          panelRef.current.querySelectorAll<HTMLElement>(
+            'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
+          )
+        ).filter((el) => el.offsetParent !== null);
+
+        if (focusable.length === 0) {
+          e.preventDefault();
+          panelRef.current.focus();
+          return;
+        }
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        } else if (!panelRef.current.contains(document.activeElement)) {
+          e.preventDefault();
+          first.focus();
+        }
       }
     };
 
@@ -53,7 +88,11 @@ export function ModalDialog({
     return () => {
       window.cancelAnimationFrame(focusTimer);
       window.removeEventListener("keydown", handleKeyDown);
-      document.body.style.overflow = prevOverflow;
+      openDialogCount = Math.max(0, openDialogCount - 1);
+      if (openDialogCount === 0) {
+        document.body.style.overflow = savedBodyOverflow;
+        document.documentElement.style.overflow = savedHtmlOverflow;
+      }
       previousFocusRef.current?.focus?.({ preventScroll: true });
     };
   }, [open]);
@@ -62,7 +101,7 @@ export function ModalDialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-md p-2 sm:p-4 overflow-y-auto overscroll-contain"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-md p-2 sm:p-4 overscroll-contain"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) {
           onClose();
@@ -75,16 +114,18 @@ export function ModalDialog({
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className={`dialog-enter relative w-full ${maxWidthClass} max-h-[92dvh] overflow-y-auto overscroll-contain rounded-2xl sm:rounded-3xl border border-white/10 bg-[#11131A] shadow-[0_24px_80px_rgba(0,0,0,0.75)] my-auto focus:outline-none ${className}`}
+        className={`dialog-enter relative w-full ${maxWidthClass} max-h-[92dvh] overflow-y-auto overscroll-contain rounded-2xl sm:rounded-3xl border border-white/10 bg-[#11131A] shadow-[0_24px_80px_rgba(0,0,0,0.75)] focus:outline-none ${className}`}
       >
-        <button
-          type="button"
-          onClick={onClose}
-          className="absolute right-3.5 top-3.5 sm:right-5 sm:top-5 z-10 p-2 rounded-xl border border-white/10 bg-[#11131A]/90 text-gray-300 hover:text-white hover:border-white/25 transition cursor-pointer"
-          aria-label={closeLabel}
-        >
-          <X className="w-4 h-4" aria-hidden="true" />
-        </button>
+        <div className="sticky top-0 z-20 flex justify-end pointer-events-none -mb-9">
+          <button
+            type="button"
+            onClick={onClose}
+            className="pointer-events-auto p-2 rounded-xl border border-white/10 bg-[#11131A]/95 text-gray-300 hover:text-white hover:border-white/25 transition cursor-pointer shadow-lg"
+            aria-label={closeLabel}
+          >
+            <X className="w-4 h-4" aria-hidden="true" />
+          </button>
+        </div>
         {children}
       </div>
     </div>

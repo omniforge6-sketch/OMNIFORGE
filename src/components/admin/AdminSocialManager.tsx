@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -30,7 +30,34 @@ interface AdminSocialManagerProps {
 function normalizeSocialUrlInput(raw: string): string {
   const trimmed = raw.trim();
   if (!trimmed) return "";
-  return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed) && !/^https?:/i.test(trimmed)) {
+    return "";
+  }
+  const withScheme = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  try {
+    const parsed = new URL(withScheme);
+    if (
+      (parsed.protocol === "http:" || parsed.protocol === "https:") &&
+      parsed.hostname.includes(".")
+    ) {
+      return parsed.toString();
+    }
+  } catch {
+    return "";
+  }
+  return "";
+}
+
+function isValidOptionalIconUrl(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed) return true;
+  if (trimmed.startsWith("/")) return !trimmed.startsWith("//");
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -136,7 +163,11 @@ export function AdminSocialManager({
     e.preventDefault();
     const entry = buildDraftEntry();
     if (!entry) {
-      setError("Please enter a valid profile or channel URL.");
+      setError("Please enter a valid profile or channel URL (e.g. https://instagram.com/handle).");
+      return;
+    }
+    if (!isValidOptionalIconUrl(newCustomIconUrl)) {
+      setError("Custom icon URL must be an https://, http://, or local /path.");
       return;
     }
 
@@ -151,38 +182,48 @@ export function AdminSocialManager({
       setError("Please enter a valid profile or channel URL before saving.");
       return;
     }
+    if (!isValidOptionalIconUrl(newCustomIconUrl)) {
+      setError("Custom icon URL must be an https://, http://, or local /path.");
+      return;
+    }
     const nextLinks = [...links, entry];
-    setLinks(nextLinks);
-    clearDraftInputs();
-    await persistChanges(nextLinks);
+    await persistChanges(nextLinks, true);
   }
 
   function restoreMissingDefaults() {
-    setLinks((prev) => {
-      const existingIds = new Set(prev.map((item) => item.id));
-      const existingPlatforms = new Set(prev.map((item) => item.platform));
-      const missing = DEFAULT_SOCIAL_LINKS.filter(
-        (def) => !existingIds.has(def.id) && !existingPlatforms.has(def.platform)
-      );
-      if (missing.length === 0) return prev;
-      markEdited();
-      return [...prev, ...missing];
-    });
+    const existingIds = new Set(links.map((item) => item.id));
+    const existingPlatforms = new Set(links.map((item) => item.platform));
+    const missing = DEFAULT_SOCIAL_LINKS.filter(
+      (def) => !existingIds.has(def.id) && !existingPlatforms.has(def.platform)
+    );
+    if (missing.length === 0) return;
+    setLinks((prev) => [...prev, ...missing]);
+    markEdited();
   }
 
-  async function persistChanges(overrideLinks?: SocialLinkItem[]) {
+  async function persistChanges(
+    overrideLinks?: SocialLinkItem[],
+    clearDraftAfterSave = false
+  ) {
     setSaving(true);
     setBanner("");
     setError("");
     try {
       let baseLinks = overrideLinks || links;
+      let shouldCommitOverride = Boolean(overrideLinks && clearDraftAfterSave);
+
       if (!overrideLinks && newUrl.trim()) {
         const pendingEntry = buildDraftEntry();
-        if (pendingEntry) {
-          baseLinks = [...baseLinks, pendingEntry];
-          setLinks(baseLinks);
-          clearDraftInputs();
+        if (!pendingEntry) {
+          throw new Error(
+            "Please enter a valid profile or channel URL in the Add form."
+          );
         }
+        if (!isValidOptionalIconUrl(newCustomIconUrl)) {
+          throw new Error("Custom icon URL must be an https://, http://, or local /path.");
+        }
+        baseLinks = [...baseLinks, pendingEntry];
+        shouldCommitOverride = true;
       }
 
       const sanitizedLinks = baseLinks.map((item) => ({
@@ -191,7 +232,17 @@ export function AdminSocialManager({
       }));
       const invalidItem = sanitizedLinks.find((item) => !item.url);
       if (invalidItem) {
-        throw new Error(`Please provide a URL for "${invalidItem.label}".`);
+        throw new Error(
+          `Please provide a valid http(s) URL for "${invalidItem.label || invalidItem.platform}".`
+        );
+      }
+      const invalidIcon = sanitizedLinks.find(
+        (item) => item.customIconUrl && !isValidOptionalIconUrl(item.customIconUrl)
+      );
+      if (invalidIcon) {
+        throw new Error(
+          `Custom icon URL for "${invalidIcon.label || invalidIcon.platform}" must be an http(s) URL.`
+        );
       }
 
       const res = await authFetch("/api/admin/settings", {
@@ -201,9 +252,14 @@ export function AdminSocialManager({
           socialLinks: sanitizedLinks,
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         throw new Error(data.error || "Failed to save social channels.");
+      }
+
+      if (shouldCommitOverride) {
+        setLinks(sanitizedLinks);
+        clearDraftInputs();
       }
       setDirty(false);
       setEditedIds([]);
@@ -220,7 +276,7 @@ export function AdminSocialManager({
     }
   }
 
-  const hasDraftInput = Boolean(newUrl.trim() || newLabel.trim() || newCustomIconUrl.trim());
+  const hasDraftInput = Boolean(newUrl.trim());
   const hasUnsaved = dirty || hasDraftInput;
   const visibleLinks = links.filter((item) => item.active !== false && item.url.trim());
   const liveCount = links.filter(
@@ -350,15 +406,18 @@ export function AdminSocialManager({
               Live Footer Preview · {resolvedHeading}
             </div>
             {visibleLinks.length === 0 ? (
-              <p className="text-xs text-gray-500">
+              <p className="text-xs text-gray-400">
                 No visible channels yet—enable at least one account below.
               </p>
             ) : (
               <div className="flex flex-wrap gap-1.5">
-                {visibleLinks.map((social) => (
+                {visibleLinks.map((social) => {
+                  const previewHref = normalizeSocialUrlInput(social.url);
+                  if (!previewHref) return null;
+                  return (
                   <a
                     key={social.id}
-                    href={normalizeSocialUrlInput(social.url) || "#"}
+                    href={previewHref}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-white/10 bg-[#11131A] hover:border-violet-500/50 text-[11px] font-medium text-gray-200 transition"
@@ -375,9 +434,10 @@ export function AdminSocialManager({
                         Soon
                       </span>
                     )}
-                    <ExternalLink className="w-2.5 h-2.5 text-gray-500" aria-hidden="true" />
+                    <ExternalLink className="w-2.5 h-2.5 text-gray-400" aria-hidden="true" />
                   </a>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
@@ -401,8 +461,11 @@ export function AdminSocialManager({
 
         <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
           <div className="sm:col-span-3">
-            <label className="block text-[11px] text-gray-400 mb-1">Platform</label>
+            <label htmlFor="new-social-platform" className="block text-[11px] text-gray-400 mb-1">
+              Platform
+            </label>
             <select
+              id="new-social-platform"
               aria-label="New social platform"
               value={newPlatform}
               onChange={(e) => setNewPlatform(e.target.value as SocialPlatform)}
@@ -417,10 +480,11 @@ export function AdminSocialManager({
           </div>
 
           <div className="sm:col-span-3">
-            <label className="block text-[11px] text-gray-400 mb-1">
+            <label htmlFor="new-social-label" className="block text-[11px] text-gray-400 mb-1">
               Display Label
             </label>
             <input
+              id="new-social-label"
               type="text"
               value={newLabel}
               onChange={(e) => setNewLabel(e.target.value)}
@@ -430,10 +494,11 @@ export function AdminSocialManager({
           </div>
 
           <div className="sm:col-span-6">
-            <label className="block text-[11px] text-gray-400 mb-1">
+            <label htmlFor="new-social-url" className="block text-[11px] text-gray-400 mb-1">
               Profile / Channel URL
             </label>
             <input
+              id="new-social-url"
               type="text"
               value={newUrl}
               onChange={(e) => setNewUrl(e.target.value)}
@@ -445,11 +510,12 @@ export function AdminSocialManager({
 
         <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
           <div className="sm:col-span-7">
-            <label className="block text-[11px] text-gray-400 mb-1">
+            <label htmlFor="new-social-icon-url" className="block text-[11px] text-gray-400 mb-1">
               Custom Icon Image URL (Optional — overrides default SVG logo)
             </label>
             <div className="flex flex-wrap gap-2">
               <input
+                id="new-social-icon-url"
                 type="text"
                 value={newCustomIconUrl}
                 onChange={(e) => setNewCustomIconUrl(e.target.value)}

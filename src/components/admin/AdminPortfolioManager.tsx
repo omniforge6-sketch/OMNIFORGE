@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useRef, useState } from "react";
-import { CheckCircle2, Edit3, Film, Image as ImageIcon, Loader2, Plus, Save, Star, Trash2, X } from "lucide-react";
+import { useRef, useState } from "react";
+import { CheckCircle2, Edit3, Film, Image as ImageIcon, Plus, Save, Star, Trash2, X } from "lucide-react";
+import { Button } from "@/components/ui/Button";
 import { CloudinaryUploadButton } from "@/components/CloudinaryUploadButton";
 import { authFetch } from "@/lib/api-client";
 import type {
@@ -19,6 +20,7 @@ interface AdminPortfolioManagerProps {
   feedback: FeedbackItem[];
   members: RoleAssignment[];
   onRefresh: () => Promise<void>;
+  onManageRoles?: () => void;
 }
 
 const EMPTY_PROJECT = {
@@ -44,6 +46,7 @@ export function AdminPortfolioManager({
   feedback,
   members,
   onRefresh,
+  onManageRoles,
 }: AdminPortfolioManagerProps) {
   const formRef = useRef<HTMLFormElement>(null);
   const [formOpen, setFormOpen] = useState(false);
@@ -52,8 +55,10 @@ export function AdminPortfolioManager({
   const [manualMediaUrl, setManualMediaUrl] = useState("");
   const [manualMediaType, setManualMediaType] = useState<"image" | "video">("image");
   const [saving, setSaving] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [savedBanner, setSavedBanner] = useState("");
   const [error, setError] = useState("");
+  const [brokenThumbs, setBrokenThumbs] = useState<Record<string, boolean>>({});
 
   function scrollToForm() {
     requestAnimationFrame(() =>
@@ -100,26 +105,46 @@ export function AdminPortfolioManager({
     scrollToForm();
   }
 
+  function isValidUrlInput(raw: string): boolean {
+    const trimmed = raw.trim();
+    if (!trimmed) return true;
+    if (trimmed.startsWith("/")) return !trimmed.startsWith("//");
+    try {
+      const parsed = new URL(trimmed);
+      return parsed.protocol === "http:" || parsed.protocol === "https:";
+    } catch {
+      return false;
+    }
+  }
+
   function addManualMedia() {
-    if (!manualMediaUrl.trim()) return;
+    const trimmed = manualMediaUrl.trim();
+    if (!trimmed) return;
+    if (!isValidUrlInput(trimmed)) {
+      setError("Please enter a valid https:// or http:// URL for the media item.");
+      return;
+    }
+    setError("");
     setForm((prev) => ({
       ...prev,
-      media: [
-        ...prev.media,
-        { url: manualMediaUrl.trim(), type: manualMediaType },
-      ],
+      media: [...prev.media, { url: trimmed, type: manualMediaType }],
     }));
     setManualMediaUrl("");
   }
 
   function toggleMember(email: string) {
+    const normalized = email.trim().toLowerCase();
     setForm((prev) => {
-      const exists = prev.assignedMemberEmails.includes(email);
+      const exists = prev.assignedMemberEmails.some(
+        (e) => e.trim().toLowerCase() === normalized
+      );
       return {
         ...prev,
         assignedMemberEmails: exists
-          ? prev.assignedMemberEmails.filter((e) => e !== email)
-          : [...prev.assignedMemberEmails, email],
+          ? prev.assignedMemberEmails.filter(
+              (e) => e.trim().toLowerCase() !== normalized
+            )
+          : [...prev.assignedMemberEmails, normalized],
       };
     });
   }
@@ -131,25 +156,40 @@ export function AdminPortfolioManager({
     setSavedBanner("");
 
     try {
+      const title = form.title.trim();
+      const category = form.category.trim();
+      const summary = form.summary.trim();
+      if (!title || !category || !summary) {
+        throw new Error("Project title, category, and summary are required.");
+      }
+      if (!isValidUrlInput(form.clientLogoUrl) || !isValidUrlInput(form.liveUrl)) {
+        throw new Error("Client logo and live demo URLs must be valid http(s) links.");
+      }
+
+      const pendingUrl = manualMediaUrl.trim();
+      if (pendingUrl && !isValidUrlInput(pendingUrl)) {
+        throw new Error("Pending manual media URL must be a valid http(s) link.");
+      }
+
       const tags = form.tagsText
         .split(",")
         .map((t) => t.trim())
         .filter(Boolean);
 
-      const finalMedia = manualMediaUrl.trim()
-        ? [...form.media, { url: manualMediaUrl.trim(), type: manualMediaType }]
+      const finalMedia = pendingUrl
+        ? [...form.media, { url: pendingUrl, type: manualMediaType }]
         : form.media;
 
       const payload = {
-        title: form.title,
+        title,
         serviceId: form.serviceId,
-        category: form.category,
-        clientName: form.clientName,
-        clientLogoUrl: form.clientLogoUrl,
-        summary: form.summary,
-        description: form.description || form.summary,
+        category,
+        clientName: form.clientName.trim(),
+        clientLogoUrl: form.clientLogoUrl.trim(),
+        summary,
+        description: form.description.trim() || summary,
         tags,
-        liveUrl: form.liveUrl,
+        liveUrl: form.liveUrl.trim(),
         status: form.status,
         featured: form.featured,
         published: form.published,
@@ -163,14 +203,15 @@ export function AdminPortfolioManager({
         method,
         body: JSON.stringify(payload),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "Failed to save project.");
 
       setManualMediaUrl("");
       setSavedBanner(
-        `Project "${form.title}" saved to Firestore (all existing projects preserved).`
+        `Project "${title}" saved to Firestore (all existing projects preserved).`
       );
       setFormOpen(false);
+      setEditingId(null);
       await onRefresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to save project.");
@@ -179,10 +220,30 @@ export function AdminPortfolioManager({
     }
   }
 
-  async function handleDelete(id: string) {
-    if (!confirm("Delete this project showcase permanently?")) return;
-    const res = await authFetch(`/api/projects/${id}`, { method: "DELETE" });
-    if (res.ok) await onRefresh();
+  async function handleDelete(proj: ProjectItem) {
+    if (!confirm(`Delete "${proj.title}" permanently from Firestore?`)) return;
+    setDeletingId(proj.id);
+    setError("");
+    setSavedBanner("");
+    try {
+      const res = await authFetch(`/api/projects/${proj.id}`, {
+        method: "DELETE",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to delete project.");
+      }
+      if (editingId === proj.id) {
+        setFormOpen(false);
+        setEditingId(null);
+      }
+      setSavedBanner(`Deleted project "${proj.title}".`);
+      await onRefresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to delete project.");
+    } finally {
+      setDeletingId(null);
+    }
   }
 
   return (
@@ -197,24 +258,48 @@ export function AdminPortfolioManager({
             videos, client logos, member assignments, and linked feedback.
           </p>
         </div>
-        <button
-          type="button"
+        <Button
+          variant="primary"
+          size="md"
           onClick={openNew}
-          className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-xs sm:text-sm font-semibold text-white transition cursor-pointer"
+          className="w-full sm:w-auto"
         >
-          <Plus className="w-4 h-4" />
+          <Plus className="w-4 h-4" aria-hidden="true" />
           Add Project Showcase
-        </button>
+        </Button>
       </div>
 
+      {!formOpen && error && (
+        <div
+          role="alert"
+          aria-live="assertive"
+          className="rounded-2xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs text-rose-300 flex items-center justify-between gap-3"
+        >
+          <span>{error}</span>
+          <button
+            type="button"
+            aria-label="Dismiss portfolio error"
+            onClick={() => setError("")}
+            className="text-gray-400 hover:text-white cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
       {savedBanner && (
-        <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-300 flex items-center justify-between gap-3">
+        <div
+          role="status"
+          aria-live="polite"
+          className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-300 flex items-center justify-between gap-3"
+        >
           <span className="inline-flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
             {savedBanner}
           </span>
           <button
             type="button"
+            aria-label="Dismiss portfolio notice"
             onClick={() => setSavedBanner("")}
             className="text-gray-400 hover:text-white cursor-pointer"
           >
@@ -405,7 +490,8 @@ export function AdminPortfolioManager({
 
             <div className="flex flex-wrap gap-2">
               <input
-                type="url"
+                type="text"
+                aria-label="Manual media URL"
                 value={manualMediaUrl}
                 onChange={(e) => setManualMediaUrl(e.target.value)}
                 placeholder="Or paste existing Cloudinary image/video URL..."
@@ -492,23 +578,45 @@ export function AdminPortfolioManager({
             </div>
           </div>
 
-          {members.length > 0 && (
-            <div>
-              <label className="block text-xs text-gray-300 mb-2">
-                Assign Team Members (grants access in Member Area)
+          <div className="rounded-2xl border border-white/10 bg-[#0B0C10] p-4 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="block text-xs font-semibold text-white">
+                Assign Team Members (grants access in Member Area <code className="text-cyan-300">/member</code>)
               </label>
+              {onManageRoles && (
+                <button
+                  type="button"
+                  onClick={onManageRoles}
+                  className="text-[11px] font-medium text-violet-300 hover:text-violet-200 cursor-pointer"
+                >
+                  Add / Manage Members →
+                </button>
+              )}
+            </div>
+
+            {members.length === 0 ? (
+              <p className="text-xs text-gray-400">
+                No active Member accounts yet. Open{" "}
+                <strong className="text-white">Admin &amp; Member Lists</strong>, add an email
+                with role <strong className="text-cyan-300">Member</strong>, and click{" "}
+                <strong className="text-white">Save to Role Database</strong>—then they will
+                appear here to assign.
+              </p>
+            ) : (
               <div className="flex flex-wrap gap-2">
                 {members.map((m) => {
-                  const selected = form.assignedMemberEmails.includes(m.email);
+                  const selected = form.assignedMemberEmails
+                    .map((e) => e.toLowerCase())
+                    .includes(m.email.toLowerCase());
                   return (
                     <button
                       key={m.email}
                       type="button"
                       onClick={() => toggleMember(m.email)}
-                      className={`px-3 py-1.5 rounded-xl text-xs border transition ${
+                      className={`px-3 py-1.5 rounded-xl text-xs border transition cursor-pointer ${
                         selected
-                          ? "border-violet-500 bg-violet-600/25 text-white"
-                          : "border-white/10 bg-[#0B0C10] text-gray-400 hover:text-white"
+                          ? "border-cyan-500 bg-cyan-500/20 text-cyan-200"
+                          : "border-white/10 bg-[#11131A] text-gray-400 hover:text-white"
                       }`}
                     >
                       {m.name || m.email} ({m.email})
@@ -516,8 +624,8 @@ export function AdminPortfolioManager({
                   );
                 })}
               </div>
-            </div>
-          )}
+            )}
+          </div>
 
           <div className="flex flex-wrap items-center justify-between gap-4 pt-2">
             <div className="flex flex-wrap items-center gap-5">
@@ -542,39 +650,37 @@ export function AdminPortfolioManager({
             </div>
 
             <div className="flex gap-2">
-              <button
-                type="button"
+              <Button
+                variant="secondary"
+                size="sm"
                 onClick={() => setFormOpen(false)}
-                className="px-4 py-2 rounded-xl border border-white/10 text-xs text-gray-300"
               >
                 Cancel
-              </button>
-              <button
+              </Button>
+              <Button
                 type="submit"
-                disabled={saving}
-                className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-xs sm:text-sm font-semibold text-white transition disabled:opacity-50 cursor-pointer"
+                variant="primary"
+                size="sm"
+                loading={saving}
               >
-                {saving ? (
-                  <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                ) : (
-                  <Save className="w-4 h-4" aria-hidden="true" />
-                )}
+                {!saving && <Save className="w-4 h-4" aria-hidden="true" />}
                 {editingId ? "Save Project Changes" : "Save Project"}
-              </button>
+              </Button>
             </div>
           </div>
         </form>
       )}
 
-      <div className="grid grid-cols-2 md:grid-cols-2 gap-2.5 sm:gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
         {projects.length === 0 ? (
-          <div className="col-span-2 rounded-2xl border border-dashed border-white/15 bg-[#11131A] p-8 text-center text-sm text-gray-400">
+          <div className="sm:col-span-2 rounded-2xl border border-dashed border-white/15 bg-[#11131A] p-8 text-center text-sm text-gray-400">
             No portfolio projects yet. Click &ldquo;Add Project Showcase&rdquo; above.
           </div>
         ) : (
           projects.map((proj) => {
             const linkedCount = feedback.filter((f) => f.projectId === proj.id).length;
             const thumb = proj.media?.[0];
+            const thumbBroken = Boolean(brokenThumbs[proj.id]);
 
             return (
               <div
@@ -582,8 +688,8 @@ export function AdminPortfolioManager({
                 className="rounded-xl sm:rounded-2xl border border-white/[0.08] bg-[#11131A] overflow-hidden flex flex-col justify-between"
               >
                 <div>
-                  <div className="h-24 sm:h-36 bg-[#0B0C10] border-b border-white/[0.06] relative flex items-center justify-center">
-                    {thumb?.url ? (
+                  <div className="h-32 sm:h-36 bg-[#0B0C10] border-b border-white/[0.06] relative flex items-center justify-center">
+                    {thumb?.url && !thumbBroken ? (
                       thumb.type === "video" ? (
                         <video
                           src={thumb.url}
@@ -596,33 +702,47 @@ export function AdminPortfolioManager({
                           alt={proj.title}
                           loading="lazy"
                           decoding="async"
+                          onError={() =>
+                            setBrokenThumbs((prev) => ({ ...prev, [proj.id]: true }))
+                          }
                           className="w-full h-full object-cover"
                         />
                       )
                     ) : (
                       <ImageIcon className="w-6 h-6 sm:w-7 sm:h-7 text-gray-600" aria-hidden="true" />
                     )}
-                    <span className="absolute left-2 top-2 sm:left-3 sm:top-3 rounded-full bg-black/75 border border-white/10 px-2 py-0.5 text-[9px] sm:text-[10px] font-medium text-violet-300 truncate max-w-[85px] sm:max-w-none">
+                    <span className="absolute left-2 top-2 sm:left-3 sm:top-3 rounded-full bg-black/75 border border-white/10 px-2 py-0.5 text-[9px] sm:text-[10px] font-medium text-violet-300 truncate max-w-[120px] sm:max-w-none">
                       {proj.category}
                     </span>
-                    <span
-                      className={`absolute right-2 top-2 sm:right-3 sm:top-3 rounded-full px-1.5 sm:px-2.5 py-0.5 text-[9px] sm:text-[10px] font-semibold ${
-                        proj.published
-                          ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"
-                          : "bg-amber-500/20 text-amber-300 border border-amber-500/30"
-                      }`}
-                    >
-                      {proj.published ? "Live" : "Hidden"}
-                    </span>
+                    <div className="absolute right-2 top-2 sm:right-3 sm:top-3 flex items-center gap-1">
+                      {proj.approvalStatus === "pending" && (
+                        <span className="rounded-full bg-cyan-500/20 text-cyan-200 border border-cyan-500/35 px-2 py-0.5 text-[9px] sm:text-[10px] font-semibold">
+                          Member Pending
+                        </span>
+                      )}
+                      <span
+                        className={`rounded-full px-1.5 sm:px-2.5 py-0.5 text-[9px] sm:text-[10px] font-semibold ${
+                          proj.published
+                            ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"
+                            : "bg-amber-500/20 text-amber-300 border border-amber-500/30"
+                        }`}
+                      >
+                        {proj.published ? "Live" : "Hidden"}
+                      </span>
+                    </div>
                   </div>
 
-                  <div className="p-2.5 sm:p-4 space-y-1">
-                    <h3 className="font-display text-xs sm:text-base font-bold text-white truncate">
+                  <div className="p-3 sm:p-4 space-y-1">
+                    <h3 className="font-display text-sm sm:text-base font-bold text-white truncate">
                       {proj.title}
                     </h3>
-                    <p className="text-[10px] sm:text-xs text-gray-400 line-clamp-2">{proj.summary}</p>
-                    <div className="flex flex-wrap items-center gap-2 sm:gap-3 pt-0.5 text-[10px] sm:text-[11px] text-gray-400">
+                    <p className="text-xs text-gray-400 line-clamp-2">{proj.summary}</p>
+                    <div className="flex flex-wrap items-center gap-2 sm:gap-3 pt-0.5 text-[11px] text-gray-400">
                       <span>{proj.media?.length || 0} media</span>
+                      <span className="text-cyan-300">
+                        {proj.assignedMemberEmails?.length || 0} member
+                        {(proj.assignedMemberEmails?.length || 0) === 1 ? "" : "s"}
+                      </span>
                       <span className="inline-flex items-center gap-1 text-amber-300 tabular-nums">
                         <Star className="w-3 h-3 fill-amber-400 text-amber-400" aria-hidden="true" />
                         {linkedCount}
@@ -631,28 +751,46 @@ export function AdminPortfolioManager({
                   </div>
                 </div>
 
-                <div className="px-2.5 py-2 sm:px-4 sm:py-3 border-t border-white/[0.06] flex items-center justify-between gap-1">
-                  <span className="text-[10px] sm:text-[11px] text-gray-400 capitalize truncate">
-                    {proj.status.replace("_", " ")}
+                <div className="px-3 py-2.5 sm:px-4 sm:py-3 border-t border-white/[0.06] flex items-center justify-between gap-2">
+                  <span className="text-[11px] text-gray-400 capitalize truncate">
+                    {(proj.status || "completed").replaceAll("_", " ")}
                   </span>
                   <div className="flex items-center gap-1.5 sm:gap-2">
-                    <button
-                      type="button"
+                    {proj.approvalStatus === "pending" && (
+                      <Button
+                        variant="success"
+                        size="xs"
+                        onClick={async () => {
+                          await authFetch(`/api/projects/${proj.id}`, {
+                            method: "PATCH",
+                            body: JSON.stringify({ approvalAction: "approve" }),
+                          });
+                          await onRefresh();
+                        }}
+                      >
+                        <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
+                        Approve Live
+                      </Button>
+                    )}
+                    <Button
+                      variant="secondary"
+                      size="xs"
                       onClick={() => openEdit(proj)}
-                      className="inline-flex items-center gap-1 px-2 py-1 sm:px-3 sm:py-1.5 rounded-lg border border-white/10 hover:border-violet-500/40 text-[11px] sm:text-xs text-gray-200 transition cursor-pointer"
                     >
-                      <Edit3 className="w-3 h-3 sm:w-3.5 sm:h-3.5" aria-hidden="true" />
+                      <Edit3 className="w-3 h-3" aria-hidden="true" />
                       Edit
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDelete(proj.id)}
+                    </Button>
+                    <Button
+                      variant="destructive"
+                      size="xs"
+                      loading={deletingId === proj.id}
+                      disabled={deletingId === proj.id}
+                      onClick={() => handleDelete(proj)}
                       aria-label={`Delete ${proj.title}`}
                       title={`Delete ${proj.title}`}
-                      className="inline-flex items-center gap-1 px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-lg border border-white/10 hover:border-rose-500/40 text-[11px] sm:text-xs text-rose-300 transition cursor-pointer"
                     >
-                      <Trash2 className="w-3 h-3 sm:w-3.5 sm:h-3.5" aria-hidden="true" />
-                    </button>
+                      <Trash2 className="w-3 h-3" aria-hidden="true" />
+                    </Button>
                   </div>
                 </div>
               </div>

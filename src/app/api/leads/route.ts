@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
   getAdminDb,
+  getQueryWithIndexFallback,
   isFirebaseAdminConfigured,
   normalizeEmail,
   requireRole,
@@ -8,6 +9,12 @@ import {
 } from "@/lib/firebase/admin";
 import { getSiteSettings } from "@/lib/firestore-data";
 import { getRequestBaseUrl, sendLeadNotificationEmail } from "@/lib/mailer";
+import {
+  isValidEmailAddress,
+  isValidFirestoreId,
+  parseBoundedLimit,
+  parseJsonObject,
+} from "@/lib/validation";
 import type { LeadItem, RoleAssignment } from "@/types/domain";
 
 export async function GET(req: NextRequest) {
@@ -21,28 +28,56 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    const snapshot = await db.collection("leads").get();
-    const allLeads = snapshot.docs
-      .map((doc) => ({ id: doc.id, ...(doc.data() as Omit<LeadItem, "id">) }))
-      .sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""));
-
-    if (user.role === "admin") {
-      return NextResponse.json({ leads: allLeads });
-    }
-
-    if (user.role === "member") {
-      const assigned = allLeads.filter((lead) =>
-        (lead.assignedMemberEmails || []).map(normalizeEmail).includes(user.email)
-      );
-      return NextResponse.json({ leads: assigned });
-    }
-
-    const clientLeads = allLeads.filter(
-      (lead) =>
-        normalizeEmail(lead.clientEmail || "") === user.email ||
-        (lead.clientUid && lead.clientUid === user.uid)
+    const maxDocs = parseBoundedLimit(
+      req.nextUrl.searchParams.get("limit"),
+      40,
+      100
     );
-    return NextResponse.json({ leads: clientLeads });
+
+    let snap;
+    if (user.role === "admin") {
+      snap = await db
+        .collection("leads")
+        .orderBy("createdAt", "desc")
+        .limit(maxDocs)
+        .get();
+    } else if (user.role === "member") {
+      const memberBase = db
+        .collection("leads")
+        .where("assignedMemberEmails", "array-contains", user.email);
+      snap = await getQueryWithIndexFallback(
+        memberBase.orderBy("createdAt", "desc").limit(maxDocs),
+        memberBase.limit(Math.max(maxDocs, 150))
+      );
+    } else {
+      const clientBase = db
+        .collection("leads")
+        .where("clientEmail", "==", user.email);
+      snap = await getQueryWithIndexFallback(
+        clientBase.orderBy("createdAt", "desc").limit(maxDocs),
+        clientBase.limit(Math.max(maxDocs, 150))
+      );
+    }
+
+    const leads = snap.docs
+      .map((doc) => {
+        const data = { id: doc.id, ...(doc.data() as Omit<LeadItem, "id">) };
+        if (user.role === "client") {
+          // Redact staff-only notes & internal metadata from client API responses
+          return {
+            ...data,
+            internalNotes: "",
+            assignedAdminEmails: [],
+            assignedMemberEmails: [],
+            emailNotificationError: undefined,
+          };
+        }
+        return data;
+      })
+      .sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""))
+      .slice(0, maxDocs);
+
+    return NextResponse.json({ leads });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Failed to load leads.";
     return NextResponse.json({ error: message }, { status: 500 });
@@ -62,25 +97,43 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Database unavailable." }, { status: 503 });
   }
 
+  const parsed = await parseJsonObject(req);
+  if (parsed.errorResponse) return parsed.errorResponse;
+  const body = parsed.data;
+
   try {
     const currentUser = await verifyAuthFromRequest(req);
-    const body = await req.json();
 
-    const clientName = String(body?.clientName || "").trim();
-    const clientEmail = normalizeEmail(String(body?.clientEmail || ""));
-    const clientPhone = String(body?.clientPhone || "").trim();
-    const company = String(body?.company || "").trim();
-    const budget = String(body?.budget || "").trim();
-    const timeline = String(body?.timeline || "").trim();
-    const requirements = String(body?.requirements || "").trim();
-    const serviceIds = Array.isArray(body?.serviceIds)
-      ? body.serviceIds.map((id: unknown) => String(id).trim()).filter(Boolean)
+    const clientName = String(body.clientName || "").trim().slice(0, 120);
+    const clientEmail = normalizeEmail(String(body.clientEmail || ""));
+    const clientPhone = String(body.clientPhone || "").trim().slice(0, 40);
+    const company = String(body.company || "").trim().slice(0, 120);
+    const budget = String(body.budget || "").trim().slice(0, 80);
+    const timeline = String(body.timeline || "").trim().slice(0, 80);
+    const requirements = String(body.requirements || "").trim().slice(0, 5000);
+    const requestType =
+      body.requestType === "existing_project" ? "existing_project" : "custom";
+    const rawRefProjectId = String(body.referenceProjectId || "").trim();
+    const referenceProjectId = isValidFirestoreId(rawRefProjectId)
+      ? rawRefProjectId
+      : "";
+    const referenceProjectTitle = String(body.referenceProjectTitle || "")
+      .trim()
+      .slice(0, 160);
+    const serviceIds = Array.isArray(body.serviceIds)
+      ? body.serviceIds
+          .map((id: unknown) => String(id).trim())
+          .filter((id: string) => isValidFirestoreId(id))
+          .slice(0, 20)
       : [];
-    const providedTitles = Array.isArray(body?.serviceTitles)
-      ? body.serviceTitles.map((t: unknown) => String(t).trim()).filter(Boolean)
+    const providedTitles = Array.isArray(body.serviceTitles)
+      ? body.serviceTitles
+          .map((t: unknown) => String(t).trim().slice(0, 120))
+          .filter(Boolean)
+          .slice(0, 20)
       : [];
 
-    if (!clientName || !clientEmail || !clientEmail.includes("@") || !requirements) {
+    if (!clientName || !isValidEmailAddress(clientEmail) || !requirements) {
       return NextResponse.json(
         {
           error:
@@ -90,23 +143,31 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Resolve service titles dynamically from Firestore if IDs were passed
+    // Fetch only requested service docs directly rather than scanning the full collection
     let serviceTitles = providedTitles;
     if (serviceIds.length > 0 && serviceTitles.length === 0) {
-      const servicesSnap = await db.collection("services").get();
+      const refs = serviceIds.map((id: string) => db.collection("services").doc(id));
+      const serviceDocs = await db.getAll(...refs);
       const map = new Map<string, string>();
-      servicesSnap.docs.forEach((doc) => {
-        const data = doc.data();
-        map.set(doc.id, String(data.title || doc.id));
+      serviceDocs.forEach((doc) => {
+        if (doc.exists) {
+          const data = doc.data();
+          map.set(doc.id, String(data?.title || doc.id));
+        }
       });
       serviceTitles = serviceIds.map((id: string) => map.get(id) || id);
     }
 
     const now = new Date().toISOString();
     const leadRef = db.collection("leads").doc();
+    const ownerUid =
+      currentUser && currentUser.email === clientEmail ? currentUser.uid : "";
 
     const newLead: LeadItem = {
       id: leadRef.id,
+      requestType,
+      ...(referenceProjectId ? { referenceProjectId } : {}),
+      ...(referenceProjectTitle ? { referenceProjectTitle } : {}),
       clientName,
       clientEmail,
       clientPhone,
@@ -117,22 +178,24 @@ export async function POST(req: NextRequest) {
       timeline,
       requirements,
       status: "new",
+      workMode: "unassigned",
+      assignedAdminEmails: [],
       assignedMemberEmails: [],
       internalNotes: "",
       emailNotificationSent: false,
-      clientUid: currentUser?.uid || "",
+      clientUid: ownerUid,
       createdAt: now,
       updatedAt: now,
     };
 
     await leadRef.set(newLead);
 
-    // Gather all active Admin emails + site notificationEmails for Gmail SMTP notification
     const [adminsSnap, settings] = await Promise.all([
       db
         .collection("role_assignments")
         .where("role", "==", "admin")
         .where("active", "==", true)
+        .select("email")
         .get(),
       getSiteSettings(),
     ]);
@@ -150,10 +213,11 @@ export async function POST(req: NextRequest) {
       getRequestBaseUrl(req)
     );
 
+    const finalUpdatedAt = new Date().toISOString();
     await leadRef.update({
       emailNotificationSent: mailResult.sent,
       emailNotificationError: mailResult.error || "",
-      updatedAt: new Date().toISOString(),
+      updatedAt: finalUpdatedAt,
     });
 
     return NextResponse.json(
@@ -163,6 +227,7 @@ export async function POST(req: NextRequest) {
           ...newLead,
           emailNotificationSent: mailResult.sent,
           emailNotificationError: mailResult.error,
+          updatedAt: finalUpdatedAt,
         },
         emailNotificationSent: mailResult.sent,
         emailNotificationWarning: mailResult.sent ? undefined : mailResult.error,

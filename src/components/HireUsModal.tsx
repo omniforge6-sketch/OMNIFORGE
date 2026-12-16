@@ -1,11 +1,12 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { CheckCircle2, Loader2, Mail, Send } from "lucide-react";
+import React, { useEffect, useRef, useState } from "react";
+import { CheckCircle2, Mail, Send } from "lucide-react";
 import { ModalDialog } from "@/components/ModalDialog";
+import { Button } from "@/components/ui/Button";
 import { useAuth } from "@/context/AuthContext";
 import { authFetch } from "@/lib/api-client";
-import type { ServiceItem } from "@/types/domain";
+import type { RequestType, ServiceItem } from "@/types/domain";
 
 interface HireUsModalProps {
   open: boolean;
@@ -13,6 +14,9 @@ interface HireUsModalProps {
   services: ServiceItem[];
   preselectedServiceId?: string;
   preselectedSubject?: string;
+  requestType?: RequestType;
+  referenceProjectId?: string;
+  referenceProjectTitle?: string;
 }
 
 const BUDGET_OPTIONS = [
@@ -36,6 +40,9 @@ export function HireUsModal({
   services,
   preselectedServiceId,
   preselectedSubject,
+  requestType = "custom",
+  referenceProjectId,
+  referenceProjectTitle,
 }: HireUsModalProps) {
   const { user } = useAuth();
   const [clientName, setClientName] = useState("");
@@ -53,35 +60,48 @@ export function HireUsModal({
     emailSent: boolean;
     warning?: string;
   } | null>(null);
+  const prevUserEmailRef = useRef<string>("");
 
   useEffect(() => {
-    if (user) {
-      setClientName((prev) => prev || user.displayName || "");
-      setClientEmail((prev) => prev || user.email || "");
+    const email = user?.email || "";
+    if (!email) {
+      prevUserEmailRef.current = "";
+      return;
     }
-  }, [user]);
+    if (prevUserEmailRef.current !== email) {
+      prevUserEmailRef.current = email;
+      setClientName(user?.displayName || "");
+      setClientEmail(email);
+    }
+  }, [user?.email, user?.displayName]);
 
   useEffect(() => {
-    if (open && preselectedServiceId) {
-      setSelectedIds((prev) =>
-        prev.includes(preselectedServiceId) ? prev : [...prev, preselectedServiceId]
+    if (!open) {
+      setSelectedIds([]);
+      setCustomService("");
+      setBudget(BUDGET_OPTIONS[1]);
+      setTimeline(TIMELINE_OPTIONS[1]);
+      setRequirements("");
+      setError("");
+      setSuccessInfo(null);
+      return;
+    }
+    setSelectedIds(preselectedServiceId ? [preselectedServiceId] : []);
+    if (referenceProjectTitle) {
+      setCustomService(referenceProjectTitle);
+      setRequirements(
+        `Requesting a build based on existing project showcase: "${referenceProjectTitle}".\n`
       );
-    }
-  }, [open, preselectedServiceId]);
-
-  useEffect(() => {
-    if (!open) return;
-    if (preselectedSubject) {
+    } else if (preselectedSubject) {
       setCustomService(preselectedSubject);
-      setRequirements((prev) =>
-        prev.trim()
-          ? prev
-          : `Requesting enterprise details / order quote for: ${preselectedSubject}\n`
+      setRequirements(
+        `Requesting enterprise details / order quote for: ${preselectedSubject}\n`
       );
     } else {
       setCustomService("");
+      setRequirements("");
     }
-  }, [open, preselectedSubject]);
+  }, [open, preselectedServiceId, preselectedSubject, referenceProjectTitle]);
 
   if (!open) return null;
 
@@ -108,6 +128,9 @@ export function HireUsModal({
       const res = await authFetch("/api/leads", {
         method: "POST",
         body: JSON.stringify({
+          requestType: referenceProjectId ? "existing_project" : requestType,
+          referenceProjectId,
+          referenceProjectTitle,
           clientName,
           clientEmail,
           clientPhone,
@@ -120,7 +143,7 @@ export function HireUsModal({
         }),
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         throw new Error(data.error || "Unable to submit request.");
       }
@@ -138,6 +161,9 @@ export function HireUsModal({
 
   function handleResetAndClose() {
     setSuccessInfo(null);
+    setSelectedIds([]);
+    setBudget(BUDGET_OPTIONS[1]);
+    setTimeline(TIMELINE_OPTIONS[1]);
     setRequirements("");
     setCustomService("");
     setError("");
@@ -172,27 +198,27 @@ export function HireUsModal({
                 : `Saved in Admin Inbox (SMTP note: ${successInfo.warning || "pending configuration"}).`}
             </div>
             <div className="pt-2">
-              <button
-                type="button"
-                onClick={handleResetAndClose}
-                className="px-6 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-sm font-semibold text-white transition cursor-pointer"
-              >
+              <Button variant="primary" size="md" onClick={handleResetAndClose}>
                 Done
-              </button>
+              </Button>
             </div>
           </div>
       ) : (
         <form onSubmit={handleSubmit} className="space-y-5">
-            <div>
+            <div className="pr-10">
               <span className="inline-flex items-center px-3 py-1 rounded-full bg-violet-600/15 border border-violet-500/30 text-[11px] font-semibold uppercase tracking-wider text-violet-300">
-                Start a Project
+                {referenceProjectTitle
+                  ? `Send Request to Build · ${referenceProjectTitle}`
+                  : "Submit Custom Project Request"}
               </span>
               <h2 id="hire-modal-title" className="mt-2 font-display text-2xl font-bold text-white">
-                Tell us what you want to build
+                {referenceProjectTitle
+                  ? `Request to build: ${referenceProjectTitle}`
+                  : "Tell us what you want to build"}
               </h2>
               <p className="mt-1 text-sm text-gray-400">
-                Submissions go directly to our team database and trigger instant Admin
-                notifications.
+                All requests route straight to an Admin, who can work directly,
+                assign another Admin, or assign a team of Members.
               </p>
             </div>
 
@@ -204,59 +230,63 @@ export function HireUsModal({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-medium text-gray-300 mb-1.5">
+                <label htmlFor="hire-client-name" className="block text-xs font-medium text-gray-300 mb-1.5">
                   Your Name *
                 </label>
                 <input
+                  id="hire-client-name"
                   type="text"
                   required
                   value={clientName}
                   onChange={(e) => setClientName(e.target.value)}
                   placeholder="Alex Rivera"
-                  className="w-full rounded-xl border border-white/10 bg-[#0B0C10] px-3.5 py-2.5 text-sm text-white placeholder:text-gray-600 focus:border-violet-500 focus:outline-none"
+                  className="w-full rounded-xl border border-white/10 bg-[#0B0C10] px-3.5 py-2.5 text-sm text-white placeholder:text-gray-500 focus:border-violet-500 focus:outline-none"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-gray-300 mb-1.5">
+                <label htmlFor="hire-client-email" className="block text-xs font-medium text-gray-300 mb-1.5">
                   Email Address *
                 </label>
                 <input
+                  id="hire-client-email"
                   type="email"
                   required
                   value={clientEmail}
                   onChange={(e) => setClientEmail(e.target.value)}
                   placeholder="alex@company.com"
-                  className="w-full rounded-xl border border-white/10 bg-[#0B0C10] px-3.5 py-2.5 text-sm text-white placeholder:text-gray-600 focus:border-violet-500 focus:outline-none"
+                  className="w-full rounded-xl border border-white/10 bg-[#0B0C10] px-3.5 py-2.5 text-sm text-white placeholder:text-gray-500 focus:border-violet-500 focus:outline-none"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-gray-300 mb-1.5">
+                <label htmlFor="hire-company" className="block text-xs font-medium text-gray-300 mb-1.5">
                   Company / Brand
                 </label>
                 <input
+                  id="hire-company"
                   type="text"
                   value={company}
                   onChange={(e) => setCompany(e.target.value)}
                   placeholder="Optional"
-                  className="w-full rounded-xl border border-white/10 bg-[#0B0C10] px-3.5 py-2.5 text-sm text-white placeholder:text-gray-600 focus:border-violet-500 focus:outline-none"
+                  className="w-full rounded-xl border border-white/10 bg-[#0B0C10] px-3.5 py-2.5 text-sm text-white placeholder:text-gray-500 focus:border-violet-500 focus:outline-none"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-gray-300 mb-1.5">
+                <label htmlFor="hire-phone" className="block text-xs font-medium text-gray-300 mb-1.5">
                   Phone / WhatsApp
                 </label>
                 <input
+                  id="hire-phone"
                   type="text"
                   value={clientPhone}
                   onChange={(e) => setClientPhone(e.target.value)}
                   placeholder="+1 / +91 ..."
-                  className="w-full rounded-xl border border-white/10 bg-[#0B0C10] px-3.5 py-2.5 text-sm text-white placeholder:text-gray-600 focus:border-violet-500 focus:outline-none"
+                  className="w-full rounded-xl border border-white/10 bg-[#0B0C10] px-3.5 py-2.5 text-sm text-white placeholder:text-gray-500 focus:border-violet-500 focus:outline-none"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-gray-300 mb-2">
+              <label htmlFor="hire-custom-service" className="block text-xs font-medium text-gray-300 mb-2">
                 Select Services Needed
               </label>
               {services.length > 0 ? (
@@ -282,21 +312,23 @@ export function HireUsModal({
                 </div>
               ) : (
                 <input
+                  id="hire-custom-service"
                   type="text"
                   value={customService}
                   onChange={(e) => setCustomService(e.target.value)}
                   placeholder="e.g., Web Development, IoT Hardware, Video Editing, Room Decoration"
-                  className="w-full rounded-xl border border-white/10 bg-[#0B0C10] px-3.5 py-2.5 text-sm text-white placeholder:text-gray-600 focus:border-violet-500 focus:outline-none"
+                  className="w-full rounded-xl border border-white/10 bg-[#0B0C10] px-3.5 py-2.5 text-sm text-white placeholder:text-gray-500 focus:border-violet-500 focus:outline-none"
                 />
               )}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-medium text-gray-300 mb-1.5">
+                <label htmlFor="hire-budget" className="block text-xs font-medium text-gray-300 mb-1.5">
                   Estimated Budget
                 </label>
                 <select
+                  id="hire-budget"
                   value={budget}
                   onChange={(e) => setBudget(e.target.value)}
                   className="w-full rounded-xl border border-white/10 bg-[#0B0C10] px-3.5 py-2.5 text-sm text-white focus:border-violet-500 focus:outline-none"
@@ -309,10 +341,11 @@ export function HireUsModal({
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-medium text-gray-300 mb-1.5">
+                <label htmlFor="hire-timeline" className="block text-xs font-medium text-gray-300 mb-1.5">
                   Target Timeline
                 </label>
                 <select
+                  id="hire-timeline"
                   value={timeline}
                   onChange={(e) => setTimeline(e.target.value)}
                   className="w-full rounded-xl border border-white/10 bg-[#0B0C10] px-3.5 py-2.5 text-sm text-white focus:border-violet-500 focus:outline-none"
@@ -327,39 +360,39 @@ export function HireUsModal({
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-gray-300 mb-1.5">
-                Project Requirements & Goals *
+              <label htmlFor="hire-requirements" className="block text-xs font-medium text-gray-300 mb-1.5">
+                Project Requirements &amp; Goals *
               </label>
               <textarea
+                id="hire-requirements"
                 required
                 rows={4}
                 value={requirements}
                 onChange={(e) => setRequirements(e.target.value)}
                 placeholder="Describe your website features, IoT hardware setup, video style, or room transformation dimensions..."
-                className="w-full rounded-xl border border-white/10 bg-[#0B0C10] px-3.5 py-2.5 text-sm text-white placeholder:text-gray-600 focus:border-violet-500 focus:outline-none"
+                className="w-full rounded-xl border border-white/10 bg-[#0B0C10] px-3.5 py-2.5 text-sm text-white placeholder:text-gray-500 focus:border-violet-500 focus:outline-none"
               />
             </div>
 
             <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 sm:gap-3 pt-2">
-              <button
-                type="button"
+              <Button
+                variant="secondary"
+                size="md"
                 onClick={handleResetAndClose}
-                className="w-full sm:w-auto px-4 py-2.5 rounded-xl border border-white/10 text-xs font-medium text-gray-300 hover:text-white transition"
+                className="w-full sm:w-auto"
               >
                 Cancel
-              </button>
-              <button
+              </Button>
+              <Button
                 type="submit"
-                disabled={submitting}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-sm font-semibold text-white shadow-[0_0_24px_rgba(124,58,237,0.45)] transition disabled:opacity-60 cursor-pointer"
+                variant="primary"
+                size="md"
+                loading={submitting}
+                className="w-full sm:w-auto"
               >
-                {submitting ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                ) : (
-                  <Send className="w-4 h-4" />
-                )}
-                {submitting ? "Sending Inquiry..." : "Submit Project Request"}
-              </button>
+                {!submitting && <Send className="w-4 h-4" aria-hidden="true" />}
+                {submitting ? "Sending Request..." : "Submit Project Request"}
+              </Button>
             </div>
         </form>
       )}

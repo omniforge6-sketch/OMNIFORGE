@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { Box, CheckCircle2, Edit3, Loader2, Package, Plus, Save, Trash2, X } from "lucide-react";
+import { Button } from "@/components/ui/Button";
 import { CloudinaryUploadButton } from "@/components/CloudinaryUploadButton";
 import { authFetch } from "@/lib/api-client";
 import type { ProductAvailability, ProductItem } from "@/types/domain";
@@ -42,6 +43,29 @@ const EMPTY_PRODUCT = {
   published: true,
 };
 
+function isValidAssetUrl(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed) return true;
+  if (trimmed.startsWith("/")) return !trimmed.startsWith("//");
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+function inferModelFormatFromUrl(
+  rawUrl: string
+): "" | "glb" | "gltf" | "obj" | "image3d" {
+  const clean = rawUrl.trim().toLowerCase().split("?")[0]?.split("#")[0] || "";
+  if (!clean) return "";
+  if (clean.endsWith(".glb")) return "glb";
+  if (clean.endsWith(".gltf")) return "gltf";
+  if (clean.endsWith(".obj")) return "obj";
+  return "";
+}
+
 export function AdminProductsManager({
   products,
   onRefresh,
@@ -51,9 +75,24 @@ export function AdminProductsManager({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(EMPTY_PRODUCT);
   const [manualImageUrl, setManualImageUrl] = useState("");
+  const [debouncedModelUrl, setDebouncedModelUrl] = useState("");
   const [saving, setSaving] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [savedBanner, setSavedBanner] = useState("");
   const [error, setError] = useState("");
+  const [brokenThumbs, setBrokenThumbs] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    const trimmed = form.model3dUrl.trim();
+    if (!trimmed || !isValidAssetUrl(trimmed)) {
+      setDebouncedModelUrl("");
+      return;
+    }
+    const timer = setTimeout(() => {
+      setDebouncedModelUrl(trimmed);
+    }, 450);
+    return () => clearTimeout(timer);
+  }, [form.model3dUrl]);
 
   function scrollToForm() {
     requestAnimationFrame(() =>
@@ -111,10 +150,16 @@ export function AdminProductsManager({
   }
 
   function addManualImage() {
-    if (!manualImageUrl.trim()) return;
+    const trimmed = manualImageUrl.trim();
+    if (!trimmed) return;
+    if (!isValidAssetUrl(trimmed)) {
+      setError("Please enter a valid https:// or http:// image URL.");
+      return;
+    }
+    setError("");
     setForm((prev) => ({
       ...prev,
-      images: [...prev.images, manualImageUrl.trim()],
+      images: [...prev.images, trimmed],
     }));
     setManualImageUrl("");
   }
@@ -126,28 +171,43 @@ export function AdminProductsManager({
     setSavedBanner("");
 
     try {
+      const name = form.name.trim();
+      const category = form.category.trim();
+      const tagline = form.tagline.trim();
+      if (!name || !category || !tagline) {
+        throw new Error("Product name, category, and tagline are required.");
+      }
+
+      const pendingImage = manualImageUrl.trim();
+      if (pendingImage && !isValidAssetUrl(pendingImage)) {
+        throw new Error("Manual image URL must start with https:// or http://.");
+      }
+      if (form.model3dUrl.trim() && !isValidAssetUrl(form.model3dUrl)) {
+        throw new Error("3D model URL must start with https:// or http://.");
+      }
+
       const specs = form.specsText
         .split("\n")
         .map((line) => line.trim())
         .filter(Boolean);
 
-      const finalImages = manualImageUrl.trim()
-        ? [...form.images, manualImageUrl.trim()]
+      const finalImages = pendingImage
+        ? [...form.images, pendingImage]
         : form.images;
 
       const payload = {
-        name: form.name,
-        category: form.category,
-        sku: form.sku,
-        price: form.price,
+        name,
+        category,
+        sku: form.sku.trim(),
+        price: form.price.trim(),
         availability: form.availability,
-        tagline: form.tagline,
-        description: form.description || form.tagline,
+        tagline,
+        description: form.description.trim() || tagline,
         images: finalImages,
-        model3dUrl: form.model3dUrl,
+        model3dUrl: form.model3dUrl.trim(),
         model3dFormat: form.model3dFormat,
         specs,
-        order: Number(form.order) || 1,
+        order: Number.isFinite(form.order) ? Math.max(0, Math.trunc(form.order)) : 1,
         featured: form.featured,
         published: form.published,
       };
@@ -158,14 +218,15 @@ export function AdminProductsManager({
         method,
         body: JSON.stringify(payload),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "Failed to save product.");
 
       setManualImageUrl("");
       setSavedBanner(
-        `Product "${form.name}" saved to Firestore (all existing products preserved).`
+        `Product "${name}" saved to Firestore (all existing products preserved).`
       );
       setFormOpen(false);
+      setEditingId(null);
       await onRefresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to save product.");
@@ -174,10 +235,30 @@ export function AdminProductsManager({
     }
   }
 
-  async function handleDelete(id: string) {
-    if (!confirm("Delete this product permanently from Firestore?")) return;
-    const res = await authFetch(`/api/products/${id}`, { method: "DELETE" });
-    if (res.ok) await onRefresh();
+  async function handleDelete(product: ProductItem) {
+    if (!confirm(`Delete "${product.name}" permanently from Firestore?`)) return;
+    setDeletingId(product.id);
+    setError("");
+    setSavedBanner("");
+    try {
+      const res = await authFetch(`/api/products/${product.id}`, {
+        method: "DELETE",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to delete product.");
+      }
+      if (editingId === product.id) {
+        setFormOpen(false);
+        setEditingId(null);
+      }
+      setSavedBanner(`Deleted product "${product.name}".`);
+      await onRefresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to delete product.");
+    } finally {
+      setDeletingId(null);
+    }
   }
 
   return (
@@ -192,24 +273,48 @@ export function AdminProductsManager({
             interactive 3D models (`.glb`, `.gltf`, `.obj`, or 3D renders).
           </p>
         </div>
-        <button
-          type="button"
+        <Button
+          variant="primary"
+          size="md"
           onClick={openNew}
-          className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-xs sm:text-sm font-semibold text-white transition cursor-pointer"
+          className="w-full sm:w-auto"
         >
-          <Plus className="w-4 h-4" />
+          <Plus className="w-4 h-4" aria-hidden="true" />
           Add New Product
-        </button>
+        </Button>
       </div>
 
+      {!formOpen && error && (
+        <div
+          role="alert"
+          aria-live="assertive"
+          className="rounded-2xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs text-rose-300 flex items-center justify-between gap-3"
+        >
+          <span>{error}</span>
+          <button
+            type="button"
+            aria-label="Dismiss product error"
+            onClick={() => setError("")}
+            className="text-gray-400 hover:text-white cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
       {savedBanner && (
-        <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-300 flex items-center justify-between gap-3">
+        <div
+          role="status"
+          aria-live="polite"
+          className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-300 flex items-center justify-between gap-3"
+        >
           <span className="inline-flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
             {savedBanner}
           </span>
           <button
             type="button"
+            aria-label="Dismiss product notice"
             onClick={() => setSavedBanner("")}
             className="text-gray-400 hover:text-white cursor-pointer"
           >
@@ -315,10 +420,12 @@ export function AdminProductsManager({
               <label className="block text-xs text-gray-300 mb-1">Display Order</label>
               <input
                 type="number"
+                min={0}
                 value={form.order}
-                onChange={(e) =>
-                  setForm({ ...form, order: Number(e.target.value) || 1 })
-                }
+                onChange={(e) => {
+                  const val = parseInt(e.target.value, 10);
+                  setForm({ ...form, order: Number.isNaN(val) ? 0 : Math.max(0, val) });
+                }}
                 className="w-full rounded-xl border border-white/10 bg-[#0B0C10] px-3 py-2 text-sm text-white focus:border-violet-500 focus:outline-none"
               />
             </div>
@@ -376,7 +483,8 @@ export function AdminProductsManager({
 
             <div className="flex flex-wrap gap-2">
               <input
-                type="url"
+                type="text"
+                aria-label="Manual product image URL"
                 value={manualImageUrl}
                 onChange={(e) => setManualImageUrl(e.target.value)}
                 placeholder="Or paste an image URL..."
@@ -459,13 +567,23 @@ export function AdminProductsManager({
 
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
               <input
-                type="url"
+                type="text"
+                aria-label="3D product model URL"
                 value={form.model3dUrl}
-                onChange={(e) => setForm({ ...form, model3dUrl: e.target.value })}
+                onChange={(e) => {
+                  const nextUrl = e.target.value;
+                  const inferred = inferModelFormatFromUrl(nextUrl);
+                  setForm((prev) => ({
+                    ...prev,
+                    model3dUrl: nextUrl,
+                    model3dFormat: nextUrl.trim() ? inferred || "" : "",
+                  }));
+                }}
                 placeholder="3D model URL (https://res.cloudinary.com/.../*.glb)"
                 className="sm:col-span-3 rounded-xl border border-white/10 bg-[#11131A] px-3 py-2 text-xs text-white focus:border-violet-500 focus:outline-none"
               />
               <select
+                aria-label="3D model format"
                 value={form.model3dFormat}
                 onChange={(e) =>
                   setForm({
@@ -483,7 +601,7 @@ export function AdminProductsManager({
               </select>
             </div>
 
-            {form.model3dUrl && (
+            {debouncedModelUrl && (
               <div className="space-y-2">
                 <div className="flex items-center justify-between text-[11px] text-gray-400">
                   <span>Live 3D Preview:</span>
@@ -496,13 +614,13 @@ export function AdminProductsManager({
                         model3dFormat: "",
                       }))
                     }
-                    className="text-rose-300 hover:underline"
+                    className="text-rose-300 hover:underline cursor-pointer"
                   >
                     Remove 3D Asset
                   </button>
                 </div>
                 <Product3DViewer
-                  url={form.model3dUrl}
+                  url={debouncedModelUrl}
                   format={form.model3dFormat}
                   alt={form.name || "3D Preview"}
                   className="h-64 w-full"
@@ -547,73 +665,79 @@ export function AdminProductsManager({
             </div>
 
             <div className="flex gap-2">
-              <button
-                type="button"
+              <Button
+                variant="secondary"
+                size="sm"
                 onClick={() => setFormOpen(false)}
-                className="px-4 py-2 rounded-xl border border-white/10 text-xs text-gray-300"
               >
                 Cancel
-              </button>
-              <button
+              </Button>
+              <Button
                 type="submit"
-                disabled={saving}
-                className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-xs sm:text-sm font-semibold text-white transition disabled:opacity-50 cursor-pointer"
+                variant="primary"
+                size="sm"
+                loading={saving}
               >
-                {saving ? (
-                  <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                ) : (
-                  <Save className="w-4 h-4" aria-hidden="true" />
-                )}
+                {!saving && <Save className="w-4 h-4" aria-hidden="true" />}
                 {editingId ? "Save Product Changes" : "Save Product"}
-              </button>
+              </Button>
             </div>
           </div>
         </form>
       )}
 
-      <div className="grid grid-cols-2 md:grid-cols-2 gap-2.5 sm:gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
         {products.length === 0 ? (
-          <div className="col-span-2 rounded-2xl border border-dashed border-white/15 bg-[#11131A] p-8 text-center text-sm text-gray-400">
+          <div className="sm:col-span-2 rounded-2xl border border-dashed border-white/15 bg-[#11131A] p-8 text-center text-sm text-gray-400">
             No products added yet. Click &ldquo;Add New Product&rdquo; above to add
             products with enterprise images and 3D models.
           </div>
         ) : (
           products.map((product) => {
             const thumb = product.images?.[0];
+            const thumbBroken = Boolean(brokenThumbs[product.id]);
             return (
               <div
                 key={product.id}
                 className="rounded-xl sm:rounded-2xl border border-white/[0.08] bg-[#11131A] overflow-hidden flex flex-col justify-between"
               >
                 <div>
-                  <div className="h-24 sm:h-36 bg-[#0B0C10] border-b border-white/[0.06] relative flex items-center justify-center">
-                    {thumb ? (
+                  <div className="h-32 sm:h-36 bg-[#0B0C10] border-b border-white/[0.06] relative flex items-center justify-center">
+                    {thumb && !thumbBroken ? (
                       <img
                         src={thumb}
                         alt={product.name}
                         loading="lazy"
                         decoding="async"
+                        onError={() =>
+                          setBrokenThumbs((prev) => ({ ...prev, [product.id]: true }))
+                        }
                         className="w-full h-full object-cover"
                       />
                     ) : product.model3dUrl ? (
-                      <div className="flex flex-col items-center gap-1 text-violet-300 text-[10px] sm:text-xs">
-                        <Box className="w-5 h-5 sm:w-7 sm:h-7" aria-hidden="true" />
+                      <div className="flex flex-col items-center gap-1 text-violet-300 text-xs">
+                        <Box className="w-6 h-6 sm:w-7 sm:h-7" aria-hidden="true" />
                         <span>3D Ready</span>
                       </div>
                     ) : (
                       <Package className="w-6 h-6 sm:w-7 sm:h-7 text-gray-600" aria-hidden="true" />
                     )}
-                    <span className="absolute left-2 top-2 sm:left-3 sm:top-3 rounded-full bg-black/75 border border-white/10 px-2 py-0.5 text-[9px] sm:text-[10px] font-medium text-violet-300 truncate max-w-[85px] sm:max-w-none">
+                    <span className="absolute left-2 top-2 sm:left-3 sm:top-3 rounded-full bg-black/75 border border-white/10 px-2 py-0.5 text-[10px] font-medium text-violet-300 truncate max-w-[120px] sm:max-w-none">
                       {product.category}
                     </span>
                     <div className="absolute right-2 top-2 sm:right-3 sm:top-3 flex items-center gap-1">
+                      {product.approvalStatus === "pending" && (
+                        <span className="rounded-full bg-cyan-500/20 text-cyan-200 border border-cyan-500/35 px-2 py-0.5 text-[10px] font-semibold">
+                          Member Pending
+                        </span>
+                      )}
                       {product.model3dUrl && (
-                        <span className="rounded-full bg-violet-600/90 px-1.5 sm:px-2 py-0.5 text-[9px] sm:text-[10px] font-semibold text-white">
+                        <span className="rounded-full bg-violet-600/90 px-2 py-0.5 text-[10px] font-semibold text-white">
                           3D
                         </span>
                       )}
                       <span
-                        className={`rounded-full px-1.5 sm:px-2.5 py-0.5 text-[9px] sm:text-[10px] font-semibold ${
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
                           product.published
                             ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"
                             : "bg-amber-500/20 text-amber-300 border border-amber-500/30"
@@ -624,19 +748,19 @@ export function AdminProductsManager({
                     </div>
                   </div>
 
-                  <div className="p-2.5 sm:p-4 space-y-1">
+                  <div className="p-3 sm:p-4 space-y-1">
                     <div className="flex items-center justify-between gap-1.5">
-                      <h3 className="font-display text-xs sm:text-base font-bold text-white truncate">
+                      <h3 className="font-display text-sm sm:text-base font-bold text-white truncate">
                         {product.name}
                       </h3>
-                      <span className="text-[10px] sm:text-xs font-semibold text-violet-300 tabular-nums shrink-0">
+                      <span className="text-xs font-semibold text-violet-300 tabular-nums shrink-0">
                         {product.price}
                       </span>
                     </div>
-                    <p className="text-[10px] sm:text-xs text-gray-400 line-clamp-2">
+                    <p className="text-xs text-gray-400 line-clamp-2">
                       {product.tagline}
                     </p>
-                    <p className="hidden sm:block text-[11px] text-gray-400">
+                    <p className="text-[11px] text-gray-400">
                       {product.images?.length || 0} images ·{" "}
                       {product.specs?.length || 0} specs
                       {product.sku ? ` · SKU: ${product.sku}` : ""}
@@ -644,28 +768,46 @@ export function AdminProductsManager({
                   </div>
                 </div>
 
-                <div className="px-2.5 py-2 sm:px-4 sm:py-3 border-t border-white/[0.06] flex items-center justify-between gap-1">
-                  <span className="text-[10px] sm:text-[11px] text-gray-400">
+                <div className="px-3 py-2.5 sm:px-4 sm:py-3 border-t border-white/[0.06] flex items-center justify-between gap-2">
+                  <span className="text-[11px] text-gray-400">
                     #{product.order}
                   </span>
                   <div className="flex items-center gap-1.5 sm:gap-2">
-                    <button
-                      type="button"
+                    {product.approvalStatus === "pending" && (
+                      <Button
+                        variant="success"
+                        size="xs"
+                        onClick={async () => {
+                          await authFetch(`/api/products/${product.id}`, {
+                            method: "PATCH",
+                            body: JSON.stringify({ approvalAction: "approve" }),
+                          });
+                          await onRefresh();
+                        }}
+                      >
+                        <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
+                        Approve Live
+                      </Button>
+                    )}
+                    <Button
+                      variant="secondary"
+                      size="xs"
                       onClick={() => openEdit(product)}
-                      className="inline-flex items-center gap-1 px-2 py-1 sm:px-3 sm:py-1.5 rounded-lg border border-white/10 hover:border-violet-500/40 text-[11px] sm:text-xs text-gray-200 transition cursor-pointer"
                     >
-                      <Edit3 className="w-3 h-3 sm:w-3.5 sm:h-3.5" aria-hidden="true" />
-                      <span>Edit</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDelete(product.id)}
+                      <Edit3 className="w-3 h-3" aria-hidden="true" />
+                      Edit
+                    </Button>
+                    <Button
+                      variant="destructive"
+                      size="xs"
+                      loading={deletingId === product.id}
+                      disabled={deletingId === product.id}
+                      onClick={() => handleDelete(product)}
                       aria-label={`Delete ${product.name}`}
                       title={`Delete ${product.name}`}
-                      className="inline-flex items-center gap-1 px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-lg border border-white/10 hover:border-rose-500/40 text-[11px] sm:text-xs text-rose-300 transition cursor-pointer"
                     >
-                      <Trash2 className="w-3 h-3 sm:w-3.5 sm:h-3.5" aria-hidden="true" />
-                    </button>
+                      <Trash2 className="w-3 h-3" aria-hidden="true" />
+                    </Button>
                   </div>
                 </div>
               </div>

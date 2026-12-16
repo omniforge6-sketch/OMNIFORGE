@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   CheckCircle2,
   Loader2,
@@ -64,7 +64,7 @@ export function AdminBroadcastManager({
     () =>
       users
         .filter((u) => !u.role || u.role === "client")
-        .filter((u) => u.email && u.email.includes("@")),
+        .filter((u) => u.email && u.email.trim().includes("@")),
     [users]
   );
 
@@ -120,6 +120,17 @@ export function AdminBroadcastManager({
 
   function applyServiceTemplate(serviceId: string) {
     setSelectedServiceId(serviceId);
+    setError("");
+    setSuccessMsg("");
+    if (!serviceId) {
+      setSubject("");
+      setHeadline("");
+      setMessage("");
+      setCtaLabel("Explore Services →");
+      setCtaPath("/#services");
+      return;
+    }
+
     const svc = services.find((s) => s.id === serviceId);
     if (!svc) return;
 
@@ -158,6 +169,13 @@ export function AdminBroadcastManager({
 
   async function handleSend(e: React.FormEvent) {
     e.preventDefault();
+    const cleanSubject = subject.trim();
+    const cleanMessage = message.trim();
+    if (!cleanSubject || !cleanMessage) {
+      setError("Email subject and message body are required.");
+      return;
+    }
+
     setSending(true);
     setError("");
     setSuccessMsg("");
@@ -167,19 +185,23 @@ export function AdminBroadcastManager({
       const res = await authFetch("/api/admin/notify", {
         method: "POST",
         body: JSON.stringify({
-          subject,
-          headline: headline || subject,
-          message,
+          subject: cleanSubject,
+          headline: headline.trim() || cleanSubject,
+          message: cleanMessage,
           audience,
           selectedEmails,
           serviceId: selectedService?.id || "",
           serviceTitle: selectedService?.title || "",
-          ctaLabel,
+          ctaLabel: ctaLabel.trim() || "Explore Services →",
           ctaPath,
         }),
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
+      if (data?.broadcast) {
+        await onSent(data.broadcast as BroadcastItem);
+      }
+
       if (!res.ok) {
         throw new Error(data.error || "Failed to send email notification.");
       }
@@ -195,7 +217,9 @@ export function AdminBroadcastManager({
           ? `Sent to ${sentCount} client(s), with ${failedCount} failed delivery attempt(s).`
           : `Email notification sent successfully via Gmail SMTP to ${sentCount} active recipient(s)!`
       );
-      await onSent(data.broadcast as BroadcastItem | undefined);
+      if (!data?.broadcast) {
+        await onSent(undefined);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to send notification.");
     } finally {
@@ -304,7 +328,7 @@ export function AdminBroadcastManager({
           </div>
 
           {activeClients.length === 0 ? (
-            <p className="text-xs text-gray-500">
+            <p className="text-xs text-gray-400">
               No client accounts have signed in yet. You can still include past Hire-Us
               leads using &ldquo;Clients + Hire-Us Leads&rdquo;.
             </p>
@@ -357,24 +381,33 @@ export function AdminBroadcastManager({
         </div>
 
         {error && (
-          <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-300">
+          <div
+            role="alert"
+            aria-live="assertive"
+            className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-300"
+          >
             {error}
           </div>
         )}
 
         {successMsg && (
-          <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-xs text-emerald-300 flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 shrink-0" />
+          <div
+            role="status"
+            aria-live="polite"
+            className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-xs text-emerald-300 flex items-center gap-2"
+          >
+            <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>{successMsg}</span>
           </div>
         )}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <label className="block text-xs text-gray-300 mb-1">
+            <label htmlFor="broadcast-service-select" className="block text-xs text-gray-300 mb-1">
               Pre-fill from a Launched Service (Optional)
             </label>
             <select
+              id="broadcast-service-select"
               value={selectedServiceId}
               onChange={(e) => applyServiceTemplate(e.target.value)}
               className="w-full rounded-xl border border-white/10 bg-[#0B0C10] px-3.5 py-2.5 text-sm text-white focus:border-violet-500 focus:outline-none"
@@ -389,12 +422,17 @@ export function AdminBroadcastManager({
           </div>
 
           <div>
-            <label className="block text-xs text-gray-300 mb-1">
+            <label htmlFor="broadcast-audience-select" className="block text-xs text-gray-300 mb-1">
               Recipient Group
             </label>
             <select
+              id="broadcast-audience-select"
               value={audience}
-              onChange={(e) => setAudience(e.target.value as BroadcastAudience)}
+              onChange={(e) => {
+                setAudience(e.target.value as BroadcastAudience);
+                setError("");
+                setSuccessMsg("");
+              }}
               className="w-full rounded-xl border border-white/10 bg-[#0B0C10] px-3.5 py-2.5 text-sm text-white focus:border-violet-500 focus:outline-none"
             >
               <option value="active_clients">
@@ -415,27 +453,37 @@ export function AdminBroadcastManager({
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <label className="block text-xs text-gray-300 mb-1">
+            <label htmlFor="broadcast-subject" className="block text-xs text-gray-300 mb-1">
               Email Subject *
             </label>
             <input
+              id="broadcast-subject"
               type="text"
               required
               value={subject}
-              onChange={(e) => setSubject(e.target.value)}
+              onChange={(e) => {
+                setSubject(e.target.value);
+                setError("");
+                setSuccessMsg("");
+              }}
               placeholder="e.g., New Service Launched: Smart Home IoT & Automation"
               className="w-full rounded-xl border border-white/10 bg-[#0B0C10] px-3.5 py-2.5 text-sm text-white focus:border-violet-500 focus:outline-none"
             />
           </div>
 
           <div>
-            <label className="block text-xs text-gray-300 mb-1">
+            <label htmlFor="broadcast-headline" className="block text-xs text-gray-300 mb-1">
               Email Headline (Optional)
             </label>
             <input
+              id="broadcast-headline"
               type="text"
               value={headline}
-              onChange={(e) => setHeadline(e.target.value)}
+              onChange={(e) => {
+                setHeadline(e.target.value);
+                setError("");
+                setSuccessMsg("");
+              }}
               placeholder="Defaults to Email Subject if left blank"
               className="w-full rounded-xl border border-white/10 bg-[#0B0C10] px-3.5 py-2.5 text-sm text-white focus:border-violet-500 focus:outline-none"
             />
@@ -443,14 +491,19 @@ export function AdminBroadcastManager({
         </div>
 
         <div>
-          <label className="block text-xs text-gray-300 mb-1">
+          <label htmlFor="broadcast-message" className="block text-xs text-gray-300 mb-1">
             Message to Clients (Type any announcement, launch note, or offer) *
           </label>
           <textarea
+            id="broadcast-message"
             required
             rows={5}
             value={message}
-            onChange={(e) => setMessage(e.target.value)}
+            onChange={(e) => {
+              setMessage(e.target.value);
+              setError("");
+              setSuccessMsg("");
+            }}
             placeholder="Write anything to notify your active clients about a newly launched service, pricing update, or seasonal offer..."
             className="w-full rounded-xl border border-white/10 bg-[#0B0C10] px-3.5 py-2.5 text-sm text-white focus:border-violet-500 focus:outline-none"
           />
@@ -458,10 +511,11 @@ export function AdminBroadcastManager({
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <label className="block text-xs text-gray-300 mb-1">
+            <label htmlFor="broadcast-cta-label" className="block text-xs text-gray-300 mb-1">
               Email Button Label
             </label>
             <input
+              id="broadcast-cta-label"
               type="text"
               value={ctaLabel}
               onChange={(e) => setCtaLabel(e.target.value)}
@@ -470,10 +524,11 @@ export function AdminBroadcastManager({
             />
           </div>
           <div>
-            <label className="block text-xs text-gray-300 mb-1">
+            <label htmlFor="broadcast-cta-path" className="block text-xs text-gray-300 mb-1">
               Button Destination Section
             </label>
             <select
+              id="broadcast-cta-path"
               value={ctaPath}
               onChange={(e) => setCtaPath(e.target.value)}
               className="w-full rounded-xl border border-white/10 bg-[#0B0C10] px-3.5 py-2 text-sm text-white focus:border-violet-500 focus:outline-none"
@@ -559,11 +614,15 @@ export function AdminBroadcastManager({
                   </span>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/[0.06] text-[11px] text-gray-500">
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/[0.06] text-[11px] text-gray-400">
                   <span>
                     Audience: {item.audience.replace(/_/g, " ")} · By {item.sentBy}
                   </span>
-                  <span>{new Date(item.createdAt).toLocaleString()}</span>
+                  <span>
+                    {item.createdAt && !Number.isNaN(new Date(item.createdAt).getTime())
+                      ? new Date(item.createdAt).toLocaleString()
+                      : "Recently"}
+                  </span>
                 </div>
                 {item.error && (
                   <p className="text-[11px] text-rose-300">{item.error}</p>

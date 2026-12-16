@@ -5,6 +5,7 @@ import {
   sendAndLogClientBroadcast,
 } from "@/lib/broadcast-service";
 import { getRequestBaseUrl } from "@/lib/mailer";
+import { parseBoundedLimit, parseJsonObject } from "@/lib/validation";
 import type { BroadcastAudience, BroadcastItem } from "@/types/domain";
 
 const VALID_AUDIENCES = new Set<BroadcastAudience>([
@@ -24,15 +25,24 @@ export async function GET(req: NextRequest) {
   }
 
   try {
+    const maxDocs = parseBoundedLimit(
+      req.nextUrl.searchParams.get("limit"),
+      30,
+      100
+    );
     const [summary, broadcastsSnap] = await Promise.all([
       getBroadcastAudienceSnapshot(db),
-      db.collection("broadcasts").get(),
+      db
+        .collection("broadcasts")
+        .orderBy("createdAt", "desc")
+        .limit(maxDocs)
+        .get(),
     ]);
 
-    const broadcasts = broadcastsSnap.docs
-      .map((d) => ({ id: d.id, ...(d.data() as Omit<BroadcastItem, "id">) }))
-      .sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""))
-      .slice(0, 30);
+    const broadcasts = broadcastsSnap.docs.map((d) => ({
+      id: d.id,
+      ...(d.data() as Omit<BroadcastItem, "id">),
+    }));
 
     return NextResponse.json({ summary, broadcasts });
   } catch (err) {
@@ -52,23 +62,34 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Database unavailable." }, { status: 503 });
   }
 
+  const parsed = await parseJsonObject(req);
+  if (parsed.errorResponse) return parsed.errorResponse;
+  const body = parsed.data;
+
   try {
-    const body = await req.json();
-    const subject = String(body?.subject || "").trim();
-    const headline = String(body?.headline || "").trim();
-    const message = String(body?.message || "").trim();
-    const serviceId = String(body?.serviceId || "").trim();
-    const serviceTitle = String(body?.serviceTitle || "").trim();
-    const ctaLabel = String(body?.ctaLabel || "").trim();
-    const ctaPath = String(body?.ctaPath || "/#services").trim();
+    const subject = String(body.subject || "").trim().slice(0, 200);
+    const headline = String(body.headline || "").trim().slice(0, 200);
+    const message = String(body.message || "").trim().slice(0, 8000);
+    const serviceId = String(body.serviceId || "").trim();
+    const serviceTitle = String(body.serviceTitle || "").trim().slice(0, 140);
+    const ctaLabel = String(body.ctaLabel || "").trim().slice(0, 80);
+    const rawCtaPath = String(body.ctaPath || "/#services").trim();
+    const ctaPath =
+      rawCtaPath.startsWith("/") && !rawCtaPath.startsWith("//")
+        ? rawCtaPath
+        : "/#services";
 
-    const audienceRaw = String(body?.audience || "active_clients") as BroadcastAudience;
-    const audience: BroadcastAudience = VALID_AUDIENCES.has(audienceRaw)
-      ? audienceRaw
-      : "active_clients";
+    const audienceRaw = String(body.audience || "active_clients").trim();
+    if (!VALID_AUDIENCES.has(audienceRaw as BroadcastAudience)) {
+      return NextResponse.json(
+        { error: "Invalid broadcast audience specified." },
+        { status: 400 }
+      );
+    }
+    const audience = audienceRaw as BroadcastAudience;
 
-    const selectedEmails = Array.isArray(body?.selectedEmails)
-      ? body.selectedEmails.map((e: unknown) => String(e || ""))
+    const selectedEmails = Array.isArray(body.selectedEmails)
+      ? body.selectedEmails.slice(0, 500).map((e: unknown) => String(e || ""))
       : [];
 
     if (!subject || !message) {
@@ -95,11 +116,21 @@ export async function POST(req: NextRequest) {
     if (mailResult.recipients.length === 0) {
       return NextResponse.json(
         {
-          error:
-            "No client email addresses match the selected audience yet.",
-          broadcast,
+          error: "No client email addresses match the selected audience yet.",
         },
         { status: 400 }
+      );
+    }
+
+    if (!mailResult.sent && mailResult.sentCount === 0) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: mailResult.error || "Email delivery failed.",
+          broadcast,
+          mailResult,
+        },
+        { status: 502 }
       );
     }
 

@@ -22,14 +22,14 @@ service cloud.firestore {
     }
 
     function isAdmin() {
-      return isSignedIn() && (
+      return isSignedIn() && request.auth.token.email_verified == true && (
         request.auth.token.role == 'admin' ||
         (hasRoleDoc() && roleFromDoc().active != false && roleFromDoc().role == 'admin')
       );
     }
 
     function isMember() {
-      return isSignedIn() && (
+      return isSignedIn() && request.auth.token.email_verified == true && (
         request.auth.token.role == 'member' ||
         (hasRoleDoc() && roleFromDoc().active != false && roleFromDoc().role == 'member')
       );
@@ -68,13 +68,17 @@ service cloud.firestore {
       allow read: if resource.data.status == 'approved' ||
         isAdmin() ||
         (isSignedIn() && resource.data.clientEmail == normalizedEmail());
-      allow create: if isSignedIn();
+      allow create: if isSignedIn() &&
+        request.resource.data.status == 'pending' &&
+        request.resource.data.clientEmail == normalizedEmail();
       allow update, delete: if isAdmin();
     }
 
     // Client leads / Hire Us requests
     match /leads/{leadId} {
-      allow create: if true;
+      allow create: if request.resource.data.status == 'new' &&
+        (!('assignedAdminEmails' in request.resource.data) || request.resource.data.assignedAdminEmails.size() == 0) &&
+        (!('assignedMemberEmails' in request.resource.data) || request.resource.data.assignedMemberEmails.size() == 0);
       allow read: if isAdmin() ||
         (isMember() && normalizedEmail() in resource.data.assignedMemberEmails) ||
         (isSignedIn() && resource.data.clientEmail == normalizedEmail());
@@ -96,6 +100,43 @@ service cloud.firestore {
 
     match /broadcasts/{broadcastId} {
       allow read, write: if isAdmin();
+    }
+
+    // Direct admin alerts & approval queue notifications from Member submissions
+    match /admin_notifications/{notifId} {
+      allow read, write: if isAdmin();
+    }
+
+    // Member/Admin submitted deliverables awaiting verification & client delivery
+    match /deliverables/{deliverableId} {
+      allow read: if isAdmin() ||
+        (isMember() && (
+          resource.data.submittedByEmail == normalizedEmail() ||
+          normalizedEmail() in resource.data.assignedMemberEmails
+        )) ||
+        (isSignedIn() &&
+          resource.data.clientEmail == normalizedEmail() &&
+          resource.data.status == 'sent_to_client');
+      allow create: if isAdmin() || isMember();
+      allow update, delete: if isAdmin();
+    }
+
+    // Real-time project conversation threads & verified client inbox deliveries
+    match /project_messages/{messageId} {
+      allow read: if isAdmin() ||
+        (isMember() && normalizedEmail() in resource.data.assignedMemberEmails) ||
+        (isSignedIn() && resource.data.clientEmail == normalizedEmail());
+      allow create: if isSignedIn() && (
+        isAdmin() ||
+        (isMember() && normalizedEmail() in request.resource.data.assignedMemberEmails) ||
+        request.resource.data.clientEmail == normalizedEmail()
+      );
+      allow update, delete: if isAdmin();
+    }
+
+    // Server-only Email OTP challenges (never accessible to clients)
+    match /email_otp_challenges/{challengeId} {
+      allow read, write: if false;
     }
   }
 }

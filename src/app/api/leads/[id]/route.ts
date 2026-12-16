@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminDb, normalizeEmail, requireRole } from "@/lib/firebase/admin";
-import type { LeadItem, LeadStatus } from "@/types/domain";
+import {
+  isValidEmailAddress,
+  isValidFirestoreId,
+  parseJsonObject,
+} from "@/lib/validation";
+import type { LeadItem, LeadStatus, LeadWorkMode } from "@/types/domain";
 
 const VALID_STATUSES: LeadStatus[] = [
   "new",
@@ -8,6 +13,13 @@ const VALID_STATUSES: LeadStatus[] = [
   "in_progress",
   "completed",
   "archived",
+];
+
+const VALID_WORK_MODES: LeadWorkMode[] = [
+  "unassigned",
+  "admin_direct",
+  "assigned_admin",
+  "team_members",
 ];
 
 export async function PATCH(
@@ -19,10 +31,18 @@ export async function PATCH(
 
   const { user } = authResult;
   const { id } = await context.params;
+  if (!isValidFirestoreId(id)) {
+    return NextResponse.json({ error: "Invalid lead ID." }, { status: 400 });
+  }
+
   const db = getAdminDb();
   if (!db) {
     return NextResponse.json({ error: "Database unavailable." }, { status: 503 });
   }
+
+  const parsed = await parseJsonObject(req);
+  if (parsed.errorResponse) return parsed.errorResponse;
+  const body = parsed.data;
 
   try {
     const ref = db.collection("leads").doc(id);
@@ -43,29 +63,66 @@ export async function PATCH(
       );
     }
 
-    const body = await req.json();
-    const updates: Partial<LeadItem> = {
-      updatedAt: new Date().toISOString(),
-    };
+    const updates: Partial<LeadItem> = {};
 
-    if (typeof body?.status === "string" && VALID_STATUSES.includes(body.status as LeadStatus)) {
+    if (body.status !== undefined) {
+      if (
+        typeof body.status !== "string" ||
+        !VALID_STATUSES.includes(body.status as LeadStatus)
+      ) {
+        return NextResponse.json(
+          { error: "Invalid lead status specified." },
+          { status: 400 }
+        );
+      }
       updates.status = body.status as LeadStatus;
     }
 
-    if (typeof body?.internalNotes === "string") {
-      updates.internalNotes = body.internalNotes;
+    if (typeof body.internalNotes === "string") {
+      updates.internalNotes = body.internalNotes.slice(0, 5000);
     }
 
-    if (user.role === "admin" && Array.isArray(body?.assignedMemberEmails)) {
+    if (user.role === "admin" && Array.isArray(body.assignedMemberEmails)) {
       updates.assignedMemberEmails = Array.from(
         new Set(
           body.assignedMemberEmails
             .map((e: unknown) => normalizeEmail(String(e)))
-            .filter(Boolean)
+            .filter((e: string) => isValidEmailAddress(e))
         )
       );
     }
 
+    if (user.role === "admin" && Array.isArray(body.assignedAdminEmails)) {
+      updates.assignedAdminEmails = Array.from(
+        new Set(
+          body.assignedAdminEmails
+            .map((e: unknown) => normalizeEmail(String(e)))
+            .filter((e: string) => isValidEmailAddress(e))
+        )
+      );
+    }
+
+    if (user.role === "admin" && body.workMode !== undefined) {
+      if (
+        typeof body.workMode !== "string" ||
+        !VALID_WORK_MODES.includes(body.workMode as LeadWorkMode)
+      ) {
+        return NextResponse.json(
+          { error: "Invalid work mode specified." },
+          { status: 400 }
+        );
+      }
+      updates.workMode = body.workMode as LeadWorkMode;
+    }
+
+    if (Object.keys(updates).length === 0) {
+      return NextResponse.json(
+        { error: "No valid updatable lead fields supplied." },
+        { status: 400 }
+      );
+    }
+
+    updates.updatedAt = new Date().toISOString();
     await ref.update(updates);
     const updatedSnap = await ref.get();
     return NextResponse.json({
@@ -86,11 +143,25 @@ export async function DELETE(
   if (authResult.errorResponse) return authResult.errorResponse;
 
   const { id } = await context.params;
+  if (!isValidFirestoreId(id)) {
+    return NextResponse.json({ error: "Invalid lead ID." }, { status: 400 });
+  }
+
   const db = getAdminDb();
   if (!db) {
     return NextResponse.json({ error: "Database unavailable." }, { status: 503 });
   }
 
-  await db.collection("leads").doc(id).delete();
-  return NextResponse.json({ ok: true });
+  try {
+    const ref = db.collection("leads").doc(id);
+    const snap = await ref.get();
+    if (!snap.exists) {
+      return NextResponse.json({ error: "Lead not found." }, { status: 404 });
+    }
+    await ref.delete();
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Failed to delete lead.";
+    return NextResponse.json({ error: message }, { status: 500 });
+  }
 }

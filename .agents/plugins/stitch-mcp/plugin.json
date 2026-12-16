@@ -1,0 +1,12 @@
+{
+  "name": "stitch-mcp",
+  "displayName": "Google Stitch MCP",
+  "version": "1.0.0",
+  "description": "Remote MCP server connecting Antigravity to https://stitch.googleapis.com/mcp for AI screen generation. Requires STITCH_API_KEY in environment variables.",
+  "disabled": true,
+  "suggestedPrompts": [
+    "Generate a high-contrast mobile booking screen concept in Google Stitch",
+    "Extract layout tokens from a Stitch screen and pair with stitch-react-components"
+  ],
+  "repository": "https://github.com/google-labs-code/stitch-skills"
+}

@@ -1,8 +1,9 @@
 "use client";
 
-import React, { Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import {
+  BellRing,
   Database,
   FolderKanban,
   Inbox,
@@ -10,44 +11,63 @@ import {
   LayoutDashboard,
   Loader2,
   Megaphone,
+  MessageSquare,
   MessageSquareQuote,
   Package,
   Radio,
+  RefreshCw,
   Share2,
   Shield,
+  ShieldCheck,
   Sparkles,
+  Wand2,
 } from "lucide-react";
-import { collection, query } from "firebase/firestore";
+import { collection, limit, orderBy, query } from "firebase/firestore";
 import { RoleGuard } from "@/components/RoleGuard";
 import { DashboardShell, type DashboardTabItem } from "@/components/DashboardShell";
+import { Button } from "@/components/ui/Button";
 import { AdminServicesManager } from "@/components/admin/AdminServicesManager";
 import { AdminProductsManager } from "@/components/admin/AdminProductsManager";
 import { AdminPortfolioManager } from "@/components/admin/AdminPortfolioManager";
 import { AdminBroadcastManager } from "@/components/admin/AdminBroadcastManager";
 import { AdminRolesManager } from "@/components/admin/AdminRolesManager";
 import { AdminLeadsManager } from "@/components/admin/AdminLeadsManager";
+import { AdminVerificationManager } from "@/components/admin/AdminVerificationManager";
+import { AdminApprovalsManager } from "@/components/admin/AdminApprovalsManager";
 import { AdminSocialManager } from "@/components/admin/AdminSocialManager";
 import { AdminFeedbackAndSettings } from "@/components/admin/AdminFeedbackAndSettings";
+import { AdminDesignStudio } from "@/components/admin/AdminDesignStudio";
+import {
+  ProjectMessagingHub,
+  type ThreadSummaryItem,
+} from "@/components/messaging/ProjectMessagingHub";
 import { useAuth } from "@/context/AuthContext";
 import { authFetch } from "@/lib/api-client";
 import { DEFAULT_SITE_SETTINGS } from "@/lib/constants";
 import { getFirebaseDb } from "@/lib/firebase/client";
 import {
+  clearLocalCacheKeys,
+  fetchDocCachedFirst,
+  fetchQueryCachedFirst,
+  normalizeDeliverable,
   normalizeFeedback,
   normalizeLead,
   normalizeProduct,
   normalizeProject,
   normalizeService,
   normalizeSiteSettings,
+  readLocalCache,
   sortByCreatedDesc,
   sortProducts,
   sortServices,
-  subscribeDoc,
-  subscribeQuery,
+  subscribeQueryDeduped,
+  writeLocalCache,
 } from "@/lib/firebase/realtime";
 import type {
+  AdminNotificationItem,
   AppUser,
   BroadcastItem,
+  DeliverableSubmission,
   FeedbackItem,
   LeadItem,
   ProductItem,
@@ -55,31 +75,83 @@ import type {
   RoleAssignment,
   ServiceItem,
   SiteSettings,
+  UserRole,
 } from "@/types/domain";
+
+const ADMIN_ALLOWED_ROLES: UserRole[] = ["admin"];
+const VALID_ADMIN_TABS = new Set([
+  "overview",
+  "approvals",
+  "services",
+  "portfolio",
+  "leads",
+  "verification",
+  "messages",
+  "products",
+  "social",
+  "notify",
+  "roles",
+  "feedback",
+  "design",
+]);
 
 function AdminDashboardContent() {
   const { user, firebaseUser } = useAuth();
   const searchParams = useSearchParams();
-  const initialTab = searchParams.get("tab") || "overview";
+  const rawTab = searchParams.get("tab") || "overview";
+  const initialTab = VALID_ADMIN_TABS.has(rawTab) ? rawTab : "overview";
 
   const [activeTab, setActiveTab] = useState(initialTab);
+  const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
   const [preselectedNotifyServiceId, setPreselectedNotifyServiceId] = useState<
     string | null
   >(null);
+  const [queryLimit, setQueryLimit] = useState(15);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [seeding, setSeeding] = useState(false);
   const [services, setServices] = useState<ServiceItem[]>([]);
   const [products, setProducts] = useState<ProductItem[]>([]);
   const [projects, setProjects] = useState<ProjectItem[]>([]);
   const [leads, setLeads] = useState<LeadItem[]>([]);
+  const [deliverables, setDeliverables] = useState<DeliverableSubmission[]>([]);
   const [feedback, setFeedback] = useState<FeedbackItem[]>([]);
   const [assignments, setAssignments] = useState<RoleAssignment[]>([]);
   const [users, setUsers] = useState<AppUser[]>([]);
   const [broadcasts, setBroadcasts] = useState<BroadcastItem[]>([]);
+  const [adminNotifications, setAdminNotifications] = useState<AdminNotificationItem[]>([]);
+  const [notificationsFallbackApi, setNotificationsFallbackApi] = useState(false);
   const [broadcastsFallbackApi, setBroadcastsFallbackApi] = useState(false);
+  const [deliverablesFallbackApi, setDeliverablesFallbackApi] = useState(false);
   const [settings, setSettings] = useState<SiteSettings>(DEFAULT_SITE_SETTINGS);
   const [error, setError] = useState("");
   const [rulesFallbackNotice, setRulesFallbackNotice] = useState(false);
+  const rulesFallbackRef = useRef(false);
+  const notifStampRef = useRef<string>("");
+  const userEmail = user?.email || "";
+  const firebaseUid = firebaseUser?.uid || "";
+
+  useEffect(() => {
+    const paramTab = searchParams.get("tab");
+    if (paramTab && VALID_ADMIN_TABS.has(paramTab)) {
+      setActiveTab(paramTab);
+    }
+  }, [searchParams]);
+
+  const loadDeliverablesFromApi = useCallback(async () => {
+    try {
+      const res = await authFetch(`/api/deliverables?limit=${queryLimit}`);
+      if (!res.ok) return;
+      const data = await res.json();
+      if (Array.isArray(data.deliverables)) {
+        setDeliverables(
+          (data.deliverables as DeliverableSubmission[]).map(normalizeDeliverable)
+        );
+      }
+    } catch {
+      // Ignore secondary fetch failures
+    }
+  }, [queryLimit]);
 
   const loadBroadcastsFromApi = useCallback(async () => {
     try {
@@ -94,79 +166,223 @@ function AdminDashboardContent() {
     }
   }, []);
 
+  const loadNotificationsFromApi = useCallback(async () => {
+    try {
+      const res = await authFetch("/api/admin/notifications?limit=25");
+      if (!res.ok) return;
+      const data = await res.json();
+      if (Array.isArray(data.notifications)) {
+        setAdminNotifications(data.notifications as AdminNotificationItem[]);
+      }
+    } catch {
+      // Ignore secondary notification fetch failures
+    }
+  }, []);
+
   const loadFallbackFromApi = useCallback(async () => {
     try {
-      const [svcRes, prodRes, projRes, leadsRes, fbRes, rolesRes, setRes, notifyRes] =
-        await Promise.all([
-          authFetch("/api/services?all=true"),
-          authFetch("/api/products?all=true"),
-          authFetch("/api/projects?all=true"),
-          authFetch("/api/leads"),
-          authFetch("/api/feedback?scope=all"),
-          authFetch("/api/admin/roles"),
-          authFetch("/api/admin/settings"),
-          authFetch("/api/admin/notify"),
-        ]);
+      setError("");
+      const [
+        svcRes,
+        prodRes,
+        projRes,
+        leadsRes,
+        delivRes,
+        fbRes,
+        rolesRes,
+        setRes,
+        notifyRes,
+        alertsRes,
+      ] = await Promise.all([
+        authFetch(`/api/services?all=true&limit=${queryLimit}`),
+        authFetch(`/api/products?all=true&limit=${queryLimit}`),
+        authFetch(`/api/projects?all=true&limit=${queryLimit}`),
+        authFetch(`/api/leads?limit=${queryLimit}`),
+        authFetch(`/api/deliverables?limit=${queryLimit}`),
+        authFetch(`/api/feedback?scope=all&limit=${queryLimit}`),
+        authFetch(`/api/admin/roles?limit=${Math.max(queryLimit, 30)}`),
+        authFetch("/api/admin/settings"),
+        authFetch(`/api/admin/notify?limit=15`),
+        authFetch("/api/admin/notifications?limit=25"),
+      ]);
 
       const [
         svcData,
         prodData,
         projData,
         leadsData,
+        delivData,
         fbData,
         rolesData,
         setData,
         notifyData,
+        alertsData,
       ] = await Promise.all([
-        svcRes.json(),
-        prodRes.json(),
-        projRes.json(),
-        leadsRes.json(),
-        fbRes.json(),
-        rolesRes.json(),
-        setRes.json(),
-        notifyRes.json(),
+        svcRes.json().catch(() => ({})),
+        prodRes.json().catch(() => ({})),
+        projRes.json().catch(() => ({})),
+        leadsRes.json().catch(() => ({})),
+        delivRes.json().catch(() => ({})),
+        fbRes.json().catch(() => ({})),
+        rolesRes.json().catch(() => ({})),
+        setRes.json().catch(() => ({})),
+        notifyRes.json().catch(() => ({})),
+        alertsRes.json().catch(() => ({})),
       ]);
 
-      setServices(svcData.services || []);
-      setProducts(prodData.products || []);
-      setProjects(projData.projects || []);
-      setLeads(leadsData.leads || []);
-      setFeedback(fbData.feedback || []);
-      setAssignments(rolesData.assignments || []);
-      setUsers(rolesData.users || []);
-      setBroadcasts(notifyData.broadcasts || []);
-      if (setData.settings) setSettings(setData.settings);
+      const failedRes = [svcRes, prodRes, projRes, leadsRes, rolesRes, setRes].find(
+        (r) => !r.ok
+      );
+      if (failedRes && !svcRes.ok && !leadsRes.ok) {
+        throw new Error(
+          svcData?.error || leadsData?.error || "Failed to load admin workspace."
+        );
+      }
+
+      if (svcRes.ok) setServices(sortServices((svcData.services || []).map(normalizeService)));
+      if (prodRes.ok) setProducts(sortProducts((prodData.products || []).map(normalizeProduct)));
+      if (projRes.ok) setProjects((projData.projects || []).map(normalizeProject));
+      if (leadsRes.ok) setLeads((leadsData.leads || []).map(normalizeLead));
+      if (delivRes.ok) {
+        setDeliverables(
+          (delivData.deliverables || []).map(normalizeDeliverable)
+        );
+      }
+      if (fbRes.ok) setFeedback((fbData.feedback || []).map(normalizeFeedback));
+      if (rolesRes.ok) {
+        setAssignments(rolesData.assignments || []);
+        setUsers(rolesData.users || []);
+      }
+      if (notifyRes.ok) setBroadcasts(notifyData.broadcasts || []);
+      if (alertsRes.ok) setAdminNotifications(alertsData.notifications || []);
+      if (setRes.ok && setData.settings) setSettings(normalizeSiteSettings(setData.settings));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load admin data.");
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [queryLimit]);
+
+  const fetchStaticCatalog = useCallback(
+    async (forceServer = false) => {
+      const db = getFirebaseDb();
+      if (!db || rulesFallbackRef.current) {
+        await loadFallbackFromApi();
+        return;
+      }
+
+      const [svcItems, projItems, prodItems, roleItems, fbItems, userItems, rawSettings] =
+        await Promise.all([
+          fetchQueryCachedFirst<ServiceItem>(
+            query(collection(db, "services"), orderBy("order", "asc"), limit(Math.max(queryLimit, 20))),
+            `admin_services_${queryLimit}`,
+            { forceServer }
+          ),
+          fetchQueryCachedFirst<ProjectItem>(
+            query(collection(db, "projects"), orderBy("createdAt", "desc"), limit(queryLimit)),
+            `admin_projects_${queryLimit}`,
+            { forceServer }
+          ),
+          fetchQueryCachedFirst<ProductItem>(
+            query(collection(db, "products"), orderBy("order", "asc"), limit(queryLimit)),
+            `admin_products_${queryLimit}`,
+            { forceServer }
+          ),
+          fetchQueryCachedFirst<RoleAssignment & { id?: string }>(
+            query(collection(db, "role_assignments"), limit(30)),
+            "admin_roles_30",
+            { forceServer }
+          ),
+          fetchQueryCachedFirst<FeedbackItem>(
+            query(collection(db, "feedback"), orderBy("createdAt", "desc"), limit(queryLimit)),
+            `admin_feedback_${queryLimit}`,
+            { forceServer }
+          ),
+          fetchQueryCachedFirst<AppUser & { id?: string }>(
+            query(collection(db, "users"), limit(Math.max(queryLimit, 25))),
+            `admin_users_${queryLimit}`,
+            { forceServer }
+          ),
+          fetchDocCachedFirst<Partial<SiteSettings>>(
+            "site_settings",
+            "main",
+            "admin_settings_main",
+            { forceServer }
+          ),
+        ]);
+
+      setServices(sortServices(svcItems.map(normalizeService)));
+      setProjects(sortByCreatedDesc(projItems.map(normalizeProject)));
+      setProducts(sortProducts(prodItems.map(normalizeProduct)));
+      setAssignments(
+        roleItems
+          .map((item) => ({
+            ...item,
+            email: (item.email || item.id || "").toLowerCase(),
+          }))
+          .sort((a, b) =>
+            String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""))
+          )
+      );
+      setFeedback(sortByCreatedDesc(fbItems.map(normalizeFeedback)));
+      setUsers(
+        userItems
+          .map((item) => ({ ...item, uid: item.uid || item.id || "" }))
+          .sort((a, b) =>
+            String(b.lastLoginAt || "").localeCompare(String(a.lastLoginAt || ""))
+          )
+      );
+      if (rawSettings) setSettings(normalizeSiteSettings(rawSettings));
+    },
+    [queryLimit, loadFallbackFromApi]
+  );
+
+  // Lazy fetch broadcasts or refresh tab-specific API fallback
+  const fetchTabSecondaryData = useCallback(
+    async (tab: string, forceServer = false) => {
+      const db = getFirebaseDb();
+      if (!db || rulesFallbackRef.current) return;
+
+      if (tab === "notify") {
+        try {
+          const bcItems = await fetchQueryCachedFirst<BroadcastItem>(
+            query(collection(db, "broadcasts"), orderBy("createdAt", "desc"), limit(15)),
+            "admin_broadcasts_15",
+            { forceServer }
+          );
+          setBroadcasts(sortByCreatedDesc(bcItems));
+        } catch {
+          setBroadcastsFallbackApi(true);
+          void loadBroadcastsFromApi();
+        }
+      }
+    },
+    [loadBroadcastsFromApi]
+  );
 
   useEffect(() => {
-    if (!user || !firebaseUser) return;
+    if (!userEmail || !firebaseUid) return;
+
+    const cachedLeads = readLocalCache<LeadItem[]>(`admin_leads_${queryLimit}`);
+    if (cachedLeads) {
+      setLeads(cachedLeads);
+      setLoading(false);
+    }
+
     const db = getFirebaseDb();
-    if (!db) {
+    if (!db || rulesFallbackNotice) {
       void loadFallbackFromApi();
       return;
     }
 
     let cancelled = false;
     let fallbackTriggered = false;
-    const settled = new Set<string>();
-
-    const markReady = (key: string) => {
-      settled.add(key);
-      if (settled.size >= 8 && !cancelled) {
-        setLoading(false);
-      }
-    };
 
     const handleListenerError = (err: { code?: string; message?: string }) => {
       if (cancelled) return;
       if (err?.code === "permission-denied" && !fallbackTriggered) {
         fallbackTriggered = true;
+        rulesFallbackRef.current = true;
         setRulesFallbackNotice(true);
         void loadFallbackFromApi();
         return;
@@ -174,180 +390,231 @@ function AdminDashboardContent() {
       setLoading(false);
     };
 
-    const unsubServices = subscribeQuery<ServiceItem>(
-      query(collection(db, "services")),
+    // Only 2 deduped real-time streams for live workflow queues (leads & verification deliverables)
+    const unsubLeads = subscribeQueryDeduped<LeadItem>(
+      `admin_leads_${queryLimit}`,
+      query(collection(db, "leads"), orderBy("createdAt", "desc"), limit(queryLimit)),
       (items) => {
         if (!cancelled) {
-          setServices(sortServices(items.map(normalizeService)));
-          markReady("services");
+          const sorted = sortByCreatedDesc(items.map(normalizeLead));
+          setLeads(sorted);
+          writeLocalCache(`admin_leads_${queryLimit}`, sorted);
+          setLoading(false);
         }
       },
       handleListenerError
     );
 
-    const unsubProjects = subscribeQuery<ProjectItem>(
-      query(collection(db, "projects")),
+    const unsubDeliverables = subscribeQueryDeduped<DeliverableSubmission>(
+      `admin_deliverables_${queryLimit}`,
+      query(collection(db, "deliverables"), orderBy("createdAt", "desc"), limit(queryLimit)),
       (items) => {
         if (!cancelled) {
-          setProjects(sortByCreatedDesc(items.map(normalizeProject)));
-          markReady("projects");
-        }
-      },
-      handleListenerError
-    );
-
-    const unsubProducts = subscribeQuery<ProductItem>(
-      query(collection(db, "products")),
-      (items) => {
-        if (!cancelled) {
-          setProducts(sortProducts(items.map(normalizeProduct)));
-          markReady("products");
-        }
-      },
-      handleListenerError
-    );
-
-    const unsubLeads = subscribeQuery<LeadItem>(
-      query(collection(db, "leads")),
-      (items) => {
-        if (!cancelled) {
-          setLeads(sortByCreatedDesc(items.map(normalizeLead)));
-          markReady("leads");
-        }
-      },
-      handleListenerError
-    );
-
-    const unsubFeedback = subscribeQuery<FeedbackItem>(
-      query(collection(db, "feedback")),
-      (items) => {
-        if (!cancelled) {
-          setFeedback(sortByCreatedDesc(items.map(normalizeFeedback)));
-          markReady("feedback");
-        }
-      },
-      handleListenerError
-    );
-
-    const unsubRoles = subscribeQuery<RoleAssignment & { id?: string }>(
-      query(collection(db, "role_assignments")),
-      (items) => {
-        if (!cancelled) {
-          const normalized = items
-            .map((item) => ({
-              ...item,
-              email: (item.email || item.id || "").toLowerCase(),
-            }))
-            .sort((a, b) =>
-              String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""))
-            );
-          setAssignments(normalized);
-          markReady("roles");
-        }
-      },
-      handleListenerError
-    );
-
-    const unsubUsers = subscribeQuery<AppUser & { id?: string }>(
-      query(collection(db, "users")),
-      (items) => {
-        if (!cancelled) {
-          const normalized = items
-            .map((item) => ({
-              ...item,
-              uid: item.uid || item.id || "",
-            }))
-            .sort((a, b) =>
-              String(b.lastLoginAt || "").localeCompare(String(a.lastLoginAt || ""))
-            );
-          setUsers(normalized);
-          markReady("users");
-        }
-      },
-      handleListenerError
-    );
-
-    const unsubSettings = subscribeDoc<Partial<SiteSettings>>(
-      "site_settings",
-      "main",
-      (data) => {
-        if (!cancelled) {
-          setSettings(normalizeSiteSettings(data));
-          markReady("settings");
-        }
-      },
-      handleListenerError
-    );
-
-    const unsubBroadcasts = subscribeQuery<BroadcastItem>(
-      query(collection(db, "broadcasts")),
-      (items) => {
-        if (!cancelled) {
-          setBroadcasts(sortByCreatedDesc(items));
+          setDeliverables(sortByCreatedDesc(items.map(normalizeDeliverable)));
         }
       },
       () => {
         if (!cancelled) {
-          setBroadcastsFallbackApi(true);
-          void loadBroadcastsFromApi();
+          setDeliverablesFallbackApi(true);
+          void loadDeliverablesFromApi();
         }
       }
     );
 
+    const unsubNotifications = subscribeQueryDeduped<AdminNotificationItem>(
+      "admin_notifications_25",
+      query(collection(db, "admin_notifications"), orderBy("createdAt", "desc"), limit(25)),
+      (items) => {
+        if (cancelled) return;
+        const sorted = sortByCreatedDesc(items);
+        setAdminNotifications(sorted);
+        const latestStamp = sorted.map((n) => `${n.id}:${n.updatedAt}`).join("|");
+        if (notifStampRef.current && latestStamp !== notifStampRef.current) {
+          void fetchStaticCatalog(true);
+        }
+        notifStampRef.current = latestStamp;
+      },
+      () => {
+        if (!cancelled) {
+          setNotificationsFallbackApi(true);
+          void loadNotificationsFromApi();
+        }
+      }
+    );
+
+    // Fetch catalog, settings, roles, feedback, users via cache-first getDocs
+    void fetchStaticCatalog(false)
+      .catch((err) => {
+        handleListenerError(err as { code?: string });
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
     return () => {
       cancelled = true;
-      unsubServices();
-      unsubProducts();
-      unsubProjects();
       unsubLeads();
-      unsubFeedback();
-      unsubRoles();
-      unsubUsers();
-      unsubSettings();
-      unsubBroadcasts();
+      unsubDeliverables();
+      unsubNotifications();
     };
-  }, [user, firebaseUser, loadFallbackFromApi, loadBroadcastsFromApi]);
+  }, [
+    userEmail,
+    firebaseUid,
+    queryLimit,
+    rulesFallbackNotice,
+    loadFallbackFromApi,
+    loadDeliverablesFromApi,
+    loadNotificationsFromApi,
+    fetchStaticCatalog,
+  ]);
+
+  useEffect(() => {
+    if (!userEmail || !firebaseUid) return;
+    void fetchTabSecondaryData(activeTab, false);
+  }, [activeTab, userEmail, firebaseUid, fetchTabSecondaryData]);
 
   const handleRefresh = useCallback(async () => {
-    if (rulesFallbackNotice) {
-      await loadFallbackFromApi();
-    } else if (broadcastsFallbackApi) {
-      await loadBroadcastsFromApi();
+    setRefreshing(true);
+    setError("");
+    try {
+      clearLocalCacheKeys([
+        `admin_services_${queryLimit}`,
+        `admin_projects_${queryLimit}`,
+        `admin_products_${queryLimit}`,
+        "admin_roles_30",
+        "admin_settings_main",
+        `admin_feedback_${queryLimit}`,
+        `admin_users_${queryLimit}`,
+        `admin_leads_${queryLimit}`,
+        "admin_broadcasts_15",
+      ]);
+
+      if (rulesFallbackRef.current) {
+        await loadFallbackFromApi();
+        return;
+      }
+      await Promise.all([
+        fetchStaticCatalog(true),
+        fetchTabSecondaryData(activeTab, true),
+        broadcastsFallbackApi ? loadBroadcastsFromApi() : Promise.resolve(),
+        deliverablesFallbackApi ? loadDeliverablesFromApi() : Promise.resolve(),
+        notificationsFallbackApi ? loadNotificationsFromApi() : Promise.resolve(),
+      ]);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Failed to refresh admin workspace."
+      );
+    } finally {
+      setRefreshing(false);
     }
   }, [
-    rulesFallbackNotice,
+    queryLimit,
+    activeTab,
     broadcastsFallbackApi,
+    deliverablesFallbackApi,
+    notificationsFallbackApi,
     loadFallbackFromApi,
+    fetchStaticCatalog,
+    fetchTabSecondaryData,
     loadBroadcastsFromApi,
+    loadDeliverablesFromApi,
+    loadNotificationsFromApi,
   ]);
 
   async function handleSeedStarter() {
     setSeeding(true);
+    setError("");
     try {
       const res = await authFetch("/api/admin/seed", { method: "POST" });
-      if (res.ok && rulesFallbackNotice) {
-        await loadFallbackFromApi();
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data?.error || "Failed to seed starter data.");
       }
+      await handleRefresh();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Failed to seed starter catalog."
+      );
     } finally {
       setSeeding(false);
     }
   }
 
+  const admins = assignments.filter((a) => a.role === "admin" && a.active !== false);
   const members = assignments.filter((a) => a.role === "member" && a.active !== false);
   const activeClientCount = users.filter(
     (u) => (!u.role || u.role === "client") && u.email
   ).length;
   const pendingFeedbackCount = feedback.filter((f) => f.status === "pending").length;
   const newLeadsCount = leads.filter((l) => l.status === "new").length;
+  const pendingVerifyCount = deliverables.filter(
+    (d) => d.status === "pending_verification" || d.status === "verified"
+  ).length;
+  const pendingApprovalsCount =
+    services.filter((s) => s.approvalStatus === "pending").length +
+    products.filter((p) => p.approvalStatus === "pending").length +
+    projects.filter((p) => p.approvalStatus === "pending").length;
+  const unreadNotifCount = adminNotifications.filter(
+    (n) => n.status === "unread"
+  ).length;
   const activeSocialCount = (settings.socialLinks || []).filter(
     (s) => s.active !== false && s.url
   ).length;
+
+  const messageThreads = useMemo<ThreadSummaryItem[]>(() => {
+    const leadThreads: ThreadSummaryItem[] = leads.map((l) => ({
+      threadId: `lead:${l.id}`,
+      targetType: "lead",
+      targetId: l.id,
+      title:
+        l.referenceProjectTitle ||
+        l.serviceTitles?.join(", ") ||
+        `${l.clientName} Request`,
+      subtitle: `${l.clientName} · ${l.requestType === "existing_project" ? "Build Request" : "Custom"}`,
+      clientEmail: l.clientEmail,
+      status: l.status,
+    }));
+    const projectThreads: ThreadSummaryItem[] = projects.map((p) => ({
+      threadId: `project:${p.id}`,
+      targetType: "project",
+      targetId: p.id,
+      title: p.title,
+      subtitle: `${p.category} Portfolio Build`,
+      clientEmail: "",
+      status: p.status,
+    }));
+    return [...leadThreads, ...projectThreads];
+  }, [leads, projects]);
 
   const tabs: DashboardTabItem[] = [
     {
       id: "overview",
       label: "Overview",
       icon: <LayoutDashboard className="w-4 h-4" />,
+    },
+    {
+      id: "leads",
+      label: "Hire Us Leads",
+      icon: <Inbox className="w-4 h-4" />,
+      badge: newLeadsCount,
+    },
+    {
+      id: "approvals",
+      label: "Member Approvals",
+      icon: <BellRing className="w-4 h-4" />,
+      badge: pendingApprovalsCount || unreadNotifCount,
+    },
+    {
+      id: "verification",
+      label: "Verification",
+      icon: <ShieldCheck className="w-4 h-4" />,
+      badge: pendingVerifyCount,
+    },
+    {
+      id: "messages",
+      label: "Messages",
+      icon: <MessageSquare className="w-4 h-4" />,
+      badge: messageThreads.length,
     },
     {
       id: "services",
@@ -383,16 +650,15 @@ function AdminDashboardContent() {
       icon: <Shield className="w-4 h-4" />,
     },
     {
-      id: "leads",
-      label: "Hire Us Leads",
-      icon: <Inbox className="w-4 h-4" />,
-      badge: newLeadsCount,
-    },
-    {
       id: "feedback",
       label: "Feedback & Site",
       icon: <MessageSquareQuote className="w-4 h-4" />,
       badge: pendingFeedbackCount,
+    },
+    {
+      id: "design",
+      label: "AI Design Hub",
+      icon: <Wand2 className="w-4 h-4" />,
     },
   ];
 
@@ -404,10 +670,22 @@ function AdminDashboardContent() {
       activeTab={activeTab}
       onTabChange={setActiveTab}
       headerActions={
-        <span className="hidden md:inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-[11px] font-mono text-emerald-300">
-          <Radio className="w-3 h-3 animate-pulse motion-reduce:animate-none" aria-hidden="true" />
-          Live Sync
-        </span>
+        <div className="flex items-center gap-2">
+          <span className="hidden md:inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-[11px] font-mono text-emerald-300">
+            <Radio className="w-3 h-3 animate-pulse motion-reduce:animate-none" aria-hidden="true" />
+            Cached + Live
+          </span>
+          <Button
+            variant="secondary"
+            size="sm"
+            loading={refreshing}
+            onClick={() => void handleRefresh()}
+            title="Sync latest data from Firestore"
+          >
+            {!refreshing && <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />}
+            <span className="hidden sm:inline">Refresh</span>
+          </Button>
+        </div>
       }
     >
       {rulesFallbackNotice && (
@@ -416,6 +694,31 @@ function AdminDashboardContent() {
           received <code className="text-white">permission-denied</code>. Deploy{" "}
           <code className="text-white">firestore.rules</code> in Firebase Console to
           enable direct client real-time updates (using Admin API sync meanwhile).
+        </div>
+      )}
+
+      {!loading && pendingApprovalsCount > 0 && activeTab !== "approvals" && (
+        <div className="mb-5 rounded-2xl border border-violet-500/40 bg-violet-600/15 px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-start gap-2.5 text-xs text-violet-100">
+            <BellRing className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" aria-hidden="true" />
+            <div>
+              <p className="font-semibold text-white">
+                {pendingApprovalsCount} Member Submission
+                {pendingApprovalsCount === 1 ? "" : "s"} Awaiting Admin Approval
+              </p>
+              <p className="text-gray-300 mt-0.5">
+                New member-submitted Services, Products, or Projects stay hidden
+                from the website until you edit and approve them.
+              </p>
+            </div>
+          </div>
+          <Button
+            variant="primary"
+            size="xs"
+            onClick={() => setActiveTab("approvals")}
+          >
+            Review, Edit &amp; Approve &rarr;
+          </Button>
         </div>
       )}
 
@@ -617,6 +920,7 @@ function AdminDashboardContent() {
               feedback={feedback}
               members={members}
               onRefresh={handleRefresh}
+              onManageRoles={() => setActiveTab("roles")}
             />
           )}
 
@@ -663,7 +967,47 @@ function AdminDashboardContent() {
             <AdminLeadsManager
               leads={leads}
               members={members}
+              admins={admins}
+              currentAdminEmail={user?.email || ""}
               onRefresh={handleRefresh}
+              onManageRoles={() => setActiveTab("roles")}
+              onOpenThread={(threadId) => {
+                setActiveThreadId(threadId);
+                setActiveTab("messages");
+              }}
+            />
+          )}
+
+          {activeTab === "approvals" && (
+            <AdminApprovalsManager
+              services={services}
+              products={products}
+              projects={projects}
+              notifications={adminNotifications}
+              onRefresh={handleRefresh}
+            />
+          )}
+
+          {activeTab === "verification" && (
+            <AdminVerificationManager
+              deliverables={deliverables}
+              onRefresh={handleRefresh}
+              onOpenThread={(threadId) => {
+                setActiveThreadId(threadId);
+                setActiveTab("messages");
+              }}
+            />
+          )}
+
+          {activeTab === "messages" && (
+            <ProjectMessagingHub
+              currentUserEmail={user?.email || ""}
+              currentUserRole="admin"
+              threads={messageThreads}
+              initialThreadId={activeThreadId}
+              rulesFallback={rulesFallbackNotice}
+              title="Real-Time Project Message Hub (Admin)"
+              subtitle="Communicate across any client request or portfolio project and review automated delivery messages."
             />
           )}
 
@@ -675,6 +1019,21 @@ function AdminDashboardContent() {
               onRefresh={handleRefresh}
             />
           )}
+
+          {activeTab === "design" && <AdminDesignStudio />}
+
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.06] bg-[#11131A]/60 px-4 py-3 text-xs text-gray-400">
+            <span>
+              Firestore optimization: 2 live queues + cache-first IndexedDB catalog reads (limit {queryLimit}).
+            </span>
+            <Button
+              variant="secondary"
+              size="xs"
+              onClick={() => setQueryLimit((prev) => prev + 15)}
+            >
+              Load More Records (+15)
+            </Button>
+          </div>
         </>
       )}
     </DashboardShell>
@@ -683,10 +1042,10 @@ function AdminDashboardContent() {
 
 export default function AdminPage() {
   return (
-    <RoleGuard allowedRoles={["admin"]}>
+    <RoleGuard allowedRoles={ADMIN_ALLOWED_ROLES}>
       <Suspense
         fallback={
-          <div className="min-h-screen bg-[#0B0C10] flex items-center justify-center">
+          <div className="min-h-[100dvh] bg-[#0B0C10] flex items-center justify-center">
             <Loader2 className="w-7 h-7 animate-spin text-violet-400" />
           </div>
         }

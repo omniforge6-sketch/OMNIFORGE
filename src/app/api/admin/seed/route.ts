@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireRole } from "@/lib/firebase/admin";
-import { seedStarterDataIntoFirestore } from "@/lib/firestore-data";
+import { invalidateShowcaseCache, seedStarterDataIntoFirestore } from "@/lib/firestore-data";
 
 export async function POST(req: NextRequest) {
   const authResult = await requireRole(req, ["admin"]);
@@ -8,6 +8,7 @@ export async function POST(req: NextRequest) {
 
   try {
     await seedStarterDataIntoFirestore(authResult.user.email);
+    invalidateShowcaseCache();
     return NextResponse.json({ ok: true });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Failed to seed starter data.";

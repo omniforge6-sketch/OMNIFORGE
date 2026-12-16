@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import {
@@ -13,7 +13,6 @@ import {
   Sparkles,
   UserCheck,
 } from "lucide-react";
-import { collection, query, where } from "firebase/firestore";
 import { Navbar } from "@/components/Navbar";
 import { HeroSection } from "@/components/HeroSection";
 import { ServicesShowcase } from "@/components/ServicesShowcase";
@@ -31,19 +30,7 @@ const FeedbackModal = dynamic(
   { ssr: false }
 );
 import { getDashboardPathForRole, useAuth } from "@/context/AuthContext";
-import { getFirebaseDb } from "@/lib/firebase/client";
-import {
-  normalizeFeedback,
-  normalizeProduct,
-  normalizeProject,
-  normalizeService,
-  normalizeSiteSettings,
-  sortByCreatedDesc,
-  sortProducts,
-  sortServices,
-  subscribeDoc,
-  subscribeQuery,
-} from "@/lib/firebase/realtime";
+import { applyThemeToDocument } from "@/lib/design-studio/theme-presets";
 import type {
   FeedbackItem,
   ProductItem,
@@ -66,6 +53,7 @@ export function LandingPageClient({
   );
   const [projects, setProjects] = useState<ProjectItem[]>(initialData.projects);
   const [feedback, setFeedback] = useState<FeedbackItem[]>(initialData.feedback);
+  const [systemStatus, setSystemStatus] = useState(initialData.systemStatus);
   const [activeServiceId, setActiveServiceId] = useState(
     initialData.services[0]?.id || ""
   );
@@ -76,64 +64,56 @@ export function LandingPageClient({
   const [preselectedProductSubject, setPreselectedProductSubject] = useState<
     string | undefined
   >(undefined);
+  const [preselectedRefProject, setPreselectedRefProject] = useState<{
+    id: string;
+    title: string;
+  } | null>(null);
   const [feedbackModalOpen, setFeedbackModalOpen] = useState(false);
   const [preselectedProjectId, setPreselectedProjectId] = useState<string | undefined>(
     undefined
   );
 
-  // Real-time Firestore onSnapshot listeners for public showcase collections
+  const lastSyncRef = useRef<number>(Date.now());
+
   useEffect(() => {
-    const db = getFirebaseDb();
-    if (!db) return;
+    setSettings(initialData.settings);
+    if (initialData.settings?.theme) {
+      applyThemeToDocument(initialData.settings.theme);
+    }
+    setServices(initialData.services);
+    setProducts(initialData.products || []);
+    setProjects(initialData.projects);
+    setFeedback(initialData.feedback);
+    setSystemStatus(initialData.systemStatus);
+  }, [initialData]);
 
-    const unsubSettings = subscribeDoc<Partial<SiteSettings>>(
-      "site_settings",
-      "main",
-      (docData) => {
-        if (docData) setSettings(normalizeSiteSettings(docData));
-      }
-    );
+  // Refresh via cached server endpoint only on tab return (>60s stale)
+  // Eliminates 5 redundant unpaginated client onSnapshot streams on every public landing visit.
+  useEffect(() => {
+    const handleVisibilityRefresh = () => {
+      if (document.visibilityState !== "visible") return;
+      if (Date.now() - lastSyncRef.current < 60_000) return;
+      lastSyncRef.current = Date.now();
+      fetch("/api/public/showcase")
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data: PublicShowcasePayload | null) => {
+          if (!data) return;
+          if (data.settings) {
+            setSettings(data.settings);
+            if (data.settings.theme) applyThemeToDocument(data.settings.theme);
+          }
+          if (Array.isArray(data.services)) setServices(data.services);
+          if (Array.isArray(data.projects)) setProjects(data.projects);
+          if (Array.isArray(data.products)) setProducts(data.products);
+          if (Array.isArray(data.feedback)) setFeedback(data.feedback);
+          if (data.systemStatus) setSystemStatus(data.systemStatus);
+        })
+        .catch(() => {});
+    };
 
-    const unsubServices = subscribeQuery<ServiceItem>(
-      query(collection(db, "services"), where("published", "==", true)),
-      (items) => {
-        const sorted = sortServices(items.map(normalizeService));
-        setServices(sorted);
-        setActiveServiceId((prev) =>
-          prev && sorted.some((s) => s.id === prev)
-            ? prev
-            : sorted[0]?.id || ""
-        );
-      }
-    );
-
-    const unsubProjects = subscribeQuery<ProjectItem>(
-      query(collection(db, "projects"), where("published", "==", true)),
-      (items) => {
-        setProjects(sortByCreatedDesc(items.map(normalizeProject)));
-      }
-    );
-
-    const unsubProducts = subscribeQuery<ProductItem>(
-      query(collection(db, "products"), where("published", "==", true)),
-      (items) => {
-        setProducts(sortProducts(items.map(normalizeProduct)));
-      }
-    );
-
-    const unsubFeedback = subscribeQuery<FeedbackItem>(
-      query(collection(db, "feedback"), where("status", "==", "approved")),
-      (items) => {
-        setFeedback(sortByCreatedDesc(items.map(normalizeFeedback)));
-      }
-    );
-
+    document.addEventListener("visibilitychange", handleVisibilityRefresh);
     return () => {
-      unsubSettings();
-      unsubServices();
-      unsubProjects();
-      unsubProducts();
-      unsubFeedback();
+      document.removeEventListener("visibilitychange", handleVisibilityRefresh);
     };
   }, []);
 
@@ -160,13 +140,20 @@ export function LandingPageClient({
     projects.find((p) => p.featured) || projects[0] || undefined;
 
   const needsSetup =
-    !initialData.systemStatus.firebaseClientConfigured ||
-    !initialData.systemStatus.firebaseAdminConfigured ||
-    !initialData.systemStatus.hasAdmins;
+    !systemStatus.firebaseClientConfigured ||
+    !systemStatus.firebaseAdminConfigured ||
+    !systemStatus.hasAdmins;
 
-  function openHireModal(serviceId?: string, productSubject?: string) {
+  function openHireModal(
+    serviceId?: string,
+    productSubject?: string,
+    project?: ProjectItem
+  ) {
     setPreselectedServiceId(serviceId);
     setPreselectedProductSubject(productSubject);
+    setPreselectedRefProject(
+      project ? { id: project.id, title: project.title } : null
+    );
     setHireModalOpen(true);
   }
 
@@ -191,7 +178,7 @@ export function LandingPageClient({
   }
 
   return (
-    <div className="min-h-[100dvh] bg-[#0B0C10] text-gray-100 flex flex-col">
+    <div className="min-h-[100dvh] bg-[var(--of-canvas)] text-[var(--of-ink-primary)] flex flex-col">
       <Navbar
         brandName={settings.brandName}
         brandLogoUrl={settings.brandLogoUrl}
@@ -228,7 +215,7 @@ export function LandingPageClient({
           services={services}
           feedback={feedback}
           onLeaveFeedback={(projId) => openFeedbackModal(projId)}
-          onRequestSimilar={(svcId) => openHireModal(svcId)}
+          onRequestSimilar={(svcId, proj) => openHireModal(svcId, undefined, proj)}
         />
 
         <ProductsShowcase
@@ -246,7 +233,10 @@ export function LandingPageClient({
         {/* High-Impact Bottom Hire Us CTA */}
         <section className="py-7 sm:py-16 lg:py-20">
           <div className="mx-auto max-w-7xl px-3 sm:px-6 lg:px-8">
-            <div className="relative overflow-hidden rounded-xl sm:rounded-3xl border border-violet-500/30 bg-gradient-to-br from-violet-950/50 via-[#11131A] to-[#0B0C10] p-4 sm:p-14 text-center">
+            <div
+              className="relative overflow-hidden border border-violet-500/30 bg-[var(--of-surface-1)] p-4 sm:p-14 text-center"
+              style={{ borderRadius: "var(--of-card-radius)" }}
+            >
               <div className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 h-64 w-64 rounded-full bg-violet-600/25 blur-[90px]" />
               <div className="relative max-w-2xl mx-auto space-y-3 sm:space-y-5">
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-violet-400/30 bg-violet-500/15 px-3 py-0.5 sm:px-3.5 sm:py-1 text-[10px] sm:text-xs font-semibold text-violet-200">
@@ -318,12 +308,12 @@ export function LandingPageClient({
                       <SocialIcon
                         platform={social.platform}
                         customIconUrl={social.customIconUrl}
-                        alt={social.label}
+                        alt=""
                         className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-violet-400 shrink-0"
                       />
                       <span>{social.label}</span>
                       {social.isPlaceholder && (
-                        <span className="rounded bg-white/[0.06] px-1 py-0.2 text-[9px] font-mono text-gray-400">
+                        <span className="rounded bg-white/[0.06] px-1 py-0.5 text-[9px] font-mono text-gray-400">
                           Soon
                         </span>
                       )}
@@ -418,8 +408,11 @@ export function LandingPageClient({
           open={hireModalOpen}
           onClose={() => setHireModalOpen(false)}
           services={services}
+          requestType={preselectedRefProject ? "existing_project" : "custom"}
           preselectedServiceId={preselectedServiceId}
           preselectedSubject={preselectedProductSubject}
+          referenceProjectId={preselectedRefProject?.id}
+          referenceProjectTitle={preselectedRefProject?.title}
         />
       )}
 

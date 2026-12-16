@@ -1,13 +1,20 @@
 import { v2 as cloudinary } from "cloudinary";
 
+function cleanEnv(raw?: string): string {
+  return (raw || "").trim().replace(/^["']|["']$/g, "");
+}
+
 function getCloudinaryCredentials() {
-  let cloudName = (process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME || "").trim();
-  let apiKey = (process.env.CLOUDINARY_API_KEY || "").trim();
-  let apiSecret = (process.env.CLOUDINARY_API_SECRET || "").trim();
-  const defaultFolder = (process.env.CLOUDINARY_FOLDER || "omniforge").trim();
+  let cloudName = cleanEnv(process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME);
+  let apiKey = cleanEnv(process.env.CLOUDINARY_API_KEY);
+  let apiSecret = cleanEnv(process.env.CLOUDINARY_API_SECRET);
+  const defaultFolder = (cleanEnv(process.env.CLOUDINARY_FOLDER) || "omniforge").replace(
+    /^\/+|\/+$/g,
+    ""
+  );
 
   // Also support single CLOUDINARY_URL=cloudinary://api_key:api_secret@cloud_name
-  const cloudinaryUrl = (process.env.CLOUDINARY_URL || "").trim();
+  const cloudinaryUrl = cleanEnv(process.env.CLOUDINARY_URL);
   if (cloudinaryUrl.startsWith("cloudinary://")) {
     try {
       const parsed = new URL(cloudinaryUrl);
@@ -29,7 +36,8 @@ export function isCloudinaryConfigured(): boolean {
       apiKey &&
       apiSecret &&
       cloudName !== "your_cloudinary_cloud_name" &&
-      apiKey !== "your_cloudinary_api_key"
+      apiKey !== "your_cloudinary_api_key" &&
+      apiSecret !== "your_cloudinary_api_secret"
   );
 }
 
@@ -66,8 +74,11 @@ export async function uploadBufferToCloudinary(
   configureCloudinary();
   const { defaultFolder } = getCloudinaryCredentials();
 
-  const targetFolder = options?.folder
-    ? `${defaultFolder}/${options.folder}`
+  const safeSubfolder = (options?.folder || "")
+    .replace(/[^a-zA-Z0-9_-]/g, "")
+    .trim();
+  const targetFolder = safeSubfolder
+    ? `${defaultFolder}/${safeSubfolder}`
     : defaultFolder;
   const resourceType = options?.resourceType || "auto";
 
@@ -99,6 +110,7 @@ export async function uploadBufferToCloudinary(
       }
     );
 
+    stream.on("error", (err) => reject(err));
     stream.end(buffer);
   });
 }
@@ -111,7 +123,9 @@ export function createCloudinarySignature(folderSubpath = "uploads") {
   const { cloudName, apiKey, apiSecret, defaultFolder } =
     getCloudinaryCredentials();
   const timestamp = Math.round(Date.now() / 1000);
-  const folder = `${defaultFolder}/${folderSubpath}`;
+  const safeSubfolder =
+    folderSubpath.replace(/[^a-zA-Z0-9_-]/g, "").trim() || "uploads";
+  const folder = `${defaultFolder}/${safeSubfolder}`;
   const signature = cloudinary.utils.api_sign_request(
     { timestamp, folder },
     apiSecret

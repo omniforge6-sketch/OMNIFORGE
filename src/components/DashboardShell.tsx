@@ -1,15 +1,16 @@
 "use client";
 
-import React from "react";
+import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ExternalLink, LogOut } from "lucide-react";
+import { Button, buttonClasses } from "@/components/ui/Button";
 import { useAuth } from "@/context/AuthContext";
 
 export interface DashboardTabItem {
   id: string;
   label: string;
-  icon: React.ReactNode;
+  icon: ReactNode;
   badge?: number;
 }
 
@@ -19,8 +20,8 @@ interface DashboardShellProps {
   tabs: DashboardTabItem[];
   activeTab: string;
   onTabChange: (id: string) => void;
-  headerActions?: React.ReactNode;
-  children: React.ReactNode;
+  headerActions?: ReactNode;
+  children: ReactNode;
 }
 
 export function DashboardShell({
@@ -34,6 +35,7 @@ export function DashboardShell({
 }: DashboardShellProps) {
   const { user, signOut } = useAuth();
   const router = useRouter();
+  const [signingOut, setSigningOut] = useState(false);
 
   const roleBadgeColor =
     user?.role === "admin"
@@ -43,8 +45,8 @@ export function DashboardShell({
         : "bg-emerald-500/20 border-emerald-500/40 text-emerald-200";
 
   return (
-    <div className="min-h-[100dvh] bg-[#0B0C10] text-gray-100 flex flex-col">
-      <header className="sticky top-0 z-30 border-b border-white/[0.07] bg-[#0B0C10]/85 backdrop-blur-xl">
+    <div className="min-h-[100dvh] bg-[var(--of-canvas)] text-[var(--of-ink-primary)] flex flex-col">
+      <header className="sticky top-0 z-30 border-b border-[var(--of-hairline)] bg-[var(--of-canvas)]/85 backdrop-blur-xl">
         <div className="mx-auto max-w-7xl px-3 sm:px-6 lg:px-8 h-12 sm:h-16 flex items-center justify-between gap-2 sm:gap-4">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <Link
@@ -54,6 +56,8 @@ export function DashboardShell({
               <img
                 src="/logo-mark.png"
                 alt="OMNIFORGE"
+                width={36}
+                height={36}
                 className="w-full h-full object-cover"
               />
             </Link>
@@ -81,37 +85,42 @@ export function DashboardShell({
             <Link
               href="/"
               aria-label="Open live site"
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-lg sm:rounded-xl border border-white/10 bg-[#11131A] hover:border-white/25 text-[11px] sm:text-xs font-medium text-gray-200 transition"
+              className={buttonClasses({ variant: "secondary", size: "sm" })}
             >
               <span className="hidden sm:inline">Live Site</span>
               <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
             </Link>
-            <button
-              type="button"
+            <Button
+              variant="destructive"
+              size="sm"
+              loading={signingOut}
               aria-label="Sign out"
               onClick={async () => {
-                await signOut();
-                router.push("/");
+                setSigningOut(true);
+                router.replace("/");
+                await signOut().catch(() => {});
               }}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-lg sm:rounded-xl border border-white/10 hover:border-rose-500/40 text-[11px] sm:text-xs font-medium text-gray-300 hover:text-rose-200 transition cursor-pointer"
             >
-              <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+              {!signingOut && <LogOut className="w-3.5 h-3.5" aria-hidden="true" />}
               <span className="hidden sm:inline">Sign Out</span>
-            </button>
+            </Button>
           </div>
         </div>
       </header>
 
       <div className="mx-auto w-full max-w-7xl px-3 sm:px-6 lg:px-8 py-3.5 sm:py-8 flex-1 grid grid-cols-1 lg:grid-cols-12 gap-3.5 sm:gap-5 lg:gap-8">
         <aside className="lg:col-span-3 space-y-2.5 sm:space-y-4 min-w-0">
-          <div className="rounded-xl sm:rounded-2xl border border-white/[0.08] bg-[#11131A] px-3 py-2 sm:p-4 flex items-center justify-between lg:block gap-2">
+          <div className="rounded-xl sm:rounded-2xl border border-[var(--of-hairline)] bg-[var(--of-surface-1)] px-3 py-2 sm:p-4 flex items-center justify-between lg:block gap-2">
             <p className="text-[11px] sm:text-xs font-semibold text-white truncate">
               {user?.displayName}
             </p>
             <p className="text-[11px] sm:text-xs text-gray-400 truncate">{user?.email}</p>
           </div>
 
-          <nav className="flex lg:flex-col gap-1.5 overflow-x-auto no-scrollbar pb-1 lg:pb-0 -mx-3 px-3 sm:-mx-6 sm:px-6 lg:mx-0 lg:px-0">
+          <nav
+            aria-label="Dashboard navigation"
+            className="flex lg:flex-col gap-1.5 overflow-x-auto no-scrollbar pb-1 lg:pb-0 -mx-3 px-3 sm:-mx-6 sm:px-6 lg:mx-0 lg:px-0"
+          >
             {tabs.map((tab) => {
               const active = activeTab === tab.id;
               return (
@@ -120,7 +129,7 @@ export function DashboardShell({
                   type="button"
                   aria-current={active ? "page" : undefined}
                   onClick={() => onTabChange(tab.id)}
-                  className={`flex items-center justify-between gap-2 whitespace-nowrap shrink-0 px-3 py-1.5 sm:px-3.5 sm:py-2.5 rounded-lg sm:rounded-xl text-[11px] sm:text-sm font-medium border transition cursor-pointer ${
+                  className={`flex items-center justify-between gap-2 whitespace-nowrap shrink-0 min-h-[40px] px-3 py-1.5 sm:px-3.5 sm:py-2.5 rounded-lg sm:rounded-xl text-[11px] sm:text-sm font-medium border transition cursor-pointer ${
                     active
                       ? "border-violet-500/60 bg-violet-600/20 text-white"
                       : "border-transparent text-gray-400 hover:text-white hover:bg-white/[0.04]"

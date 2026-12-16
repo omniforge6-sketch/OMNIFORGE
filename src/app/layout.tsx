@@ -1,6 +1,13 @@
+import type React from "react";
 import type { Metadata, Viewport } from "next";
 import { Inter, JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import { AuthProvider } from "@/context/AuthContext";
+import { ThemeRuntimeSync } from "@/components/ThemeRuntimeSync";
+import {
+  DEFAULT_SITE_THEME,
+  themeToCssVariables,
+} from "@/lib/design-studio/theme-presets";
+import { getSiteSettings } from "@/lib/firestore-data";
 import "./globals.css";
 
 const inter = Inter({
@@ -32,22 +39,30 @@ export const metadata: Metadata = {
     "Dynamic multi-service creative and engineering startup platform powered by Firebase, Cloudinary, and Gmail SMTP.",
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const settings = await getSiteSettings().catch(() => null);
+  const activeTheme = settings?.theme || DEFAULT_SITE_THEME;
+  const themeVars = themeToCssVariables(activeTheme) as React.CSSProperties;
+
   return (
     <html
       lang="en"
+      data-scroll-behavior="smooth"
       suppressHydrationWarning
+      style={themeVars}
       className={`${inter.variable} ${jakarta.variable} ${mono.variable} dark`}
     >
       <body
-        suppressHydrationWarning
-        className="min-h-[100dvh] bg-[#0B0C10] text-gray-100 antialiased overflow-x-clip selection:bg-violet-600/40 selection:text-white"
+        className="min-h-[100dvh] bg-[var(--of-canvas)] text-[var(--of-ink-primary)] antialiased overflow-x-clip selection:bg-violet-600/40 selection:text-white"
       >
-        <AuthProvider>{children}</AuthProvider>
+        <AuthProvider>
+          {children}
+          <ThemeRuntimeSync initialTheme={activeTheme} />
+        </AuthProvider>
       </body>
     </html>
   );

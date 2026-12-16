@@ -19,6 +19,7 @@
     "firebase": "^13.5.0",
     "firebase-admin": "^13.10.0",
     "lucide-react": "^1.90.0",
+    "motion": "^15.0.3",
     "next": "^16.5.1",
     "nodemailer": "^10.6.6",
     "react": "^19.3.1",

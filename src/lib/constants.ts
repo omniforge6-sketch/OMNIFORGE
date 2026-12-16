@@ -1,3 +1,4 @@
+import { DEFAULT_SITE_THEME } from "@/lib/design-studio/theme-presets";
 import type { SiteSettings, SocialLinkItem } from "@/types/domain";
 
 export const DEFAULT_SOCIAL_LINKS: SocialLinkItem[] = [
@@ -58,5 +59,6 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   clientLogos: [],
   socialSectionTitle: "",
   socialLinks: DEFAULT_SOCIAL_LINKS,
+  theme: DEFAULT_SITE_THEME,
   updatedAt: new Date(0).toISOString(),
 };

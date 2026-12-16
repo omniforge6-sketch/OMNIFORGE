@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Building2, MessageSquarePlus, Quote, Star } from "lucide-react";
 import type { ClientLogoItem, FeedbackItem, ProjectItem } from "@/types/domain";
 
@@ -17,6 +17,7 @@ export function FeedbackAndLogosSection({
   feedback,
   onLeaveFeedback,
 }: FeedbackAndLogosSectionProps) {
+  const [brokenLogos, setBrokenLogos] = useState<Record<string, boolean>>({});
   // Combine explicit site client logos with unique client names/logos from projects
   const combinedLogos = useMemo(() => {
     const items: ClientLogoItem[] = [...(clientLogos || [])];
@@ -40,7 +41,7 @@ export function FeedbackAndLogosSection({
   return (
     <section
       id="feedback"
-      className="scroll-mt-14 sm:scroll-mt-20 py-7 sm:py-16 lg:py-20 border-b border-white/[0.06] bg-[#0D0F15]"
+      className="scroll-mt-14 sm:scroll-mt-20 py-7 sm:py-16 lg:py-20 border-b border-[var(--of-hairline)] bg-[var(--of-surface-1)]/60"
     >
       <div className="mx-auto max-w-7xl px-3 sm:px-6 lg:px-8 space-y-7 sm:space-y-16">
         {/* Client Logos Strip */}
@@ -53,14 +54,22 @@ export function FeedbackAndLogosSection({
               {combinedLogos.map((logo) => (
                 <div
                   key={logo.id}
-                  className="flex items-center gap-1.5 sm:gap-2.5 rounded-xl sm:rounded-2xl border border-white/[0.07] bg-[#11131A] px-3 py-1.5 sm:px-5 sm:py-3 text-gray-300 hover:border-violet-500/40 transition"
+                  className="flex items-center gap-1.5 sm:gap-2.5 rounded-xl sm:rounded-2xl border border-[var(--of-hairline)] bg-[var(--of-surface-2)] px-3 py-1.5 sm:px-5 sm:py-3 text-gray-300 hover:border-violet-500/40 transition"
                 >
-                  {logo.logoUrl ? (
+                  {logo.logoUrl && !brokenLogos[logo.logoUrl] ? (
                     <img
                       src={logo.logoUrl}
                       alt={logo.name}
+                      width={110}
+                      height={24}
                       loading="lazy"
                       decoding="async"
+                      onError={() =>
+                        setBrokenLogos((prev) => ({
+                          ...prev,
+                          [logo.logoUrl]: true,
+                        }))
+                      }
                       className="h-4 sm:h-6 w-auto max-w-[85px] sm:max-w-[110px] object-contain"
                     />
                   ) : (
@@ -92,7 +101,7 @@ export function FeedbackAndLogosSection({
             <button
               type="button"
               onClick={onLeaveFeedback}
-              className="inline-flex items-center gap-1.5 sm:gap-2 px-3 py-1.5 sm:px-4 sm:py-2.5 rounded-lg sm:rounded-xl border border-violet-500/40 bg-violet-500/10 hover:bg-violet-500/20 text-[11px] sm:text-sm font-semibold text-violet-200 transition self-start cursor-pointer"
+              className="inline-flex items-center gap-1.5 sm:gap-2 min-h-[38px] px-3 py-1.5 sm:px-4 sm:py-2.5 rounded-lg sm:rounded-xl border border-violet-500/40 bg-violet-500/10 hover:bg-violet-500/20 text-[11px] sm:text-sm font-semibold text-violet-200 transition self-start cursor-pointer"
             >
               <MessageSquarePlus className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
               Post Feedback
@@ -120,10 +129,12 @@ export function FeedbackAndLogosSection({
                     <div className="flex items-center justify-between">
                       <div
                         role="img"
-                        aria-label={`${item.rating} out of 5 stars`}
+                        aria-label={`${Math.min(5, Math.max(0, Math.round(Number(item.rating) || 0)))} out of 5 stars`}
                         className="flex items-center gap-0.5 sm:gap-1"
                       >
-                        {Array.from({ length: item.rating }).map((_, idx) => (
+                        {Array.from({
+                          length: Math.min(5, Math.max(0, Math.round(Number(item.rating) || 0))),
+                        }).map((_, idx) => (
                           <Star
                             key={idx}
                             aria-hidden="true"

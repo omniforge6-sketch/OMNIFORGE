@@ -1,6 +1,5 @@
 "use client";
 
-import React from "react";
 import Link from "next/link";
 import { ArrowUpRight, CheckCircle2, Clock, DollarSign, Layers, Sparkles } from "lucide-react";
 import { ServiceIcon } from "@/components/ServiceIcon";
@@ -99,10 +98,10 @@ export function ServicesShowcase({
                     type="button"
                     aria-pressed={isSelected}
                     onClick={() => handleBentoClick(svc.id)}
-                    className={`${spanClass} group relative overflow-hidden rounded-xl sm:rounded-3xl border text-left p-3 sm:p-6 flex flex-col justify-between transition duration-200 motion-reduce:transition-none cursor-pointer ${
+                    className={`${spanClass} group relative overflow-hidden rounded-xl sm:rounded-3xl border text-left p-3 sm:p-6 flex flex-col justify-between transition duration-200 motion-reduce:transition-none cursor-pointer shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] ${
                       isSelected
-                        ? "border-violet-500/70 bg-[#151824] shadow-[0_0_24px_rgba(124,58,237,0.18)]"
-                        : "border-white/[0.08] bg-[#11131A] hover:border-violet-500/45 hover:bg-[#141722] hover:shadow-[0_12px_36px_rgba(0,0,0,0.35)]"
+                        ? "border-violet-500/70 bg-[var(--of-surface-2)] shadow-[0_0_24px_rgba(124,58,237,0.18)]"
+                        : "border-[var(--of-hairline)] bg-[var(--of-surface-1)] hover:border-white/25 hover:bg-[var(--of-surface-2)] hover:shadow-[0_14px_38px_rgba(0,0,0,0.45)]"
                     }`}
                   >
                     <div className="pointer-events-none absolute -right-12 -top-12 h-36 w-36 rounded-full bg-violet-600/10 blur-2xl group-hover:bg-violet-600/20 transition" />
@@ -151,7 +150,7 @@ export function ServicesShowcase({
       {services.length > 0 && activeService && (
         <section
           id="service-tabs"
-          className="scroll-mt-14 sm:scroll-mt-20 py-7 sm:py-16 lg:py-20 border-b border-white/[0.06] bg-[#0D0F15]"
+          className="scroll-mt-14 sm:scroll-mt-20 py-7 sm:py-16 lg:py-20 border-b border-[var(--of-hairline)] bg-[var(--of-surface-1)]/60"
         >
           <div className="mx-auto max-w-7xl px-3 sm:px-6 lg:px-8">
             <div className="mb-3 sm:mb-8">
@@ -169,7 +168,7 @@ export function ServicesShowcase({
               aria-label="Dynamic services tabs"
               className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar snap-x pb-2 -mx-3 px-3 sm:mx-0 sm:px-0 mb-3.5 sm:mb-8"
             >
-              {services.map((svc) => {
+              {services.map((svc, idx) => {
                 const active = svc.id === activeService.id;
                 return (
                   <button
@@ -178,9 +177,22 @@ export function ServicesShowcase({
                     role="tab"
                     aria-selected={active}
                     aria-controls="service-tabpanel"
+                    tabIndex={active ? 0 : -1}
                     type="button"
                     onClick={() => onSelectService(svc.id)}
-                    className={`inline-flex items-center gap-1.5 sm:gap-2 whitespace-nowrap shrink-0 snap-start px-3 py-1.5 sm:px-4 sm:py-2.5 rounded-xl sm:rounded-2xl text-[11px] sm:text-sm font-semibold border transition cursor-pointer ${
+                    onKeyDown={(e) => {
+                      if (e.key === "ArrowRight") {
+                        e.preventDefault();
+                        const next = services[(idx + 1) % services.length];
+                        if (next) onSelectService(next.id);
+                      } else if (e.key === "ArrowLeft") {
+                        e.preventDefault();
+                        const prev =
+                          services[(idx - 1 + services.length) % services.length];
+                        if (prev) onSelectService(prev.id);
+                      }
+                    }}
+                    className={`inline-flex items-center gap-1.5 sm:gap-2 whitespace-nowrap shrink-0 snap-start min-h-[38px] px-3 py-1.5 sm:px-4 sm:py-2.5 rounded-xl sm:rounded-2xl text-[11px] sm:text-sm font-semibold border transition cursor-pointer ${
                       active
                         ? "border-violet-500 bg-violet-600 text-white shadow-[0_0_20px_rgba(124,58,237,0.4)]"
                         : "border-white/10 bg-[#11131A] text-gray-400 hover:text-white hover:border-white/25"
@@ -234,7 +246,7 @@ export function ServicesShowcase({
                     <p className="text-[10px] sm:text-xs font-mono uppercase tracking-wider text-gray-400 mb-2 sm:mb-3">
                       Core Deliverables
                     </p>
-                    <div className="grid grid-cols-2 gap-2 sm:gap-2.5">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-2.5">
                       {activeService.deliverables.map((item, index) => (
                         <div
                           key={`${activeService.id}-deliv-${index}`}
@@ -271,6 +283,7 @@ export function ServicesShowcase({
                   <div className="overflow-hidden rounded-2xl border border-white/10 bg-black aspect-[4/3]">
                     {activeService.mediaType === "video" ? (
                       <video
+                        key={activeService.mediaUrl}
                         src={activeService.mediaUrl}
                         controls
                         muted

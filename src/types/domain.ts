@@ -21,6 +21,8 @@ export interface AppUser {
   lastLoginAt: string;
 }
 
+export type CatalogApprovalStatus = "pending" | "approved" | "rejected";
+
 export type BentoSpan = "wide" | "tall" | "standard";
 
 export interface ServiceItem {
@@ -39,6 +41,13 @@ export interface ServiceItem {
   mediaType: "image" | "video";
   order: number;
   published: boolean;
+  approvalStatus?: CatalogApprovalStatus;
+  submittedByEmail?: string;
+  submittedByName?: string;
+  submittedByRole?: UserRole;
+  reviewNote?: string;
+  reviewedByEmail?: string;
+  reviewedAt?: string;
   createdAt: string;
   updatedAt: string;
   createdBy: string;
@@ -78,6 +87,13 @@ export interface ProjectItem {
   liveUrl: string;
   featured: boolean;
   published: boolean;
+  approvalStatus?: CatalogApprovalStatus;
+  submittedByEmail?: string;
+  submittedByName?: string;
+  submittedByRole?: UserRole;
+  reviewNote?: string;
+  reviewedByEmail?: string;
+  reviewedAt?: string;
   assignedMemberEmails: string[];
   status: ProjectStatus;
   progressNotes: ProjectProgressNote[];
@@ -111,8 +127,19 @@ export type LeadStatus =
   | "completed"
   | "archived";
 
+export type RequestType = "existing_project" | "custom";
+
+export type LeadWorkMode =
+  | "unassigned"
+  | "admin_direct"
+  | "assigned_admin"
+  | "team_members";
+
 export interface LeadItem {
   id: string;
+  requestType?: RequestType;
+  referenceProjectId?: string;
+  referenceProjectTitle?: string;
   clientName: string;
   clientEmail: string;
   clientPhone: string;
@@ -123,6 +150,8 @@ export interface LeadItem {
   timeline: string;
   requirements: string;
   status: LeadStatus;
+  workMode?: LeadWorkMode;
+  assignedAdminEmails?: string[];
   assignedMemberEmails: string[];
   internalNotes: string;
   emailNotificationSent: boolean;
@@ -130,6 +159,65 @@ export interface LeadItem {
   clientUid?: string;
   createdAt: string;
   updatedAt: string;
+}
+
+export type DeliverableStatus =
+  | "pending_verification"
+  | "verified"
+  | "sent_to_client"
+  | "revision_requested";
+
+export interface DeliverableArtifact {
+  url: string;
+  label?: string;
+  type: "image" | "video" | "link" | "file";
+}
+
+export interface DeliverableSubmission {
+  id: string;
+  targetType: "lead" | "project";
+  targetId: string;
+  targetTitle: string;
+  clientEmail: string;
+  clientName: string;
+  assignedMemberEmails?: string[];
+  submittedByEmail: string;
+  submittedByName: string;
+  submittedByRole: UserRole;
+  summary: string;
+  artifactUrls: DeliverableArtifact[];
+  liveUrl?: string;
+  status: DeliverableStatus;
+  adminReviewNote?: string;
+  verifiedByEmail?: string;
+  verifiedAt?: string;
+  sentToClientAt?: string;
+  sentByEmail?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type ProjectMessageKind = "chat" | "verified_delivery" | "system";
+
+export interface ProjectMessageItem {
+  id: string;
+  threadId: string;
+  targetType: "lead" | "project";
+  targetId: string;
+  targetTitle: string;
+  clientEmail: string;
+  assignedAdminEmails: string[];
+  assignedMemberEmails: string[];
+  senderUid: string;
+  senderEmail: string;
+  senderName: string;
+  senderRole: UserRole;
+  kind: ProjectMessageKind;
+  text: string;
+  attachmentUrl?: string;
+  attachmentType?: "image" | "video" | "link" | "file";
+  deliverableId?: string;
+  createdAt: string;
 }
 
 export interface ClientLogoItem {
@@ -162,6 +250,22 @@ export interface SocialLinkItem {
   isPlaceholder?: boolean;
 }
 
+export type ThemeRadiusScale = "sharp" | "rounded" | "pill";
+
+export interface SiteThemeConfig {
+  presetId: string;
+  canvasBg: string;
+  surfaceBg: string;
+  surfaceAltBg: string;
+  borderColor: string;
+  accentColor: string;
+  accentHoverColor: string;
+  textPrimary: string;
+  textMuted: string;
+  radiusScale: ThemeRadiusScale;
+  updatedAt?: string;
+}
+
 export interface SiteSettings {
   brandName: string;
   brandLogoUrl?: string;
@@ -175,6 +279,7 @@ export interface SiteSettings {
   clientLogos: ClientLogoItem[];
   socialSectionTitle?: string;
   socialLinks?: SocialLinkItem[];
+  theme?: SiteThemeConfig;
   updatedAt: string;
 }
 
@@ -199,6 +304,13 @@ export interface ProductItem {
   specs: string[];
   featured: boolean;
   published: boolean;
+  approvalStatus?: CatalogApprovalStatus;
+  submittedByEmail?: string;
+  submittedByName?: string;
+  submittedByRole?: UserRole;
+  reviewNote?: string;
+  reviewedByEmail?: string;
+  reviewedAt?: string;
   order: number;
   createdAt: string;
   updatedAt: string;
@@ -248,4 +360,25 @@ export interface BroadcastItem {
   status: "sent" | "partial" | "failed";
   error?: string;
   createdAt: string;
+}
+
+export type AdminNotificationTarget = "service" | "product" | "project";
+
+export interface AdminNotificationItem {
+  id: string;
+  type: "member_submission";
+  itemType: AdminNotificationTarget;
+  itemId: string;
+  itemTitle: string;
+  category: string;
+  summary?: string;
+  submittedByEmail: string;
+  submittedByName: string;
+  status: "unread" | "read" | "resolved" | "rejected";
+  emailNotificationSent?: boolean;
+  emailNotificationError?: string;
+  createdAt: string;
+  updatedAt: string;
+  resolvedByEmail?: string;
+  resolvedAt?: string;
 }

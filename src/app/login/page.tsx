@@ -6,20 +6,32 @@ import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   ArrowLeft,
-  Eye,
-  EyeOff,
-  Loader2,
-  Lock,
+  CheckCircle2,
+  KeyRound,
+  Link2,
   Mail,
-  User,
+  RotateCcw,
 } from "lucide-react";
-import { getPostLoginPathForRole, useAuth } from "@/context/AuthContext";
+import { Button } from "@/components/ui/Button";
+import {
+  AccountLinkRequiredError,
+  getPostLoginPathForRole,
+  useAuth,
+} from "@/context/AuthContext";
 
 function getSafeNextPath(): string | null {
   if (typeof window === "undefined") return null;
   const raw = new URLSearchParams(window.location.search).get("next");
-  if (!raw || !raw.startsWith("/") || raw.startsWith("//")) return null;
-  return raw;
+  if (!raw || !raw.startsWith("/") || raw.startsWith("//") || raw.startsWith("/\\")) {
+    return null;
+  }
+  try {
+    const resolved = new URL(raw, window.location.origin);
+    if (resolved.origin !== window.location.origin) return null;
+    return `${resolved.pathname}${resolved.search}${resolved.hash}`;
+  } catch {
+    return null;
+  }
 }
 
 export default function LoginPage() {
@@ -27,40 +39,90 @@ export default function LoginPage() {
     user,
     loading,
     firebaseConfigured,
-    signInWithEmail,
-    signUpWithEmail,
+    pendingLink,
+    clearPendingLink,
+    requestEmailOtp,
+    verifyEmailOtp,
     signInWithGoogle,
   } = useAuth();
   const router = useRouter();
 
-  const [mode, setMode] = useState<"signin" | "signup">("signin");
-  const [name, setName] = useState("");
+  const [step, setStep] = useState<"email" | "otp">("email");
   const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
+  const [otp, setOtp] = useState("");
+  const [resendIn, setResendIn] = useState(0);
+  const [otpSecondsLeft, setOtpSecondsLeft] = useState(0);
+  const [sendingOtp, setSendingOtp] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [infoBanner, setInfoBanner] = useState("");
   const [error, setError] = useState("");
 
   useEffect(() => {
-    if (!loading && user) {
+    if (!loading && user && !submitting && !sendingOtp && !pendingLink) {
       router.replace(getSafeNextPath() || getPostLoginPathForRole(user.role));
     }
-  }, [user, loading, router]);
+  }, [user, loading, submitting, sendingOtp, pendingLink, router]);
 
-  async function handleSubmit(e: React.FormEvent) {
+  const otpTimerActive = step === "otp" && (resendIn > 0 || otpSecondsLeft > 0);
+
+  useEffect(() => {
+    if (!otpTimerActive) return;
+    const timer = setInterval(() => {
+      setResendIn((prev) => (prev > 1 ? prev - 1 : 0));
+      setOtpSecondsLeft((prev) => (prev > 1 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [otpTimerActive]);
+
+  async function sendCode() {
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail || !cleanEmail.includes("@")) {
+      setError("Please enter a valid email address.");
+      return;
+    }
+    setSendingOtp(true);
+    setError("");
+    setInfoBanner("");
+
+    try {
+      const result = await requestEmailOtp(cleanEmail);
+      const validSeconds = result.expiresInSeconds ?? 30;
+      setEmail(cleanEmail);
+      setStep("otp");
+      setOtp("");
+      setResendIn(result.retryAfterSeconds ?? 30);
+      setOtpSecondsLeft(validSeconds);
+      setInfoBanner(
+        `We sent a 6-digit login OTP to ${cleanEmail}. Valid for ${validSeconds} seconds.`
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to send OTP.");
+    } finally {
+      setSendingOtp(false);
+    }
+  }
+
+  async function handleOtpSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (step === "email") {
+      await sendCode();
+      return;
+    }
+
+    const cleanOtp = otp.replace(/\s+/g, "").trim();
+    if (!/^\d{6}$/.test(cleanOtp)) {
+      setError("Please enter the 6-digit code sent to your email.");
+      return;
+    }
+
     setSubmitting(true);
     setError("");
 
     try {
-      const result =
-        mode === "signin"
-          ? await signInWithEmail(email, password)
-          : await signUpWithEmail(name, email, password);
-
+      const result = await verifyEmailOtp(email, cleanOtp);
       router.replace(getSafeNextPath() || result.redirectTo);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Authentication failed.");
+      setError(err instanceof Error ? err.message : "OTP verification failed.");
     } finally {
       setSubmitting(false);
     }
@@ -69,11 +131,19 @@ export default function LoginPage() {
   async function handleGoogle() {
     setSubmitting(true);
     setError("");
+    setInfoBanner("");
 
     try {
       const result = await signInWithGoogle();
       router.replace(getSafeNextPath() || result.redirectTo);
     } catch (err) {
+      if (err instanceof AccountLinkRequiredError) {
+        setEmail(err.pendingLink.email);
+        setStep("email");
+        setOtp("");
+        setError("");
+        return;
+      }
       const msg = err instanceof Error ? err.message : "Google Sign-In failed.";
       if (msg.includes("auth/operation-not-allowed")) {
         setError(
@@ -102,7 +172,7 @@ export default function LoginPage() {
           href="/"
           className="inline-flex items-center gap-2 text-xs text-gray-400 hover:text-white transition"
         >
-          <ArrowLeft className="w-3.5 h-3.5" />
+          <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
           Back to Showcase
         </Link>
 
@@ -113,6 +183,8 @@ export default function LoginPage() {
                 <img
                   src="/logo-mark.png"
                   alt="OMNIFORGE"
+                  width={44}
+                  height={44}
                   className="w-full h-full object-cover"
                 />
               </div>
@@ -126,18 +198,18 @@ export default function LoginPage() {
               </div>
             </div>
             <h1 className="font-display text-2xl font-bold text-white pt-1">
-              {mode === "signin" ? "Sign in to your portal" : "Create your account"}
+              Sign in or get started
             </h1>
             <p className="text-xs sm:text-sm text-gray-400">
-              Clients go straight to our Services showcase (with Settings to track
-              requests); Team Members and Admins route to their workspaces.
+              Sign up directly with Google, or enter your email ID to receive a one-time
+              verification code (OTP).
             </p>
           </div>
 
           {!firebaseConfigured && (
             <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 text-xs text-amber-200 space-y-2">
               <div className="flex items-center gap-2 font-semibold">
-                <AlertTriangle className="w-4 h-4 shrink-0" />
+                <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
                 Firebase Client SDK not configured yet
               </div>
               <p className="text-amber-200/80">
@@ -147,6 +219,33 @@ export default function LoginPage() {
                   /setup
                 </Link>{" "}
                 to claim the first Admin account.
+              </p>
+            </div>
+          )}
+
+          {pendingLink && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="rounded-2xl border border-violet-500/45 bg-violet-600/15 p-4 text-xs text-violet-100 space-y-2"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 font-semibold text-white">
+                  <Link2 className="w-4 h-4 text-violet-300" aria-hidden="true" />
+                  Verify Email OTP to Link Google
+                </span>
+                <button
+                  type="button"
+                  onClick={clearPendingLink}
+                  className="text-[11px] text-gray-300 hover:text-white underline cursor-pointer"
+                >
+                  Cancel
+                </button>
+              </div>
+              <p className="text-gray-200 leading-relaxed">
+                An account for <strong className="text-white">{pendingLink.email}</strong>{" "}
+                already exists. Verify via Email OTP below to sign in and connect Google
+                to your single account automatically.
               </p>
             </div>
           )}
@@ -161,154 +260,23 @@ export default function LoginPage() {
             </div>
           )}
 
-          <div className="grid grid-cols-2 rounded-xl border border-white/10 bg-[#0B0C10] p-1">
-            <button
-              type="button"
-              aria-pressed={mode === "signin"}
-              onClick={() => {
-                setMode("signin");
-                setError("");
-              }}
-              className={`py-2 rounded-lg text-xs font-semibold transition cursor-pointer ${
-                mode === "signin"
-                  ? "bg-violet-600 text-white"
-                  : "text-gray-400 hover:text-white"
-              }`}
+          {infoBanner && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-300 flex items-start gap-2"
             >
-              Sign In
-            </button>
-            <button
-              type="button"
-              aria-pressed={mode === "signup"}
-              onClick={() => {
-                setMode("signup");
-                setError("");
-              }}
-              className={`py-2 rounded-lg text-xs font-semibold transition cursor-pointer ${
-                mode === "signup"
-                  ? "bg-violet-600 text-white"
-                  : "text-gray-400 hover:text-white"
-              }`}
-            >
-              Create Account
-            </button>
-          </div>
-
-          <form onSubmit={handleSubmit} className="space-y-4">
-            {mode === "signup" && (
-              <div>
-                <label
-                  htmlFor="auth-full-name"
-                  className="block text-xs font-medium text-gray-300 mb-1.5"
-                >
-                  Full Name
-                </label>
-                <div className="relative">
-                  <User
-                    className="w-4 h-4 text-gray-400 absolute left-3.5 top-3"
-                    aria-hidden="true"
-                  />
-                  <input
-                    id="auth-full-name"
-                    type="text"
-                    required
-                    autoComplete="name"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="Alex Rivera"
-                    className="w-full rounded-xl border border-white/10 bg-[#0B0C10] pl-10 pr-3.5 py-2.5 text-sm text-white placeholder:text-gray-500 focus:border-violet-500 focus:outline-none"
-                  />
-                </div>
-              </div>
-            )}
-
-            <div>
-              <label
-                htmlFor="auth-email"
-                className="block text-xs font-medium text-gray-300 mb-1.5"
-              >
-                Email Address
-              </label>
-              <div className="relative">
-                <Mail
-                  className="w-4 h-4 text-gray-400 absolute left-3.5 top-3"
-                  aria-hidden="true"
-                />
-                <input
-                  id="auth-email"
-                  type="email"
-                  required
-                  autoComplete="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="you@domain.com"
-                  className="w-full rounded-xl border border-white/10 bg-[#0B0C10] pl-10 pr-3.5 py-2.5 text-sm text-white placeholder:text-gray-500 focus:border-violet-500 focus:outline-none"
-                />
-              </div>
+              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+              <span>{infoBanner}</span>
             </div>
+          )}
 
-            <div>
-              <label
-                htmlFor="auth-password"
-                className="block text-xs font-medium text-gray-300 mb-1.5"
-              >
-                Password
-              </label>
-              <div className="relative">
-                <Lock
-                  className="w-4 h-4 text-gray-400 absolute left-3.5 top-3"
-                  aria-hidden="true"
-                />
-                <input
-                  id="auth-password"
-                  type={showPassword ? "text" : "password"}
-                  required
-                  minLength={6}
-                  autoComplete={mode === "signin" ? "current-password" : "new-password"}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Minimum 6 characters"
-                  className="w-full rounded-xl border border-white/10 bg-[#0B0C10] pl-10 pr-11 py-2.5 text-sm text-white placeholder:text-gray-500 focus:border-violet-500 focus:outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((prev) => !prev)}
-                  aria-label={showPassword ? "Hide password" : "Show password"}
-                  aria-pressed={showPassword}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-gray-400 hover:text-white transition cursor-pointer"
-                >
-                  {showPassword ? (
-                    <EyeOff className="w-4 h-4" aria-hidden="true" />
-                  ) : (
-                    <Eye className="w-4 h-4" aria-hidden="true" />
-                  )}
-                </button>
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              disabled={submitting || !firebaseConfigured}
-              className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-sm font-semibold text-white shadow-[0_0_24px_rgba(124,58,237,0.4)] transition disabled:opacity-50 cursor-pointer"
-            >
-              {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
-              {mode === "signin" ? "Sign In with Email" : "Create Account"}
-            </button>
-          </form>
-
-          <div className="relative flex items-center py-1">
-            <div className="flex-grow border-t border-white/10" />
-            <span className="mx-3 text-[11px] uppercase tracking-wider text-gray-500">
-              or
-            </span>
-            <div className="flex-grow border-t border-white/10" />
-          </div>
-
+          {/* Option 1: Direct Sign Up / Login with Google */}
           <button
             type="button"
-            disabled={submitting || !firebaseConfigured}
+            disabled={submitting || sendingOtp || !firebaseConfigured}
             onClick={handleGoogle}
-            className="w-full flex items-center justify-center gap-2.5 py-2.5 rounded-xl border border-white/15 bg-white/[0.04] hover:bg-white/[0.09] text-sm font-medium text-white transition disabled:opacity-50 cursor-pointer"
+            className="w-full flex items-center justify-center gap-2.5 py-3 px-4 rounded-xl border border-white/15 bg-white/[0.06] hover:bg-white/[0.11] text-sm font-semibold text-white shadow-sm transition disabled:opacity-50 cursor-pointer"
           >
             <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
               <path
@@ -328,10 +296,157 @@ export default function LoginPage() {
                 d="M21.1 12.2c0-.6-.1-1.1-.2-1.6H12v3.9h5.5c-.3 1.4-1.1 2.5-2.2 3.3l3 2.4c1.8-1.6 2.8-4.1 2.8-8z"
               />
             </svg>
-            {mode === "signup" ? "Sign up with Google" : "Continue with Google"}
+            Sign up / Continue with Google
           </button>
 
-          <p className="text-center text-[11px] text-gray-500">
+          <div className="relative flex items-center py-0.5">
+            <div className="flex-grow border-t border-white/10" />
+            <span className="mx-3 text-[11px] uppercase tracking-wider text-gray-400">
+              or login with email otp
+            </span>
+            <div className="flex-grow border-t border-white/10" />
+          </div>
+
+          {/* Option 2: Email ID + OTP Login */}
+          <form onSubmit={handleOtpSubmit} className="space-y-4">
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <label
+                  htmlFor="auth-email"
+                  className="block text-xs font-medium text-gray-300"
+                >
+                  Email ID
+                </label>
+                {step === "otp" && (
+                  <button
+                    type="button"
+                    disabled={submitting || sendingOtp}
+                    onClick={() => {
+                      setStep("email");
+                      setOtp("");
+                      setError("");
+                      setInfoBanner("");
+                    }}
+                    className="text-[11px] text-violet-300 hover:text-violet-200 underline cursor-pointer"
+                  >
+                    Change email
+                  </button>
+                )}
+              </div>
+              <div className="relative">
+                <Mail
+                  className="w-4 h-4 text-gray-400 absolute left-3.5 top-3"
+                  aria-hidden="true"
+                />
+                <input
+                  id="auth-email"
+                  type="email"
+                  required
+                  readOnly={step === "otp"}
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    if (error) setError("");
+                  }}
+                  placeholder="you@domain.com"
+                  className={`w-full rounded-xl border border-white/10 bg-[#0B0C10] pl-10 pr-3.5 py-2.5 text-sm text-white placeholder:text-gray-500 focus:border-violet-500 focus:outline-none ${
+                    step === "otp" ? "opacity-75 cursor-not-allowed" : ""
+                  }`}
+                />
+              </div>
+            </div>
+
+            {step === "otp" && (
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label
+                    htmlFor="auth-otp"
+                    className="block text-xs font-medium text-gray-300"
+                  >
+                    6-Digit OTP Code
+                  </label>
+                  <span
+                    className={`text-[11px] tabular-nums font-medium ${
+                      otpSecondsLeft === 0
+                        ? "text-rose-400"
+                        : otpSecondsLeft <= 10
+                          ? "text-amber-300"
+                          : "text-gray-400"
+                    }`}
+                  >
+                    {otpSecondsLeft > 0
+                      ? `Expires in ${otpSecondsLeft}s`
+                      : "Code expired — click Resend OTP"}
+                  </span>
+                </div>
+                <div className="relative">
+                  <KeyRound
+                    className="w-4 h-4 text-violet-400 absolute left-3.5 top-3"
+                    aria-hidden="true"
+                  />
+                  <input
+                    id="auth-otp"
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    maxLength={6}
+                    required
+                    value={otp}
+                    onChange={(e) => {
+                      const digits = e.target.value.replace(/\D/g, "").slice(0, 6);
+                      setOtp(digits);
+                      if (error) setError("");
+                    }}
+                    placeholder="Enter 6-digit OTP"
+                    className="w-full rounded-xl border border-violet-500/40 bg-[#0B0C10] pl-10 pr-3.5 py-2.5 text-base font-mono tracking-[0.35em] text-white placeholder:tracking-normal placeholder:text-sm placeholder:font-sans placeholder:text-gray-500 focus:border-violet-500 focus:outline-none"
+                  />
+                </div>
+              </div>
+            )}
+
+            {step === "email" ? (
+              <Button
+                type="submit"
+                variant="primary"
+                size="md"
+                fullWidth
+                loading={sendingOtp}
+                disabled={submitting || !firebaseConfigured}
+              >
+                Send OTP
+              </Button>
+            ) : (
+              <div className="space-y-2.5">
+                <Button
+                  type="submit"
+                  variant="primary"
+                  size="md"
+                  fullWidth
+                  loading={submitting}
+                  disabled={sendingOtp || !firebaseConfigured || otp.length !== 6}
+                >
+                  Verify OTP &amp; Login
+                </Button>
+
+                <button
+                  type="button"
+                  disabled={resendIn > 0 || sendingOtp || submitting}
+                  onClick={sendCode}
+                  className="w-full inline-flex items-center justify-center gap-1.5 py-2 rounded-xl border border-white/10 bg-[#0B0C10] hover:border-white/25 text-xs text-gray-300 hover:text-white transition disabled:opacity-50 cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                  {resendIn > 0
+                    ? `Resend OTP in ${resendIn}s`
+                    : sendingOtp
+                      ? "Sending new OTP..."
+                      : "Resend OTP"}
+                </button>
+              </div>
+            )}
+          </form>
+
+          <p className="text-center text-[11px] text-gray-400">
             Setting up a fresh deployment?{" "}
             <Link href="/setup" className="text-violet-400 hover:text-violet-300">
               Open Setup Checklist

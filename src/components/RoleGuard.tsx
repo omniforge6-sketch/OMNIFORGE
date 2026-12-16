@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect } from "react";
+import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, ShieldAlert } from "lucide-react";
 import Link from "next/link";
@@ -15,6 +15,7 @@ interface RoleGuardProps {
 export function RoleGuard({ allowedRoles, children }: RoleGuardProps) {
   const { user, loading } = useAuth();
   const router = useRouter();
+  const allowedKey = allowedRoles.join(",");
 
   useEffect(() => {
     if (loading) return;
@@ -30,10 +31,11 @@ export function RoleGuard({ allowedRoles, children }: RoleGuardProps) {
       router.replace(`/login${nextParam}`);
       return;
     }
-    if (!allowedRoles.includes(user.role)) {
+    const allowed = allowedKey.split(",") as UserRole[];
+    if (!allowed.includes(user.role)) {
       router.replace(getDashboardPathForRole(user.role));
     }
-  }, [user, loading, allowedRoles, router]);
+  }, [user, loading, allowedKey, router]);
 
   if (loading) {
     return (
@@ -48,7 +50,7 @@ export function RoleGuard({ allowedRoles, children }: RoleGuardProps) {
 
   if (!user) {
     return (
-      <div className="min-h-screen bg-[#0B0C10] flex flex-col items-center justify-center gap-4 px-6 text-center">
+      <div className="min-h-[100dvh] bg-[#0B0C10] flex flex-col items-center justify-center gap-4 px-6 text-center">
         <ShieldAlert className="w-10 h-10 text-violet-400" />
         <h2 className="text-xl font-semibold text-white">Authentication Required</h2>
         <p className="text-sm text-gray-400 max-w-md">
@@ -66,7 +68,7 @@ export function RoleGuard({ allowedRoles, children }: RoleGuardProps) {
 
   if (!allowedRoles.includes(user.role)) {
     return (
-      <div className="min-h-screen bg-[#0B0C10] flex flex-col items-center justify-center gap-4 px-6 text-center">
+      <div className="min-h-[100dvh] bg-[#0B0C10] flex flex-col items-center justify-center gap-4 px-6 text-center">
         <ShieldAlert className="w-10 h-10 text-amber-400" />
         <h2 className="text-xl font-semibold text-white">Redirecting to Your Portal</h2>
         <p className="text-sm text-gray-400 max-w-md">

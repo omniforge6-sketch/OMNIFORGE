@@ -3,10 +3,14 @@ import { getAuth, type Auth } from "firebase-admin/auth";
 import {
   getFirestore,
   initializeFirestore,
+  type DocumentData,
   type Firestore,
+  type Query,
+  type QuerySnapshot,
 } from "firebase-admin/firestore";
 import { cookies } from "next/headers";
 import { NextResponse, type NextRequest } from "next/server";
+import { isValidEmailAddress } from "@/lib/validation";
 import type { RoleAssignment, UserRole } from "@/types/domain";
 
 export const SESSION_COOKIE_NAME = "omniforge_session";
@@ -39,14 +43,26 @@ function parseServiceAccount(): ServiceAccount | null {
       const parsed = rawJson.startsWith("{")
         ? JSON.parse(rawJson)
         : JSON.parse(Buffer.from(rawJson, "base64").toString("utf8"));
-      return {
-        projectId: parsed.project_id || parsed.projectId,
-        clientEmail: parsed.client_email || parsed.clientEmail,
-        privateKey: String(parsed.private_key || parsed.privateKey || "").replace(
-          /\\n/g,
-          "\n"
-        ),
-      };
+      const projectId = String(parsed?.project_id || parsed?.projectId || "").trim();
+      const clientEmail = String(
+        parsed?.client_email || parsed?.clientEmail || ""
+      ).trim();
+      const privateKey = String(
+        parsed?.private_key || parsed?.privateKey || ""
+      )
+        .replace(/\\n/g, "\n")
+        .trim();
+      if (
+        !projectId ||
+        !clientEmail ||
+        !privateKey ||
+        projectId === "your_project_id" ||
+        clientEmail.includes("xxxxx") ||
+        privateKey.includes("YOUR_PRIVATE_KEY_HERE")
+      ) {
+        return null;
+      }
+      return { projectId, clientEmail, privateKey };
     } catch {
       return null;
     }
@@ -61,6 +77,7 @@ function parseServiceAccount(): ServiceAccount | null {
     clientEmail &&
     privateKey &&
     projectId !== "your_project_id" &&
+    !clientEmail.includes("xxxxx") &&
     !privateKey.includes("YOUR_PRIVATE_KEY_HERE")
   ) {
     return {
@@ -110,21 +127,66 @@ export function getAdminAuth(): Auth | null {
   }
 }
 
-let cachedAdminDb: Firestore | null = null;
+const globalForAdmin = globalThis as typeof globalThis & {
+  __omniforgeAdminDb?: Firestore;
+  __omniforgeAdminDbConfigured?: boolean;
+};
 
 export function getAdminDb(): Firestore | null {
-  if (cachedAdminDb) return cachedAdminDb;
+  if (globalForAdmin.__omniforgeAdminDb) return globalForAdmin.__omniforgeAdminDb;
   try {
     const app = getAdminApp();
     if (!app) return null;
+    let db: Firestore;
     try {
-      cachedAdminDb = initializeFirestore(app, { preferRest: true });
+      db = initializeFirestore(app, { preferRest: true });
     } catch {
-      cachedAdminDb = getFirestore(app);
+      db = getFirestore(app);
     }
-    return cachedAdminDb;
+    if (!globalForAdmin.__omniforgeAdminDbConfigured) {
+      try {
+        db.settings({ ignoreUndefinedProperties: true });
+        globalForAdmin.__omniforgeAdminDbConfigured = true;
+      } catch {
+        globalForAdmin.__omniforgeAdminDbConfigured = true;
+      }
+    }
+    globalForAdmin.__omniforgeAdminDb = db;
+    return db;
   } catch {
     return null;
+  }
+}
+
+function isMissingIndexError(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const record = err as { code?: unknown; message?: unknown };
+  const codeStr = String(record.code ?? "").toLowerCase();
+  const msg = String(record.message ?? "").toLowerCase();
+  return (
+    record.code === 9 ||
+    codeStr === "failed-precondition" ||
+    codeStr === "failed_precondition" ||
+    msg.includes("requires an index") ||
+    msg.includes("failed_precondition")
+  );
+}
+
+/**
+ * Executes a composite-indexed query and falls back to an unordered query
+ * when Firestore composite indexes are not yet built/deployed.
+ */
+export async function getQueryWithIndexFallback<T extends DocumentData = DocumentData>(
+  indexedQuery: Query<T>,
+  fallbackQuery: Query<T>
+): Promise<QuerySnapshot<T>> {
+  try {
+    return await indexedQuery.get();
+  } catch (err) {
+    if (isMissingIndexError(err)) {
+      return await fallbackQuery.get();
+    }
+    throw err;
   }
 }
 
@@ -133,20 +195,27 @@ function getInitialAdminEmails(): string[] {
   return raw
     .split(",")
     .map((item) => normalizeEmail(item))
-    .filter(Boolean);
+    .filter((item) => isValidEmailAddress(item));
+}
+
+export async function hasAnyAdminInDbStrict(): Promise<boolean> {
+  const db = getAdminDb();
+  if (!db) {
+    throw new Error("Firestore Admin DB unavailable.");
+  }
+  const snapshot = await db
+    .collection("role_assignments")
+    .where("role", "==", "admin")
+    .where("active", "==", true)
+    .select("role")
+    .limit(1)
+    .get();
+  return !snapshot.empty;
 }
 
 export async function hasAnyAdminInDb(): Promise<boolean> {
   try {
-    const db = getAdminDb();
-    if (!db) return false;
-    const snapshot = await db
-      .collection("role_assignments")
-      .where("role", "==", "admin")
-      .where("active", "==", true)
-      .limit(1)
-      .get();
-    return !snapshot.empty;
+    return await hasAnyAdminInDbStrict();
   } catch {
     return false;
   }
@@ -154,18 +223,28 @@ export async function hasAnyAdminInDb(): Promise<boolean> {
 
 export async function resolveRoleForEmail(
   email: string,
-  displayName?: string
+  displayName?: string,
+  options?: { emailVerified?: boolean }
 ): Promise<UserRole> {
   const db = getAdminDb();
   const normalized = normalizeEmail(email);
-  if (!db || !normalized) return "client";
+  if (!db || !isValidEmailAddress(normalized)) return "client";
+
+  // Reject unverified email/password identities from inheriting privileged roles
+  const isVerified = options?.emailVerified !== false;
+  if (!isVerified) {
+    return "client";
+  }
 
   const roleRef = db.collection("role_assignments").doc(normalized);
   const roleSnap = await roleRef.get();
 
   if (roleSnap.exists) {
     const data = roleSnap.data() as RoleAssignment;
-    if (data.active !== false && (data.role === "admin" || data.role === "member" || data.role === "client")) {
+    if (
+      data.active !== false &&
+      (data.role === "admin" || data.role === "member" || data.role === "client")
+    ) {
       return data.role;
     }
     return "client";
@@ -198,6 +277,7 @@ export interface AuthenticatedContext {
   displayName: string;
   photoURL: string;
   role: UserRole;
+  emailVerified: boolean;
   isNewUser?: boolean;
 }
 
@@ -206,11 +286,15 @@ export async function syncUserProfileAndRole(params: {
   email: string;
   displayName?: string;
   photoURL?: string;
+  emailVerified?: boolean;
 }): Promise<AuthenticatedContext> {
   const db = getAdminDb();
   const auth = getAdminAuth();
   const normalized = normalizeEmail(params.email);
-  const role = await resolveRoleForEmail(normalized, params.displayName);
+  const emailVerified = params.emailVerified !== false;
+  const role = await resolveRoleForEmail(normalized, params.displayName, {
+    emailVerified,
+  });
   const now = new Date().toISOString();
   let isNewUser = false;
 
@@ -221,7 +305,7 @@ export async function syncUserProfileAndRole(params: {
       const existingData = existing.exists
         ? (existing.data() as Record<string, unknown>)
         : null;
-      isNewUser = !existing.exists && !existingData?.welcomeEmailSent;
+      isNewUser = existingData?.welcomeEmailSent !== true;
 
       tx.set(
         userRef,
@@ -242,7 +326,11 @@ export async function syncUserProfileAndRole(params: {
 
   if (auth) {
     try {
-      await auth.setCustomUserClaims(params.uid, { role });
+      const userRecord = await auth.getUser(params.uid);
+      const existingClaims = userRecord.customClaims || {};
+      if (existingClaims.role !== role) {
+        await auth.setCustomUserClaims(params.uid, { ...existingClaims, role });
+      }
     } catch {
       // Non-fatal if user claims cannot be updated synchronously
     }
@@ -254,7 +342,47 @@ export async function syncUserProfileAndRole(params: {
     displayName: params.displayName || normalized.split("@")[0],
     photoURL: params.photoURL || "",
     role,
+    emailVerified,
     isNewUser,
+  };
+}
+
+async function resolveAuthContextFromToken(
+  auth: ReturnType<typeof getAdminAuth>,
+  decoded: {
+    uid: string;
+    email?: string;
+    email_verified?: boolean;
+    name?: string;
+    picture?: string;
+  }
+): Promise<AuthenticatedContext | null> {
+  if (!auth) return null;
+  const userRecord = decoded.email
+    ? null
+    : await auth.getUser(decoded.uid).catch(() => null);
+  const resolvedEmail = decoded.email || userRecord?.email || "";
+  if (!resolvedEmail) return null;
+
+  const emailVerified = decoded.email
+    ? decoded.email_verified === true
+    : userRecord?.emailVerified === true;
+  const resolvedName =
+    decoded.name ||
+    userRecord?.displayName ||
+    normalizeEmail(resolvedEmail).split("@")[0];
+  const resolvedPhoto = decoded.picture || userRecord?.photoURL || "";
+  const role = await resolveRoleForEmail(resolvedEmail, resolvedName, {
+    emailVerified,
+  });
+
+  return {
+    uid: decoded.uid,
+    email: normalizeEmail(resolvedEmail),
+    displayName: resolvedName,
+    photoURL: resolvedPhoto,
+    role,
+    emailVerified,
   };
 }
 
@@ -272,34 +400,23 @@ export async function verifyAuthFromRequest(
     }
   }
 
-  try {
-    if (idToken) {
-      const decoded = await auth.verifyIdToken(idToken);
-      if (!decoded.email) return null;
-      const role = await resolveRoleForEmail(decoded.email, decoded.name);
-      return {
-        uid: decoded.uid,
-        email: normalizeEmail(decoded.email),
-        displayName: decoded.name || normalizeEmail(decoded.email).split("@")[0],
-        photoURL: decoded.picture || "",
-        role,
-      };
+  if (idToken) {
+    try {
+      const decoded = await auth.verifyIdToken(idToken, true);
+      const context = await resolveAuthContextFromToken(auth, decoded);
+      if (context) return context;
+    } catch {
+      // Fall through to verify HTTP-only session cookie if present
     }
+  }
 
+  try {
     const cookieStore = req ? req.cookies : await cookies();
     const sessionCookie = cookieStore.get(SESSION_COOKIE_NAME)?.value;
     if (!sessionCookie) return null;
 
     const decoded = await auth.verifySessionCookie(sessionCookie, true);
-    if (!decoded.email) return null;
-    const role = await resolveRoleForEmail(decoded.email, decoded.name);
-    return {
-      uid: decoded.uid,
-      email: normalizeEmail(decoded.email),
-      displayName: decoded.name || normalizeEmail(decoded.email).split("@")[0],
-      photoURL: decoded.picture || "",
-      role,
-    };
+    return await resolveAuthContextFromToken(auth, decoded);
   } catch {
     return null;
   }

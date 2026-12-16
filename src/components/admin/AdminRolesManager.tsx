@@ -1,7 +1,16 @@
 "use client";
 
-import React, { useMemo, useRef, useState } from "react";
-import { Edit3, Loader2, Save, Shield, Trash2, UserPlus, Users } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
+import {
+  Edit3,
+  RotateCcw,
+  Save,
+  Shield,
+  Trash2,
+  UserPlus,
+  Users,
+} from "lucide-react";
+import { Button } from "@/components/ui/Button";
 import { useAuth } from "@/context/AuthContext";
 import { authFetch } from "@/lib/api-client";
 import type { AppUser, RoleAssignment, UserRole } from "@/types/domain";
@@ -19,16 +28,19 @@ export function AdminRolesManager({
 }: AdminRolesManagerProps) {
   const formRef = useRef<HTMLFormElement>(null);
   const { user: currentUser } = useAuth();
-  const [filterTab, setFilterTab] = useState<"admins" | "members" | "users">(
-    "admins"
-  );
+  const [filterTab, setFilterTab] = useState<
+    "admins" | "members" | "clients" | "users"
+  >("admins");
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
   const [title, setTitle] = useState("");
   const [role, setRole] = useState<UserRole>("member");
   const [saving, setSaving] = useState(false);
+  const [busyEmail, setBusyEmail] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [actionError, setActionError] = useState("");
+  const [actionSuccess, setActionSuccess] = useState("");
 
   const registeredEmailSet = useMemo(
     () => new Set(users.map((u) => u.email.toLowerCase())),
@@ -43,30 +55,35 @@ export function AdminRolesManager({
     () => assignments.filter((a) => a.role === "member"),
     [assignments]
   );
+  const clientList = useMemo(
+    () => assignments.filter((a) => a.role === "client"),
+    [assignments]
+  );
 
   async function handleAddOrUpdate(e: React.FormEvent) {
     e.preventDefault();
     setSaving(true);
     setError("");
     setSuccess("");
+    setActionError("");
+    setActionSuccess("");
 
     try {
+      const normalized = email.trim().toLowerCase();
       const res = await authFetch("/api/admin/roles", {
         method: "POST",
         body: JSON.stringify({
-          email,
-          name,
-          title,
+          email: normalized,
+          name: name.trim(),
+          title: title.trim(),
           role,
           active: true,
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "Failed to update role.");
 
-      setSuccess(
-        `${email.toLowerCase()} saved as ${role.toUpperCase()} in Firestore.`
-      );
+      setSuccess(`${normalized} saved as ${role.toUpperCase()} in Firestore.`);
       setEmail("");
       setName("");
       setTitle("");
@@ -83,19 +100,28 @@ export function AdminRolesManager({
     nextRole: UserRole,
     active = true
   ) {
-    setError("");
-    setSuccess("");
-    const res = await authFetch("/api/admin/roles", {
-      method: "POST",
-      body: JSON.stringify({ email: targetEmail, role: nextRole, active }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      setError(data.error || "Unable to update role.");
-      return;
+    const normalized = targetEmail.trim().toLowerCase();
+    setBusyEmail(normalized);
+    setActionError("");
+    setActionSuccess("");
+    try {
+      const res = await authFetch("/api/admin/roles", {
+        method: "POST",
+        body: JSON.stringify({ email: normalized, role: nextRole, active }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || "Unable to update role.");
+      }
+      setActionSuccess(
+        `Updated ${normalized} to ${nextRole.toUpperCase()}${active ? "" : " (revoked)"}.`
+      );
+      await onRefresh();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Unable to update role.");
+    } finally {
+      setBusyEmail(null);
     }
-    setSuccess(`Updated ${targetEmail} to ${nextRole.toUpperCase()}.`);
-    await onRefresh();
   }
 
   function startEditAssignment(entry: RoleAssignment) {
@@ -118,21 +144,36 @@ export function AdminRolesManager({
     ) {
       return;
     }
-    setError("");
-    const res = await authFetch(
-      `/api/admin/roles?email=${encodeURIComponent(targetEmail)}`,
-      { method: "DELETE" }
-    );
-    const data = await res.json();
-    if (!res.ok) {
-      setError(data.error || "Unable to delete role entry.");
-      return;
+    const normalized = targetEmail.trim().toLowerCase();
+    setBusyEmail(normalized);
+    setActionError("");
+    setActionSuccess("");
+    try {
+      const res = await authFetch(
+        `/api/admin/roles?email=${encodeURIComponent(normalized)}`,
+        { method: "DELETE" }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || "Unable to delete role entry.");
+      }
+      setActionSuccess(`Removed ${normalized} from role list.`);
+      await onRefresh();
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : "Unable to delete role entry."
+      );
+    } finally {
+      setBusyEmail(null);
     }
-    await onRefresh();
   }
 
   const displayedAssignments =
-    filterTab === "admins" ? adminList : memberList;
+    filterTab === "admins"
+      ? adminList
+      : filterTab === "members"
+        ? memberList
+        : clientList;
 
   return (
     <div className="space-y-6">
@@ -173,8 +214,11 @@ export function AdminRolesManager({
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           <div>
-            <label className="block text-xs text-gray-300 mb-1">Email Address *</label>
+            <label htmlFor="rbac-email" className="block text-xs text-gray-300 mb-1">
+              Email Address *
+            </label>
             <input
+              id="rbac-email"
               type="email"
               required
               value={email}
@@ -184,8 +228,11 @@ export function AdminRolesManager({
             />
           </div>
           <div>
-            <label className="block text-xs text-gray-300 mb-1">Role *</label>
+            <label htmlFor="rbac-role" className="block text-xs text-gray-300 mb-1">
+              Role *
+            </label>
             <select
+              id="rbac-role"
               value={role}
               onChange={(e) => setRole(e.target.value as UserRole)}
               className="w-full rounded-xl border border-white/10 bg-[#0B0C10] px-3 py-2 text-sm text-white focus:border-violet-500 focus:outline-none"
@@ -196,8 +243,11 @@ export function AdminRolesManager({
             </select>
           </div>
           <div>
-            <label className="block text-xs text-gray-300 mb-1">Display Name</label>
+            <label htmlFor="rbac-name" className="block text-xs text-gray-300 mb-1">
+              Display Name
+            </label>
             <input
+              id="rbac-name"
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
@@ -206,10 +256,11 @@ export function AdminRolesManager({
             />
           </div>
           <div>
-            <label className="block text-xs text-gray-300 mb-1">
+            <label htmlFor="rbac-title" className="block text-xs text-gray-300 mb-1">
               Specialty / Title
             </label>
             <input
+              id="rbac-title"
               type="text"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
@@ -220,59 +271,72 @@ export function AdminRolesManager({
         </div>
 
         <div className="flex justify-end">
-          <button
+          <Button
             type="submit"
-            disabled={saving}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-xs sm:text-sm font-semibold text-white transition disabled:opacity-50 cursor-pointer"
+            variant="primary"
+            size="md"
+            loading={saving}
           >
-            {saving ? (
-              <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-            ) : (
-              <Save className="w-4 h-4" aria-hidden="true" />
-            )}
+            {!saving && <Save className="w-4 h-4" aria-hidden="true" />}
             Save to Role Database
-          </button>
+          </Button>
         </div>
       </form>
 
       {/* Filter Tabs */}
       <div className="flex flex-wrap gap-2">
-        <button
-          type="button"
+        <Button
+          variant={filterTab === "admins" ? "primary" : "secondary"}
+          size="xs"
           onClick={() => setFilterTab("admins")}
-          className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer ${
-            filterTab === "admins"
-              ? "border-violet-500 bg-violet-600/20 text-white"
-              : "border-white/10 bg-[#11131A] text-gray-400 hover:text-white"
-          }`}
         >
-          <Shield className="w-3.5 h-3.5 text-violet-400" />
+          <Shield className="w-3.5 h-3.5 text-violet-300" aria-hidden="true" />
           Admin List ({adminList.length})
-        </button>
-        <button
-          type="button"
+        </Button>
+        <Button
+          variant={filterTab === "members" ? "primary" : "secondary"}
+          size="xs"
           onClick={() => setFilterTab("members")}
-          className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer ${
-            filterTab === "members"
-              ? "border-cyan-500 bg-cyan-500/15 text-white"
-              : "border-white/10 bg-[#11131A] text-gray-400 hover:text-white"
-          }`}
         >
-          <Users className="w-3.5 h-3.5 text-cyan-400" />
+          <Users className="w-3.5 h-3.5 text-cyan-300" aria-hidden="true" />
           Member List ({memberList.length})
-        </button>
-        <button
-          type="button"
+        </Button>
+        {clientList.length > 0 && (
+          <Button
+            variant={filterTab === "clients" ? "primary" : "secondary"}
+            size="xs"
+            onClick={() => setFilterTab("clients")}
+          >
+            Client Overrides ({clientList.length})
+          </Button>
+        )}
+        <Button
+          variant={filterTab === "users" ? "primary" : "secondary"}
+          size="xs"
           onClick={() => setFilterTab("users")}
-          className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer ${
-            filterTab === "users"
-              ? "border-emerald-500 bg-emerald-500/15 text-white"
-              : "border-white/10 bg-[#11131A] text-gray-400 hover:text-white"
-          }`}
         >
           All Registered Accounts ({users.length})
-        </button>
+        </Button>
       </div>
+
+      {actionError && (
+        <div
+          role="alert"
+          aria-live="assertive"
+          className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-300"
+        >
+          {actionError}
+        </div>
+      )}
+      {actionSuccess && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-xs text-emerald-300"
+        >
+          {actionSuccess}
+        </div>
+      )}
 
       {filterTab !== "users" ? (
         <div className="space-y-3">
@@ -282,8 +346,10 @@ export function AdminRolesManager({
             </div>
           ) : (
             displayedAssignments.map((entry) => {
-              const isSelf = currentUser?.email === entry.email;
-              const isRegistered = registeredEmailSet.has(entry.email.toLowerCase());
+              const entryEmail = entry.email.toLowerCase();
+              const isSelf = currentUser?.email?.toLowerCase() === entryEmail;
+              const isRegistered = registeredEmailSet.has(entryEmail);
+              const isRowBusy = busyEmail === entryEmail;
 
               return (
                 <div
@@ -309,6 +375,11 @@ export function AdminRolesManager({
                       >
                         {isRegistered ? "Signed In" : "Pre-authorized"}
                       </span>
+                      {!entry.active && (
+                        <span className="rounded-full bg-rose-500/15 border border-rose-500/30 px-2 py-0.5 text-[10px] text-rose-300">
+                          Revoked / Inactive
+                        </span>
+                      )}
                     </div>
                     <p className="text-xs text-gray-400">
                       {entry.name || "Unnamed"} · {entry.title || entry.role} · Added
@@ -317,17 +388,33 @@ export function AdminRolesManager({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
+                    {!entry.active && !isSelf && (
+                      <Button
+                        variant="success"
+                        size="xs"
+                        loading={isRowBusy}
+                        disabled={isRowBusy}
+                        onClick={() =>
+                          handleQuickRoleChange(entry.email, entry.role, true)
+                        }
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                        Reactivate
+                      </Button>
+                    )}
+                    <Button
+                      variant="secondary"
+                      size="xs"
+                      disabled={isRowBusy}
                       onClick={() => startEditAssignment(entry)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-white/10 hover:border-violet-500/40 text-xs text-gray-200 transition cursor-pointer"
                       title="Edit name, title, or role"
                     >
                       <Edit3 className="w-3.5 h-3.5" aria-hidden="true" />
                       Edit
-                    </button>
+                    </Button>
                     <select
-                      disabled={isSelf}
+                      aria-label={`Change role for ${entry.email}`}
+                      disabled={isSelf || isRowBusy}
                       value={entry.role}
                       onChange={(e) =>
                         handleQuickRoleChange(
@@ -346,9 +433,10 @@ export function AdminRolesManager({
                     {!isSelf && (
                       <button
                         type="button"
+                        disabled={isRowBusy}
                         onClick={() => handleRemove(entry.email)}
                         aria-label={`Remove ${entry.email} from role list`}
-                        className="p-2 rounded-xl border border-white/10 hover:border-rose-500/40 text-rose-300 transition cursor-pointer"
+                        className="p-2 rounded-xl border border-white/10 hover:border-rose-500/40 text-rose-300 transition cursor-pointer disabled:opacity-50"
                         title="Remove from list"
                       >
                         <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
@@ -368,22 +456,24 @@ export function AdminRolesManager({
             </div>
           ) : (
             users.map((u) => {
-              const isSelf = currentUser?.email === u.email;
+              const userEmail = u.email.toLowerCase();
+              const isSelf = currentUser?.email?.toLowerCase() === userEmail;
+              const isRowBusy = busyEmail === userEmail;
               return (
                 <div
                   key={u.uid}
                   className="rounded-2xl border border-white/[0.08] bg-[#11131A] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
                 >
-                  <div className="space-y-1">
+                  <div className="space-y-1 min-w-0">
                     <div className="flex items-center gap-2">
-                      <span className="text-sm font-semibold text-white">
+                      <span className="text-sm font-semibold text-white truncate">
                         {u.displayName || u.email}
                       </span>
                       <span className="rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[10px] font-mono uppercase text-violet-300">
                         {u.role}
                       </span>
                     </div>
-                    <p className="text-xs text-gray-400">
+                    <p className="text-xs text-gray-400 break-all">
                       {u.email} · Last login:{" "}
                       {u.lastLoginAt
                         ? new Date(u.lastLoginAt).toLocaleDateString()
@@ -394,11 +484,13 @@ export function AdminRolesManager({
                   {!isSelf && (
                     <div className="flex items-center gap-2">
                       <select
+                        aria-label={`Assign role for ${u.email}`}
+                        disabled={isRowBusy}
                         value={u.role}
                         onChange={(e) =>
                           handleQuickRoleChange(u.email, e.target.value as UserRole)
                         }
-                        className="rounded-xl border border-white/10 bg-[#0B0C10] px-3 py-1.5 text-xs text-white"
+                        className="rounded-xl border border-white/10 bg-[#0B0C10] px-3 py-1.5 text-xs text-white disabled:opacity-50"
                       >
                         <option value="client">Client</option>
                         <option value="member">Member</option>

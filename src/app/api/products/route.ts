@@ -1,10 +1,23 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
   getAdminDb,
+  getQueryWithIndexFallback,
   isFirebaseAdminConfigured,
   requireRole,
   verifyAuthFromRequest,
 } from "@/lib/firebase/admin";
+import {
+  canMemberAccessCatalogItem,
+  isApprovedPublishedItem,
+  notifyAdminsOfMemberSubmission,
+} from "@/lib/admin-notifications";
+import { invalidateShowcaseCache } from "@/lib/firestore-data";
+import {
+  parseBoundedLimit,
+  parseJsonObject,
+  parseStrictOrder,
+  sanitizeHttpUrl,
+} from "@/lib/validation";
 import type { ProductAvailability, ProductItem } from "@/types/domain";
 
 function toSlug(text: string): string {
@@ -19,6 +32,7 @@ function inferModelFormat(
   url: string,
   explicit?: string
 ): ProductItem["model3dFormat"] {
+  if (!url.trim()) return "";
   if (
     explicit === "glb" ||
     explicit === "gltf" ||
@@ -27,12 +41,11 @@ function inferModelFormat(
   ) {
     return explicit;
   }
-  const lower = url.toLowerCase();
-  if (lower.includes(".glb")) return "glb";
-  if (lower.includes(".gltf")) return "gltf";
-  if (lower.includes(".obj")) return "obj";
-  if (url.trim()) return "image3d";
-  return "";
+  const cleanPath = url.split("?")[0]?.split("#")[0]?.toLowerCase() || "";
+  if (cleanPath.endsWith(".glb")) return "glb";
+  if (cleanPath.endsWith(".gltf")) return "gltf";
+  if (cleanPath.endsWith(".obj")) return "obj";
+  return "image3d";
 }
 
 export async function GET(req: NextRequest) {
@@ -44,25 +57,106 @@ export async function GET(req: NextRequest) {
   if (!db) return NextResponse.json({ products: [] });
 
   const includeAll = req.nextUrl.searchParams.get("all") === "true";
+  let requestUserRole: string | null = null;
+  let requestUserEmail = "";
+
   if (includeAll) {
     const user = await verifyAuthFromRequest(req);
-    if (!user || (user.role !== "admin" && user.role !== "member")) {
+    if (!user) {
+      return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+    }
+    if (user.role !== "admin" && user.role !== "member") {
       return NextResponse.json({ error: "Forbidden." }, { status: 403 });
     }
+    requestUserRole = user.role;
+    requestUserEmail = user.email;
   }
 
   try {
+    const maxDocs = parseBoundedLimit(req.nextUrl.searchParams.get("limit"), 30, 100);
+    const publishedBase = db
+      .collection("products")
+      .where("published", "==", true)
+      .select(
+        "name",
+        "slug",
+        "category",
+        "sku",
+        "price",
+        "availability",
+        "tagline",
+        "description",
+        "images",
+        "model3dUrl",
+        "model3dFormat",
+        "specs",
+        "featured",
+        "published",
+        "approvalStatus",
+        "order",
+        "createdAt"
+      );
     const snap = includeAll
-      ? await db.collection("products").get()
-      : await db.collection("products").where("published", "==", true).get();
+      ? await db
+          .collection("products")
+          .orderBy("order", "asc")
+          .select(
+            "name",
+            "slug",
+            "category",
+            "sku",
+            "price",
+            "availability",
+            "tagline",
+            "description",
+            "images",
+            "model3dUrl",
+            "model3dFormat",
+            "specs",
+            "featured",
+            "published",
+            "approvalStatus",
+            "submittedByEmail",
+            "submittedByName",
+            "submittedByRole",
+            "reviewNote",
+            "reviewedByEmail",
+            "reviewedAt",
+            "createdBy",
+            "order",
+            "createdAt",
+            "updatedAt"
+          )
+          .limit(maxDocs)
+          .get()
+      : await getQueryWithIndexFallback(
+          publishedBase.orderBy("order", "asc").limit(maxDocs),
+          publishedBase.limit(Math.max(maxDocs, 150))
+        );
 
     const products = snap.docs
-      .map((d) => ({ id: d.id, ...(d.data() as Omit<ProductItem, "id">) }))
+      .map((d) => {
+        const raw = d.data() as Partial<ProductItem>;
+        return {
+          ...(raw as Omit<ProductItem, "id">),
+          id: d.id,
+          images: Array.isArray(raw.images) ? raw.images : [],
+          specs: Array.isArray(raw.specs) ? raw.specs : [],
+          model3dUrl: raw.model3dUrl || "",
+        };
+      })
+      .filter((p) =>
+        includeAll
+          ? requestUserRole === "admin" ||
+            canMemberAccessCatalogItem(p, requestUserEmail)
+          : isApprovedPublishedItem(p)
+      )
       .sort((a, b) => {
         const orderDiff = (a.order ?? 999) - (b.order ?? 999);
         if (orderDiff !== 0) return orderDiff;
         return String(b.createdAt || "").localeCompare(String(a.createdAt || ""));
-      });
+      })
+      .slice(0, maxDocs);
 
     return NextResponse.json({ products });
   } catch (err) {
@@ -72,7 +166,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const authResult = await requireRole(req, ["admin"]);
+  const authResult = await requireRole(req, ["admin", "member"]);
   if (authResult.errorResponse) return authResult.errorResponse;
 
   const { user } = authResult;
@@ -81,11 +175,14 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Database unavailable." }, { status: 503 });
   }
 
+  const parsed = await parseJsonObject(req);
+  if (parsed.errorResponse) return parsed.errorResponse;
+  const body = parsed.data;
+
   try {
-    const body = await req.json();
-    const name = String(body?.name || "").trim();
-    const category = String(body?.category || "Enterprise Hardware").trim();
-    const tagline = String(body?.tagline || "").trim();
+    const name = String(body.name || "").trim();
+    const category = String(body.category || "Enterprise Hardware").trim();
+    const tagline = String(body.tagline || "").trim();
 
     if (!name || !tagline) {
       return NextResponse.json(
@@ -95,52 +192,95 @@ export async function POST(req: NextRequest) {
     }
 
     const availability: ProductAvailability =
-      body?.availability === "in_stock" ||
-      body?.availability === "made_to_order" ||
-      body?.availability === "enterprise_quote"
+      body.availability === "in_stock" ||
+      body.availability === "made_to_order" ||
+      body.availability === "enterprise_quote"
         ? body.availability
         : "enterprise_quote";
 
-    const images = Array.isArray(body?.images)
-      ? body.images.map((u: unknown) => String(u).trim()).filter(Boolean)
+    const images = Array.isArray(body.images)
+      ? body.images
+          .map((u: unknown) => sanitizeHttpUrl(String(u)))
+          .filter(Boolean)
       : [];
 
-    const specs = Array.isArray(body?.specs)
+    const specs = Array.isArray(body.specs)
       ? body.specs.map((s: unknown) => String(s).trim()).filter(Boolean)
       : [];
 
-    const model3dUrl = String(body?.model3dUrl || "").trim();
+    const rawModelUrl = String(body.model3dUrl || "").trim();
+    const model3dUrl = rawModelUrl ? sanitizeHttpUrl(rawModelUrl) : "";
+    if (rawModelUrl && !model3dUrl) {
+      return NextResponse.json(
+        { error: "3D Model URL must be a valid http(s) URL." },
+        { status: 400 }
+      );
+    }
+
     const model3dFormat = inferModelFormat(
       model3dUrl,
-      typeof body?.model3dFormat === "string" ? body.model3dFormat : undefined
+      typeof body.model3dFormat === "string" ? body.model3dFormat : undefined
     );
 
     const now = new Date().toISOString();
     const ref = db.collection("products").doc();
+    const isMemberSubmission = user.role === "member";
+    const published = isMemberSubmission ? false : body.published !== false;
 
     const product: ProductItem = {
       id: ref.id,
       name,
-      slug: toSlug(body?.slug ? String(body.slug) : name) || ref.id,
+      slug: toSlug(body.slug ? String(body.slug) : name) || ref.id,
       category,
-      sku: String(body?.sku || "").trim(),
-      price: String(body?.price || "Enterprise Quote").trim(),
+      sku: String(body.sku || "").trim(),
+      price: String(body.price || "Enterprise Quote").trim(),
       availability,
       tagline,
-      description: String(body?.description || tagline).trim(),
+      description: String(body.description || tagline).trim(),
       images,
       model3dUrl,
       model3dFormat,
       specs,
-      featured: Boolean(body?.featured),
-      published: body?.published !== false,
-      order: Number.isFinite(Number(body?.order)) ? Number(body.order) : 10,
+      featured: isMemberSubmission ? false : Boolean(body.featured),
+      published,
+      approvalStatus: isMemberSubmission
+        ? "pending"
+        : published
+          ? "approved"
+          : undefined,
+      ...(isMemberSubmission
+        ? {
+            submittedByEmail: user.email,
+            submittedByName: user.displayName,
+            submittedByRole: user.role,
+          }
+        : {}),
+      order: parseStrictOrder(body.order, 10),
       createdAt: now,
       updatedAt: now,
       createdBy: user.email,
     };
 
     await ref.set(product);
+
+    if (isMemberSubmission) {
+      const adminAlert = await notifyAdminsOfMemberSubmission(db, req, {
+        itemType: "product",
+        itemId: product.id,
+        itemTitle: product.name,
+        category: product.category,
+        summary: product.tagline,
+        submittedByEmail: user.email,
+        submittedByName: user.displayName,
+      });
+
+      return NextResponse.json(
+        { ok: true, product, pendingApproval: true, adminAlert },
+        { status: 201 }
+      );
+    }
+
+    invalidateShowcaseCache();
     return NextResponse.json({ ok: true, product }, { status: 201 });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Failed to create product.";

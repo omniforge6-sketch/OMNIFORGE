@@ -68,14 +68,25 @@ export function CloudinaryUploadButton({
           ? "raw"
           : file.type.startsWith("video/")
             ? "video"
-            : "image";
+            : file.type.startsWith("image/")
+              ? "image"
+              : "auto";
         const uploadRes = await fetch(
           `https://api.cloudinary.com/v1_1/${signData.cloudName}/${resourceEndpoint}/upload`,
           { method: "POST", body: form }
         );
-        const uploadJson = await uploadRes.json();
+        const uploadText = await uploadRes.text();
+        let uploadJson: Record<string, unknown> = {};
+        try {
+          uploadJson = JSON.parse(uploadText);
+        } catch {
+          uploadJson = {};
+        }
         if (!uploadRes.ok) {
-          throw new Error(uploadJson?.error?.message || "Cloudinary upload failed.");
+          const msg =
+            (uploadJson?.error as { message?: string } | undefined)?.message ||
+            "Cloudinary upload failed.";
+          throw new Error(msg);
         }
 
         const mappedType: "image" | "video" | "raw" =
@@ -86,12 +97,17 @@ export function CloudinaryUploadButton({
               : "image";
 
         onUploaded({
-          url: uploadJson.secure_url,
-          publicId: uploadJson.public_id,
+          url: String(uploadJson.secure_url || ""),
+          publicId: uploadJson.public_id ? String(uploadJson.public_id) : undefined,
           resourceType: mappedType,
           fileName: file.name,
         });
       } else {
+        if (signRes.status === 401 || signRes.status === 403 || signRes.status === 503) {
+          const signErr = await signRes.json().catch(() => ({}));
+          throw new Error(signErr?.error || "Upload not authorized or unconfigured.");
+        }
+
         const formData = new FormData();
         formData.append("file", file);
         formData.append("folder", folder);
@@ -100,14 +116,23 @@ export function CloudinaryUploadButton({
           method: "POST",
           body: formData,
         });
-        const proxyJson = await proxyRes.json();
+        const proxyText = await proxyRes.text();
+        let proxyJson: Record<string, unknown> = {};
+        try {
+          proxyJson = JSON.parse(proxyText);
+        } catch {
+          proxyJson = {};
+        }
         if (!proxyRes.ok) {
-          throw new Error(proxyJson.error || "Upload failed.");
+          throw new Error(
+            (typeof proxyJson.error === "string" && proxyJson.error) ||
+              `Upload failed (HTTP ${proxyRes.status}).`
+          );
         }
 
         onUploaded({
-          url: proxyJson.url,
-          publicId: proxyJson.publicId,
+          url: String(proxyJson.url || ""),
+          publicId: proxyJson.publicId ? String(proxyJson.publicId) : undefined,
           resourceType:
             proxyJson.resourceType === "video"
               ? "video"

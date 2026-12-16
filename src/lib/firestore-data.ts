@@ -1,5 +1,7 @@
+import { revalidateTag, unstable_cache } from "next/cache";
 import {
   getAdminDb,
+  getQueryWithIndexFallback,
   hasAnyAdminInDb,
   isFirebaseAdminConfigured,
 } from "@/lib/firebase/admin";
@@ -7,6 +9,9 @@ import { isCloudinaryConfigured } from "@/lib/cloudinary";
 import { isMailerConfigured } from "@/lib/mailer";
 import { isFirebaseClientConfigured } from "@/lib/firebase/client";
 import { DEFAULT_SITE_SETTINGS, DEFAULT_SOCIAL_LINKS } from "@/lib/constants";
+import { sanitizeSiteTheme } from "@/lib/design-studio/theme-presets";
+import { isApprovedPublishedItem } from "@/lib/admin-notifications";
+import { clampRating } from "@/lib/validation";
 import type {
   FeedbackItem,
   ProductItem,
@@ -15,6 +20,14 @@ import type {
   ServiceItem,
   SiteSettings,
 } from "@/types/domain";
+
+export function invalidateShowcaseCache(): void {
+  try {
+    revalidateTag("showcase", { expire: 0 });
+  } catch {
+    // Ignore outside request/route-handler execution contexts
+  }
+}
 
 function toPlainValue(value: unknown): unknown {
   if (value === null || value === undefined) return value;
@@ -45,44 +58,43 @@ function toPlainValue(value: unknown): unknown {
   return value;
 }
 
+export async function getSiteSettingsOrThrow(): Promise<SiteSettings> {
+  const db = getAdminDb();
+  if (!db) {
+    throw new Error("Firestore Admin DB is unavailable.");
+  }
+  const doc = await db.collection("site_settings").doc("main").get();
+  if (!doc.exists) return DEFAULT_SITE_SETTINGS;
+  const plain = toPlainValue(doc.data()) as Partial<SiteSettings>;
+  const hasSocialLinks = Array.isArray(plain.socialLinks);
+
+  return {
+    ...DEFAULT_SITE_SETTINGS,
+    ...plain,
+    notificationEmails: Array.isArray(plain.notificationEmails)
+      ? plain.notificationEmails
+      : [],
+    clientLogos: Array.isArray(plain.clientLogos) ? plain.clientLogos : [],
+    socialLinks: hasSocialLinks ? plain.socialLinks! : DEFAULT_SOCIAL_LINKS,
+    theme: sanitizeSiteTheme(plain.theme),
+  };
+}
+
 export async function getSiteSettings(): Promise<SiteSettings> {
   try {
-    const db = getAdminDb();
-    if (!db) return DEFAULT_SITE_SETTINGS;
-    const doc = await db.collection("site_settings").doc("main").get();
-    if (!doc.exists) return DEFAULT_SITE_SETTINGS;
-    const plain = toPlainValue(doc.data()) as Partial<SiteSettings>;
-    const hasSocialLinks = Array.isArray(plain.socialLinks);
-    if (!hasSocialLinks) {
-      // Non-destructive backfill: keep all existing settings untouched while persisting default social links once.
-      void db
-        .collection("site_settings")
-        .doc("main")
-        .set({ socialLinks: DEFAULT_SOCIAL_LINKS }, { merge: true })
-        .catch(() => {});
-    }
-
-    return {
-      ...DEFAULT_SITE_SETTINGS,
-      ...plain,
-      notificationEmails: Array.isArray(plain.notificationEmails)
-        ? plain.notificationEmails
-        : [],
-      clientLogos: Array.isArray(plain.clientLogos) ? plain.clientLogos : [],
-      socialLinks: hasSocialLinks ? plain.socialLinks! : DEFAULT_SOCIAL_LINKS,
-    };
+    return await getSiteSettingsOrThrow();
   } catch {
     return DEFAULT_SITE_SETTINGS;
   }
 }
 
-export async function getPublicShowcaseData(): Promise<PublicShowcasePayload> {
-  const firebaseAdminConfigured = isFirebaseAdminConfigured();
-  const firebaseClientConfigured = isFirebaseClientConfigured();
-  const cloudinaryConfigured = isCloudinaryConfigured();
-  const mailerConfigured = isMailerConfigured();
-
-  const fallbackPayload: PublicShowcasePayload = {
+function buildFallbackPayload(flags: {
+  firebaseClientConfigured: boolean;
+  firebaseAdminConfigured: boolean;
+  cloudinaryConfigured: boolean;
+  mailerConfigured: boolean;
+}): PublicShowcasePayload {
+  return {
     settings: DEFAULT_SITE_SETTINGS,
     services: [],
     projects: [],
@@ -95,32 +107,133 @@ export async function getPublicShowcaseData(): Promise<PublicShowcasePayload> {
       reviewCount: 0,
     },
     systemStatus: {
+      ...flags,
+      hasAdmins: false,
+    },
+  };
+}
+
+async function fetchShowcaseDataUncached(): Promise<PublicShowcasePayload> {
+  const firebaseAdminConfigured = isFirebaseAdminConfigured();
+  const firebaseClientConfigured = isFirebaseClientConfigured();
+  const cloudinaryConfigured = isCloudinaryConfigured();
+  const mailerConfigured = isMailerConfigured();
+
+  const db = getAdminDb();
+  if (!db) {
+    return buildFallbackPayload({
       firebaseClientConfigured,
       firebaseAdminConfigured,
       cloudinaryConfigured,
       mailerConfigured,
-      hasAdmins: false,
-    },
-  };
+    });
+  }
 
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
   try {
-    const db = getAdminDb();
-    if (!db) {
-      return fallbackPayload;
-    }
+    // Composite indexes in firestore.indexes.json match these orderBy + where + limit queries;
+    // fallback queries ensure clean rendering before indexes are deployed.
+    const servicesBase = db
+      .collection("services")
+      .where("published", "==", true)
+      .select(
+        "title",
+        "slug",
+        "category",
+        "tagline",
+        "description",
+        "icon",
+        "bentoSpan",
+        "deliverables",
+        "startingPrice",
+        "turnaround",
+        "mediaUrl",
+        "mediaType",
+        "order",
+        "published",
+        "approvalStatus"
+      );
+    const projectsBase = db
+      .collection("projects")
+      .where("published", "==", true)
+      .select(
+        "title",
+        "slug",
+        "serviceId",
+        "category",
+        "clientName",
+        "clientLogoUrl",
+        "summary",
+        "description",
+        "media",
+        "tags",
+        "liveUrl",
+        "featured",
+        "published",
+        "approvalStatus",
+        "status",
+        "createdAt"
+      );
+    const productsBase = db
+      .collection("products")
+      .where("published", "==", true)
+      .select(
+        "name",
+        "slug",
+        "category",
+        "sku",
+        "price",
+        "availability",
+        "tagline",
+        "description",
+        "images",
+        "model3dUrl",
+        "model3dFormat",
+        "specs",
+        "featured",
+        "published",
+        "approvalStatus",
+        "order",
+        "createdAt"
+      );
+    const feedbackBase = db
+      .collection("feedback")
+      .where("status", "==", "approved")
+      .select(
+        "projectId",
+        "projectTitle",
+        "clientName",
+        "clientCompany",
+        "rating",
+        "comment",
+        "status",
+        "createdAt"
+      );
 
     const queryPromise = Promise.all([
-      getSiteSettings(),
-      db.collection("services").where("published", "==", true).get(),
-      db.collection("projects").where("published", "==", true).get(),
-      db.collection("products").where("published", "==", true).get(),
-      db.collection("feedback").where("status", "==", "approved").get(),
+      getSiteSettingsOrThrow(),
+      getQueryWithIndexFallback(
+        servicesBase.orderBy("order", "asc").limit(24),
+        servicesBase.limit(100)
+      ),
+      getQueryWithIndexFallback(
+        projectsBase.orderBy("createdAt", "desc").limit(24),
+        projectsBase.limit(100)
+      ),
+      getQueryWithIndexFallback(
+        productsBase.orderBy("order", "asc").limit(24),
+        productsBase.limit(100)
+      ),
+      getQueryWithIndexFallback(
+        feedbackBase.orderBy("createdAt", "desc").limit(16),
+        feedbackBase.limit(100)
+      ),
       hasAnyAdminInDb(),
     ]);
 
-    const timeoutPromise = new Promise<never>((_, reject) =>
-      setTimeout(() => reject(new Error("Firestore read timeout")), 6000)
-    );
+    const timeoutPromise = new Promise<never>((_, reject) => {
+      timeoutId = setTimeout(() => reject(new Error("Firestore read timeout")), 5000);
+    });
 
     const [
       settings,
@@ -140,7 +253,9 @@ export async function getPublicShowcaseData(): Promise<PublicShowcasePayload> {
           deliverables: Array.isArray(plain.deliverables) ? plain.deliverables : [],
         };
       })
-      .sort((a, b) => (a.order ?? 999) - (b.order ?? 999));
+      .filter((s) => isApprovedPublishedItem(s))
+      .sort((a, b) => (a.order ?? 999) - (b.order ?? 999))
+      .slice(0, 24);
 
     const projects = projectsSnap.docs
       .map((d) => {
@@ -148,6 +263,7 @@ export async function getPublicShowcaseData(): Promise<PublicShowcasePayload> {
         return {
           ...(plain as Omit<ProjectItem, "id">),
           id: d.id,
+          status: plain.status || "completed",
           media: Array.isArray(plain.media) ? plain.media : [],
           tags: Array.isArray(plain.tags) ? plain.tags : [],
           assignedMemberEmails: Array.isArray(plain.assignedMemberEmails)
@@ -158,9 +274,13 @@ export async function getPublicShowcaseData(): Promise<PublicShowcasePayload> {
             : [],
         };
       })
-      .sort((a, b) =>
-        String(b.createdAt || "").localeCompare(String(a.createdAt || ""))
-      );
+      .filter((p) => isApprovedPublishedItem(p))
+      .sort((a, b) => {
+        const ca = String(a.createdAt || "");
+        const cb = String(b.createdAt || "");
+        return cb < ca ? -1 : cb > ca ? 1 : 0;
+      })
+      .slice(0, 24);
 
     const products = productsSnap.docs
       .map((d) => {
@@ -173,11 +293,15 @@ export async function getPublicShowcaseData(): Promise<PublicShowcasePayload> {
           model3dUrl: plain.model3dUrl || "",
         };
       })
+      .filter((p) => isApprovedPublishedItem(p))
       .sort((a, b) => {
         const orderDiff = (a.order ?? 999) - (b.order ?? 999);
         if (orderDiff !== 0) return orderDiff;
-        return String(b.createdAt || "").localeCompare(String(a.createdAt || ""));
-      });
+        const ca = String(a.createdAt || "");
+        const cb = String(b.createdAt || "");
+        return cb < ca ? -1 : cb > ca ? 1 : 0;
+      })
+      .slice(0, 24);
 
     const feedback = feedbackSnap.docs
       .map((d) => {
@@ -185,18 +309,22 @@ export async function getPublicShowcaseData(): Promise<PublicShowcasePayload> {
         return {
           ...(plain as Omit<FeedbackItem, "id">),
           id: d.id,
+          rating: clampRating(plain.rating),
         };
       })
-      .sort((a, b) =>
-        String(b.createdAt || "").localeCompare(String(a.createdAt || ""))
-      );
+      .sort((a, b) => {
+        const ca = String(a.createdAt || "");
+        const cb = String(b.createdAt || "");
+        return cb < ca ? -1 : cb > ca ? 1 : 0;
+      })
+      .slice(0, 16);
 
     const reviewCount = feedback.length;
     const averageRating =
       reviewCount > 0
         ? Number(
             (
-              feedback.reduce((sum, item) => sum + (Number(item.rating) || 5), 0) /
+              feedback.reduce((sum, item) => sum + clampRating(item.rating), 0) /
               reviewCount
             ).toFixed(1)
           )
@@ -222,8 +350,27 @@ export async function getPublicShowcaseData(): Promise<PublicShowcasePayload> {
         hasAdmins,
       },
     };
+  } finally {
+    if (timeoutId) clearTimeout(timeoutId);
+  }
+}
+
+const getCachedShowcase = unstable_cache(
+  fetchShowcaseDataUncached,
+  ["omniforge-public-showcase-v1"],
+  { revalidate: 60, tags: ["showcase"] }
+);
+
+export async function getPublicShowcaseData(): Promise<PublicShowcasePayload> {
+  try {
+    return await getCachedShowcase();
   } catch {
-    return fallbackPayload;
+    return buildFallbackPayload({
+      firebaseClientConfigured: isFirebaseClientConfigured(),
+      firebaseAdminConfigured: isFirebaseAdminConfigured(),
+      cloudinaryConfigured: isCloudinaryConfigured(),
+      mailerConfigured: isMailerConfigured(),
+    });
   }
 }
 
@@ -339,14 +486,27 @@ export async function seedStarterDataIntoFirestore(actorEmail: string) {
     },
   ];
 
-  const existingServices = await db.collection("services").limit(1).get();
+  const existingServices = await db
+    .collection("services")
+    .select("category")
+    .limit(20)
+    .get();
   const serviceIds: Record<string, string> = {};
+  let writeCount = 0;
 
   if (existingServices.empty) {
     for (const svc of starterServices) {
       const ref = db.collection("services").doc();
       serviceIds[svc.category] = ref.id;
       batch.set(ref, svc);
+      writeCount++;
+    }
+  } else {
+    for (const doc of existingServices.docs) {
+      const cat = String(doc.data().category || "").trim();
+      if (cat && !serviceIds[cat]) {
+        serviceIds[cat] = doc.id;
+      }
     }
   }
 
@@ -431,6 +591,7 @@ export async function seedStarterDataIntoFirestore(actorEmail: string) {
         firstProjectTitle = proj.title;
       }
       batch.set(ref, proj);
+      writeCount++;
     }
 
     const existingFeedback = await db.collection("feedback").limit(1).get();
@@ -452,6 +613,7 @@ export async function seedStarterDataIntoFirestore(actorEmail: string) {
         moderatedBy: actorEmail,
       };
       batch.set(fbRef, starterFeedback);
+      writeCount++;
     }
   }
 
@@ -462,7 +624,12 @@ export async function seedStarterDataIntoFirestore(actorEmail: string) {
       ...DEFAULT_SITE_SETTINGS,
       updatedAt: now,
     });
+    writeCount++;
   }
 
-  await batch.commit();
+  if (writeCount > 0) {
+    await batch.commit();
+    invalidateShowcaseCache();
+  }
+  return { seededCount: writeCount };
 }

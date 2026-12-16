@@ -1,0 +1,86 @@
+{
+  "schemaVersion": "1.0.0",
+  "pluginBundle": ".agents/plugins/design-studio",
+  "mcpBundle": ".agents/plugins/stitch-mcp",
+  "activeDesignReference": "linear.app",
+  "capabilities": [
+    {
+      "id": "frontend-design",
+      "name": "Anthropic Frontend Design",
+      "type": "skill-bundle",
+      "description": "Distinctive, non-generic frontend layout, typography scale, visual hierarchy, and studio aesthetic direction.",
+      "repository": "https://github.com/anthropics/claude-plugins-official",
+      "installMethod": "Workspace plugin skill (.agents/plugins/design-studio/skills/frontend-design/SKILL.md)",
+      "dependencies": [],
+      "credentialsRequired": [],
+      "supportedPlatforms": ["antigravity", "claude-code", "nextjs-web"],
+      "installStatus": "installed",
+      "activationStatus": "active"
+    },
+    {
+      "id": "ui-ux-pro-max",
+      "name": "UI UX Pro Max",
+      "type": "design-intelligence",
+      "description": "Searchable design-system intelligence with 80+ styles, accessible palettes, font pairings, and UX pre-delivery checklists.",
+      "repository": "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill",
+      "installMethod": "Skill bundle + Python 3 generator scripts (.agents/plugins/design-studio/skills/ui-ux-pro-max)",
+      "dependencies": ["python>=3.8"],
+      "credentialsRequired": [],
+      "supportedPlatforms": ["antigravity", "claude-code", "cursor", "windsurf", "nextjs-web"],
+      "installStatus": "installed",
+      "activationStatus": "active"
+    },
+    {
+      "id": "react-bits",
+      "name": "React Bits (TS + Tailwind)",
+      "type": "component-library",
+      "description": "Selective interactive TypeScript + Tailwind UI components (BlurText, ShinyText, SpotlightCard, Magnet, and 239 cataloged entries).",
+      "repository": "https://github.com/DavidHDev/react-bits",
+      "installMethod": "Selective per-component TSX install into src/components/react-bits/ + npm deps check",
+      "dependencies": ["react@^19", "tailwindcss@^4", "motion@^12"],
+      "credentialsRequired": [],
+      "supportedPlatforms": ["nextjs-web", "react", "antigravity"],
+      "installStatus": "installed",
+      "activationStatus": "active"
+    },
+    {
+      "id": "stitch-skills",
+      "name": "Google Stitch Skills",
+      "type": "skill-bundle",
+      "description": "Official Google Stitch agent skills for prompt enhancement, DESIGN.md extraction, taste rules, and React screen conversion.",
+      "repository": "https://github.com/google-labs-code/stitch-skills",
+      "installMethod": "Workspace plugin skills (.agents/plugins/design-studio/skills/stitch-*)",
+      "dependencies": [],
+      "credentialsRequired": [],
+      "supportedPlatforms": ["antigravity", "codex", "claude-code"],
+      "installStatus": "installed",
+      "activationStatus": "active"
+    },
+    {
+      "id": "stitch-mcp",
+      "name": "Google Stitch MCP Server",
+      "type": "mcp-server",
+      "description": "Remote Streamable HTTP MCP connection to https://stitch.googleapis.com/mcp for AI screen generation and retrieval.",
+      "repository": "https://github.com/google-labs-code/stitch-skills",
+      "installMethod": "MCP config (.agents/plugins/stitch-mcp/mcp_config.json) using STITCH_API_KEY env header",
+      "dependencies": ["STITCH_API_KEY"],
+      "credentialsRequired": ["STITCH_API_KEY"],
+      "supportedPlatforms": ["antigravity", "cursor", "claude-code"],
+      "installStatus": "installed",
+      "activationStatus": "inactive"
+    },
+    {
+      "id": "awesome-design-md",
+      "name": "Awesome DESIGN.md",
+      "type": "design-reference",
+      "description": "Curated DESIGN.md design token systems (Linear, Vercel, Raycast, Stripe, Supabase, Anthropic) applied as non-proprietary structural inspiration.",
+      "repository": "https://github.com/VoltAgent/awesome-design-md",
+      "installMethod": "Workspace DESIGN.md references (.agents/design-references/*/DESIGN.md -> .agents/DESIGN.md)",
+      "dependencies": [],
+      "credentialsRequired": [],
+      "supportedPlatforms": ["antigravity", "nextjs-web"],
+      "installStatus": "installed",
+      "activationStatus": "active"
+    }
+  ]
+}

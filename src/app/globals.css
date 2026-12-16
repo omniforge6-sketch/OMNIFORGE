@@ -1,14 +1,44 @@
 @import "tailwindcss";
 
+@theme inline {
+  --font-sans: var(--font-inter), system-ui, -apple-system, sans-serif;
+  --font-display: var(--font-jakarta), system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-mono), ui-monospace, SFMono-Regular, monospace;
+  --color-violet-200: var(--of-accent-200);
+  --color-violet-300: var(--of-accent-300);
+  --color-violet-400: var(--of-accent-400);
+  --color-violet-500: var(--of-accent-hover);
+  --color-violet-600: var(--of-accent);
+  --color-violet-700: var(--of-accent-700);
+}
+
+/* Dynamic AI Design Hub & Linear DESIGN.md structural tokens */
 :root {
-  --bg-obsidian: #0b0c10;
-  --bg-surface: #11131a;
-  --bg-elevated: #161923;
-  --border-subtle: rgba(255, 255, 255, 0.08);
-  --text-primary: #f3f4f6;
-  --text-muted: #9ca3af;
-  --accent-violet: #7c3aed;
-  --accent-violet-bright: #a855f7;
+  --of-canvas: #08090c;
+  --of-surface-1: #0f1014;
+  --of-surface-2: #14151a;
+  --of-surface-3: #181920;
+  --of-hairline: #23252a;
+  --of-hairline-strong: #34343a;
+  --of-ink-primary: #f7f8f8;
+  --of-ink-muted: #9ca3af;
+  --of-ink-subtle: #8a8f98;
+  --of-accent: #7c3aed;
+  --of-accent-hover: #8b5cf6;
+  --of-accent-200: color-mix(in srgb, var(--of-accent, #7c3aed) 28%, #ffffff);
+  --of-accent-300: color-mix(in srgb, var(--of-accent, #7c3aed) 48%, #ffffff);
+  --of-accent-400: color-mix(in srgb, var(--of-accent, #7c3aed) 74%, #ffffff);
+  --of-accent-700: color-mix(in srgb, var(--of-accent, #7c3aed) 80%, #000000);
+  --of-card-radius: 1.25rem;
+}
+
+.linear-panel {
+  background-color: var(--of-surface-1);
+  border: 1px solid var(--of-hairline);
+  border-radius: var(--of-card-radius);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.04),
+    0 20px 50px -24px rgba(0, 0, 0, 0.72);
 }
 
 html {
@@ -18,15 +48,22 @@ html {
   -webkit-text-size-adjust: 100%;
 }
 
-body {
-  background-color: #0b0c10;
-  color: #f3f4f6;
-  font-family: var(--font-inter), system-ui, -apple-system, sans-serif;
-  overflow-x: clip;
-  overscroll-behavior-x: none;
-}
-
 @layer base {
+  body {
+    background-color: var(--of-canvas, #08090c);
+    color: var(--of-ink-primary, #f7f8f8);
+    font-family: var(--font-sans);
+    overflow-x: clip;
+    overscroll-behavior-x: none;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+  }
+
   button,
   a,
   select,
@@ -34,17 +71,18 @@ body {
     touch-action: manipulation;
   }
 
-  @media (max-width: 639px) {
-    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
-    select,
-    textarea {
-      font-size: 16px;
-    }
-  }
-
   :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
-    outline: 2px solid #a855f7;
+    outline: 2px solid var(--of-accent-hover, #a855f7);
     outline-offset: 2px;
+  }
+}
+
+/* Keep mobile form fields >= 16px outside @layer base so Tailwind text-xs/text-sm don't trigger iOS Safari auto-zoom */
+@media (max-width: 639px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select,
+  textarea {
+    font-size: 16px;
   }
 }
 
@@ -85,32 +123,20 @@ body {
   }
 }
 
-h1,
-h2,
-h3,
-h4,
-.font-display {
-  font-family: var(--font-jakarta), system-ui, -apple-system, sans-serif;
-}
-
-.font-mono {
-  font-family: var(--font-mono), ui-monospace, SFMono-Regular, monospace;
-}
-
 /* Custom subtle dark scrollbar */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
 ::-webkit-scrollbar-track {
-  background: #0b0c10;
+  background: var(--of-canvas, #0b0c10);
 }
 ::-webkit-scrollbar-thumb {
-  background: #232736;
+  background: var(--of-hairline, #232736);
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #7c3aed;
+  background: var(--of-accent, #7c3aed);
 }
 
 /* Ambient grid overlay */
@@ -118,5 +144,5 @@ h4,
   background-image:
     linear-gradient(to right, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
     linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
-  background-size: 48px 48px;
+  background-size: 44px 44px;
 }

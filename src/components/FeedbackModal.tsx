@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { CheckCircle2, Loader2, Star } from "lucide-react";
 import { ModalDialog } from "@/components/ModalDialog";
@@ -32,6 +32,7 @@ export function FeedbackModal({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [doneMessage, setDoneMessage] = useState("");
+  const wasOpenRef = useRef(false);
 
   useEffect(() => {
     if (user) {
@@ -40,9 +41,18 @@ export function FeedbackModal({
   }, [user]);
 
   useEffect(() => {
-    if (open) {
+    if (open && !wasOpenRef.current) {
       setProjectId(preselectedProjectId || projects[0]?.id || "");
+    } else if (open && preselectedProjectId) {
+      setProjectId(preselectedProjectId);
+    } else if (!open) {
+      setComment("");
+      setClientCompany("");
+      setRating(5);
+      setDoneMessage("");
+      setError("");
     }
+    wasOpenRef.current = open;
   }, [open, preselectedProjectId, projects]);
 
   if (!open) return null;
@@ -64,7 +74,7 @@ export function FeedbackModal({
         }),
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         throw new Error(data.error || "Unable to submit review.");
       }
@@ -86,6 +96,9 @@ export function FeedbackModal({
   }
 
   function handleClose() {
+    setComment("");
+    setClientCompany("");
+    setRating(5);
     setDoneMessage("");
     setError("");
     onClose();
@@ -114,7 +127,7 @@ export function FeedbackModal({
               href="/login"
               className="px-5 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-sm font-semibold text-white transition"
             >
-              Sign In with Email
+              Sign In to Review
             </Link>
           </div>
         </div>
@@ -135,7 +148,7 @@ export function FeedbackModal({
         </div>
       ) : (
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
+          <div className="pr-10">
             <h3 id="feedback-modal-title" className="font-display text-xl font-bold text-white">
               Share Project Feedback
             </h3>
@@ -151,10 +164,11 @@ export function FeedbackModal({
           )}
 
             <div>
-              <label className="block text-xs font-medium text-gray-300 mb-1.5">
+              <label htmlFor="fb-project" className="block text-xs font-medium text-gray-300 mb-1.5">
                 Related Project
               </label>
               <select
+                id="fb-project"
                 value={projectId}
                 onChange={(e) => setProjectId(e.target.value)}
                 className="w-full rounded-xl border border-white/10 bg-[#0B0C10] px-3.5 py-2.5 text-sm text-white focus:border-violet-500 focus:outline-none"
@@ -170,10 +184,11 @@ export function FeedbackModal({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-medium text-gray-300 mb-1.5">
+                <label htmlFor="fb-name" className="block text-xs font-medium text-gray-300 mb-1.5">
                   Your Name
                 </label>
                 <input
+                  id="fb-name"
                   type="text"
                   required
                   value={clientName}
@@ -182,10 +197,11 @@ export function FeedbackModal({
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-gray-300 mb-1.5">
+                <label htmlFor="fb-company" className="block text-xs font-medium text-gray-300 mb-1.5">
                   Company / Role
                 </label>
                 <input
+                  id="fb-company"
                   type="text"
                   value={clientCompany}
                   onChange={(e) => setClientCompany(e.target.value)}
@@ -196,9 +212,9 @@ export function FeedbackModal({
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-gray-300 mb-1.5">
+              <span className="block text-xs font-medium text-gray-300 mb-1.5">
                 Rating
-              </label>
+              </span>
               <div className="flex items-center gap-2">
                 {[1, 2, 3, 4, 5].map((star) => (
                   <button
@@ -223,16 +239,18 @@ export function FeedbackModal({
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-gray-300 mb-1.5">
+              <label htmlFor="fb-comment" className="block text-xs font-medium text-gray-300 mb-1.5">
                 Your Review *
               </label>
               <textarea
+                id="fb-comment"
                 required
+                minLength={6}
                 rows={4}
                 value={comment}
                 onChange={(e) => setComment(e.target.value)}
                 placeholder="How was the delivery speed, quality, and communication?"
-                className="w-full rounded-xl border border-white/10 bg-[#0B0C10] px-3.5 py-2.5 text-sm text-white placeholder:text-gray-600 focus:border-violet-500 focus:outline-none"
+                className="w-full rounded-xl border border-white/10 bg-[#0B0C10] px-3.5 py-2.5 text-sm text-white placeholder:text-gray-500 focus:border-violet-500 focus:outline-none"
               />
             </div>
 

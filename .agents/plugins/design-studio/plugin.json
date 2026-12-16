@@ -1,0 +1,15 @@
+{
+  "name": "design-studio",
+  "displayName": "Design Studio (5-Repo Suite)",
+  "version": "1.0.0",
+  "description": "Unified AI design plugin integrating Anthropic Frontend Design, UI UX Pro Max, React Bits TS-Tailwind components, Google Stitch skills, and Awesome DESIGN.md references.",
+  "suggestedPrompts": [
+    "Build a responsive SaaS landing section using our active DESIGN.md tokens and UI UX Pro Max",
+    "Browse React Bits components compatible with Next.js 16 + React 19 + Tailwind v4",
+    "Route a multi-screen redesign through Frontend Design and Awesome DESIGN.md rules"
+  ],
+  "author": {
+    "name": "OMNIFORGE Engineering"
+  },
+  "repository": "https://github.com/omniforge6-sketch/OMNIFORGE"
+}
