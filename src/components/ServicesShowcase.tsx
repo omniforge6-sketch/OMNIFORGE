@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { ArrowUpRight, CheckCircle2, Clock, DollarSign, Layers, Sparkles } from "lucide-react";
 import { ServiceIcon } from "@/components/ServiceIcon";
+import { AutoResizeImage } from "@/components/AutoResizeImage";
 import { useAuth } from "@/context/AuthContext";
 import type { ProjectItem, ServiceItem } from "@/types/domain";
 
@@ -43,14 +44,14 @@ export function ServicesShowcase({
         <div className="mx-auto max-w-7xl px-3 sm:px-6 lg:px-8">
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-2 sm:gap-4 mb-4 sm:mb-12">
             <div>
-              <span className="text-[10px] sm:text-xs font-mono uppercase tracking-[0.16em] text-violet-400">
-                01 / Dynamic Capabilities
+              <span className="text-[10px] sm:text-xs font-semibold uppercase tracking-[0.16em] text-violet-400">
+                Our Services
               </span>
               <h2 className="mt-1 sm:mt-2 font-display text-lg sm:text-4xl font-bold text-white text-balance">
-                Multi-Service Bento Matrix
+                Everything We Build Under One Roof
               </h2>
-              <p className="mt-1 sm:mt-2 max-w-2xl text-[11px] sm:text-base text-gray-400">
-                Tap any tile to inspect specifications and deliverables.
+              <p className="mt-1 sm:mt-2 max-w-2xl text-[11px] sm:text-base text-gray-300">
+                Tap any service below to view what is included, pricing, and delivery time.
               </p>
             </div>
             {user?.role === "admin" && (
@@ -68,11 +69,11 @@ export function ServicesShowcase({
             <div className="rounded-2xl sm:rounded-3xl border border-dashed border-white/15 bg-[#11131A]/70 p-8 sm:p-12 text-center space-y-2.5 sm:space-y-3">
               <Layers className="w-7 h-7 sm:w-9 sm:h-9 text-violet-400 mx-auto" />
               <h3 className="font-display text-base sm:text-xl font-semibold text-white">
-                No Services Published Yet
+                Services Coming Soon
               </h3>
               <p className="text-xs sm:text-sm text-gray-400 max-w-md mx-auto">
-                Services are dynamically managed from the Admin Dashboard — nothing is
-                hardcoded. Add services from <span className="text-violet-300">/admin</span>.
+                Our service offerings are being updated. Use &ldquo;Hire Us&rdquo; above
+                anytime to tell us what you want to build.
               </p>
             </div>
           ) : (
@@ -154,11 +155,11 @@ export function ServicesShowcase({
         >
           <div className="mx-auto max-w-7xl px-3 sm:px-6 lg:px-8">
             <div className="mb-3 sm:mb-8">
-              <span className="text-[10px] sm:text-xs font-mono uppercase tracking-[0.16em] text-violet-400">
-                02 / Interactive Service Explorer
+              <span className="text-[10px] sm:text-xs font-semibold uppercase tracking-[0.16em] text-violet-400">
+                Service Details
               </span>
               <h2 className="mt-1 sm:mt-2 font-display text-lg sm:text-4xl font-bold text-white text-balance">
-                Explore Every Track in Detail
+                Explore Each Service in Detail
               </h2>
             </div>
 
@@ -280,7 +281,7 @@ export function ServicesShowcase({
 
               <div className="lg:col-span-5">
                 {activeService.mediaUrl ? (
-                  <div className="overflow-hidden rounded-2xl border border-white/10 bg-black aspect-[4/3]">
+                  <div className="overflow-hidden rounded-2xl border border-white/10 bg-[#06070A] flex items-center justify-center">
                     {activeService.mediaType === "video" ? (
                       <video
                         key={activeService.mediaUrl}
@@ -288,15 +289,17 @@ export function ServicesShowcase({
                         controls
                         muted
                         playsInline
-                        className="w-full h-full object-cover"
+                        className="w-full h-auto max-h-[280px] sm:max-h-[400px] object-contain"
                       />
                     ) : (
-                      <img
+                      <AutoResizeImage
                         src={activeService.mediaUrl}
                         alt={activeService.title}
-                        loading="lazy"
-                        decoding="async"
-                        className="w-full h-full object-cover"
+                        caption={activeService.tagline}
+                        fitMode="fluid"
+                        containerClassName="w-full"
+                        imgClassName="max-h-[280px] sm:max-h-[400px]"
+                        expandButtonPosition="top-right"
                       />
                     )}
                   </div>
@@ -306,8 +309,8 @@ export function ServicesShowcase({
                       <ServiceIcon name={activeService.icon} className="w-7 h-7" />
                     </div>
                     <div className="space-y-2">
-                      <p className="text-xs font-mono uppercase tracking-wider text-violet-300">
-                        {activeService.category} Architecture
+                      <p className="text-xs font-semibold uppercase tracking-wider text-violet-300">
+                        {activeService.category}
                       </p>
                       <p className="font-display text-xl font-bold text-white">
                         {activeService.tagline}

@@ -64,9 +64,11 @@ interface AuthContextValue {
   user: SessionUser | null;
   firebaseUser: FirebaseUser | null;
   loading: boolean;
+  authError: string | null;
   firebaseConfigured: boolean;
   pendingLink: PendingCredentialLink | null;
   clearPendingLink: () => void;
+  clearAuthError: () => void;
   requestEmailOtp: (
     email: string
   ) => Promise<{ retryAfterSeconds?: number; expiresInSeconds?: number }>;
@@ -103,24 +105,52 @@ function getProviderIds(fbUser: FirebaseUser): string[] {
   return ids.length > 0 ? ids : ["email-otp"];
 }
 
+function withTimeout<T>(
+  promise: Promise<T>,
+  ms: number,
+  timeoutMessage: string
+): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = window.setTimeout(() => {
+      reject(new Error(timeoutMessage));
+    }, ms);
+    promise.then(
+      (val) => {
+        window.clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        window.clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<SessionUser | null>(null);
   const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
   const [pendingLink, setPendingLink] = useState<PendingCredentialLink | null>(null);
   const [loading, setLoading] = useState(true);
+  const [authError, setAuthError] = useState<string | null>(null);
   const [authActionBusy, setAuthActionBusy] = useState(false);
   const manualAuthInProgressRef = useRef(false);
   const lastRoleRef = useRef<UserRole | null>(null);
   const firebaseConfigured = isFirebaseClientConfigured();
 
   const clearPendingLink = useCallback(() => setPendingLink(null), []);
+  const clearAuthError = useCallback(() => setAuthError(null), []);
 
   const resolveRoleFromClientFirestore = useCallback(
-    async (email: string): Promise<UserRole> => {
+    async (email: string): Promise<UserRole | null> => {
       const db = getFirebaseDb();
-      if (!db || !email) return "client";
+      if (!db || !email) return null;
       try {
-        const snap = await getDoc(doc(db, "role_assignments", email));
+        const snap = await withTimeout(
+          getDoc(doc(db, "role_assignments", email)),
+          4000,
+          "Role lookup timed out."
+        );
         if (snap.exists()) {
           const data = snap.data() as Partial<RoleAssignment>;
           if (
@@ -132,31 +162,37 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             return data.role;
           }
         }
+        return "client";
       } catch {
-        // Ignore if rules block client read
+        return null;
       }
-      return "client";
     },
     []
   );
 
   const syncWithBackend = useCallback(
-    async (fbUser: FirebaseUser) => {
+    async (fbUser: FirebaseUser, forceRefresh: boolean = false) => {
       const normalizedEmail = (fbUser.email || "").trim().toLowerCase();
       try {
-        const idToken = await fbUser.getIdToken(true);
+        const idToken = await withTimeout(
+          fbUser.getIdToken(forceRefresh),
+          6000,
+          "Authentication token check timed out."
+        );
         const res = await fetch("/api/auth/session", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ idToken }),
+          signal: AbortSignal.timeout(7000),
         });
 
-        const data = await res.json();
+        const data = await res.json().catch(() => ({}));
         if (res.ok && data?.user) {
           const syncedUser: SessionUser = {
             ...(data.user as SessionUser),
             linkedProviders: getProviderIds(fbUser),
           };
+          setAuthError(null);
           setUser(syncedUser);
           lastRoleRef.current = syncedUser.role;
           return {
@@ -169,42 +205,55 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
         if (res.status === 503 || res.status >= 500) {
           const role = await resolveRoleFromClientFirestore(normalizedEmail);
-          const fallbackUser: SessionUser = {
-            uid: fbUser.uid,
-            email: normalizedEmail,
-            displayName:
-              fbUser.displayName || normalizedEmail.split("@")[0] || "User",
-            photoURL: fbUser.photoURL || "",
-            role,
-            linkedProviders: getProviderIds(fbUser),
-          };
-          setUser(fallbackUser);
-          lastRoleRef.current = role;
-          return {
-            user: fallbackUser,
-            redirectTo: getPostLoginPathForRole(role),
-          };
+          if (role) {
+            const fallbackUser: SessionUser = {
+              uid: fbUser.uid,
+              email: normalizedEmail,
+              displayName:
+                fbUser.displayName || normalizedEmail.split("@")[0] || "User",
+              photoURL: fbUser.photoURL || "",
+              role,
+              linkedProviders: getProviderIds(fbUser),
+            };
+            setAuthError(null);
+            setUser(fallbackUser);
+            lastRoleRef.current = role;
+            return {
+              user: fallbackUser,
+              redirectTo: getPostLoginPathForRole(role),
+            };
+          }
         }
 
-        throw new Error(data?.error || "Unable to verify user role.");
+        throw new Error(data?.error || "Unable to verify workspace permissions.");
       } catch (err) {
-        if (err instanceof TypeError) {
+        const isNetworkOrTimeout =
+          err instanceof TypeError ||
+          (err instanceof Error &&
+            (err.name === "AbortError" ||
+              err.name === "TimeoutError" ||
+              err.message.toLowerCase().includes("timed out")));
+
+        if (isNetworkOrTimeout) {
           const role = await resolveRoleFromClientFirestore(normalizedEmail);
-          const fallbackUser: SessionUser = {
-            uid: fbUser.uid,
-            email: normalizedEmail,
-            displayName:
-              fbUser.displayName || normalizedEmail.split("@")[0] || "User",
-            photoURL: fbUser.photoURL || "",
-            role,
-            linkedProviders: getProviderIds(fbUser),
-          };
-          setUser(fallbackUser);
-          lastRoleRef.current = role;
-          return {
-            user: fallbackUser,
-            redirectTo: getPostLoginPathForRole(role),
-          };
+          if (role) {
+            const fallbackUser: SessionUser = {
+              uid: fbUser.uid,
+              email: normalizedEmail,
+              displayName:
+                fbUser.displayName || normalizedEmail.split("@")[0] || "User",
+              photoURL: fbUser.photoURL || "",
+              role,
+              linkedProviders: getProviderIds(fbUser),
+            };
+            setAuthError(null);
+            setUser(fallbackUser);
+            lastRoleRef.current = role;
+            return {
+              user: fallbackUser,
+              redirectTo: getPostLoginPathForRole(role),
+            };
+          }
         }
         throw err;
       }
@@ -212,17 +261,48 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [resolveRoleFromClientFirestore]
   );
 
+  const checkServerCookieSession = useCallback(async (): Promise<SessionUser | null> => {
+    try {
+      const res = await fetch("/api/auth/session", {
+        signal: AbortSignal.timeout(4500),
+      });
+      if (!res.ok) return null;
+      const data = await res.json().catch(() => ({}));
+      if (data?.authenticated && data.user) {
+        const sessionUser = data.user as SessionUser;
+        setAuthError(null);
+        setUser(sessionUser);
+        lastRoleRef.current = sessionUser.role;
+        return sessionUser;
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  }, []);
+
   const refreshSession = useCallback(async (): Promise<SessionUser | null> => {
+    setAuthError(null);
     const auth = getFirebaseAuth();
     if (auth?.currentUser) {
-      const result = await syncWithBackend(auth.currentUser);
-      return result.user;
+      try {
+        const result = await syncWithBackend(auth.currentUser, true);
+        return result.user;
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : "Permission check failed.";
+        setAuthError(msg);
+        return null;
+      }
     }
 
-    const res = await fetch("/api/auth/session");
-    const data = await res.json();
+    const res = await fetch("/api/auth/session", {
+      signal: AbortSignal.timeout(5000),
+    });
+    const data = await res.json().catch(() => ({}));
     if (data?.authenticated && data.user) {
       setUser(data.user as SessionUser);
+      setAuthError(null);
       return data.user as SessionUser;
     }
 
@@ -231,45 +311,97 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [syncWithBackend]);
 
   useEffect(() => {
+    let active = true;
     const auth = getFirebaseAuth();
+
+    const finishLoading = () => {
+      if (active) setLoading(false);
+    };
+
     if (!auth) {
-      setLoading(false);
-      return;
+      void checkServerCookieSession().finally(finishLoading);
+      return () => {
+        active = false;
+      };
     }
 
-    const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
-      setFirebaseUser(fbUser);
-      if (!fbUser) {
-        setUser(null);
-        lastRoleRef.current = null;
-        setLoading(false);
-        return;
-      }
+    let authResolved = false;
+    const guardTimer = window.setTimeout(() => {
+      if (!active || authResolved) return;
+      void checkServerCookieSession().then((cookieUser) => {
+        if (!active || authResolved) return;
+        if (!cookieUser) {
+          setUser(null);
+          setAuthError(
+            "Workspace verification took too long. Please retry or sign in again."
+          );
+        }
+        finishLoading();
+      });
+    }, 6500);
 
-      if (manualAuthInProgressRef.current) {
-        setLoading(false);
-        return;
-      }
+    const unsubscribe = onAuthStateChanged(
+      auth,
+      async (fbUser) => {
+        authResolved = true;
+        window.clearTimeout(guardTimer);
+        if (!active) return;
 
-      try {
-        const result = await syncWithBackend(fbUser);
-        lastRoleRef.current = result.user.role;
-      } catch {
-        setUser({
-          uid: fbUser.uid,
-          email: (fbUser.email || "").toLowerCase(),
-          displayName: fbUser.displayName || fbUser.email?.split("@")[0] || "User",
-          photoURL: fbUser.photoURL || "",
-          role: "client",
-          linkedProviders: getProviderIds(fbUser),
-        });
-      } finally {
-        setLoading(false);
-      }
-    });
+        setFirebaseUser(fbUser);
+        if (!fbUser) {
+          const cookieUser = await checkServerCookieSession();
+          if (!active) return;
+          if (!cookieUser) {
+            setUser(null);
+            lastRoleRef.current = null;
+          }
+          finishLoading();
+          return;
+        }
 
-    return () => unsubscribe();
-  }, [syncWithBackend]);
+        if (manualAuthInProgressRef.current) {
+          finishLoading();
+          return;
+        }
+
+        try {
+          const result = await syncWithBackend(fbUser, false);
+          if (!active) return;
+          lastRoleRef.current = result.user.role;
+          setAuthError(null);
+        } catch (err) {
+          if (!active) return;
+          const cookieUser = await checkServerCookieSession();
+          if (!active) return;
+          if (!cookieUser) {
+            setUser(null);
+            setAuthError(
+              err instanceof Error
+                ? err.message
+                : "Failed to verify workspace permissions."
+            );
+          }
+        } finally {
+          finishLoading();
+        }
+      },
+      (err) => {
+        authResolved = true;
+        window.clearTimeout(guardTimer);
+        if (!active) return;
+        setAuthError(
+          err instanceof Error ? err.message : "Authentication check failed."
+        );
+        finishLoading();
+      }
+    );
+
+    return () => {
+      active = false;
+      window.clearTimeout(guardTimer);
+      unsubscribe();
+    };
+  }, [syncWithBackend, checkServerCookieSession]);
 
   const currentUserEmail = (firebaseUser?.email || user?.email || "")
     .trim()
@@ -460,9 +592,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       user,
       firebaseUser,
       loading: loading || authActionBusy,
+      authError,
       firebaseConfigured,
       pendingLink,
       clearPendingLink,
+      clearAuthError,
       requestEmailOtp,
       verifyEmailOtp,
       signInWithGoogle,
@@ -476,9 +610,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       firebaseUser,
       loading,
       authActionBusy,
+      authError,
       firebaseConfigured,
       pendingLink,
       clearPendingLink,
+      clearAuthError,
       requestEmailOtp,
       verifyEmailOtp,
       signInWithGoogle,

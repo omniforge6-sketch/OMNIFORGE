@@ -13,7 +13,9 @@ import {
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { AutoResizeImage } from "@/components/AutoResizeImage";
 import { authFetch } from "@/lib/api-client";
+import { isImageMediaUrl } from "@/lib/image-resize";
 import type { DeliverableStatus, DeliverableSubmission } from "@/types/domain";
 
 interface AdminVerificationManagerProps {
@@ -370,6 +372,24 @@ export function AdminVerificationManager({
                       {item.artifactUrls.map((art, i) => {
                         const safeArtUrl = safeExternalUrl(art.url);
                         if (!safeArtUrl) return null;
+                        if (isImageMediaUrl(safeArtUrl, art.type)) {
+                          return (
+                            <div
+                              key={`${safeArtUrl}-${i}`}
+                              className="w-full sm:w-56 overflow-hidden rounded-xl border border-white/10 bg-[#06070A]"
+                            >
+                              <AutoResizeImage
+                                src={safeArtUrl}
+                                alt={art.label || `${item.targetTitle} output ${i + 1}`}
+                                caption={item.summary}
+                                fitMode="fluid"
+                                containerClassName="w-full"
+                                imgClassName="max-h-44"
+                                expandButtonPosition="top-right"
+                              />
+                            </div>
+                          );
+                        }
                         return (
                           <a
                             key={`${safeArtUrl}-${i}`}

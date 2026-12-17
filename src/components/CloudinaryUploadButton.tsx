@@ -170,7 +170,7 @@ export function CloudinaryUploadButton({
         ) : (
           <Upload className="w-3.5 h-3.5" />
         )}
-        {uploading ? "Uploading to Cloudinary..." : label}
+        {uploading ? "Uploading..." : label}
       </button>
       {error && <p className="text-xs text-rose-400">{error}</p>}
     </div>

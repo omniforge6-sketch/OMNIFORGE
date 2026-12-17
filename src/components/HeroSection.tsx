@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { ArrowRight, ArrowUpRight, Layers, Shield, Sparkles, Star } from "lucide-react";
 import { ServiceIcon } from "@/components/ServiceIcon";
+import { AutoResizeImage } from "@/components/AutoResizeImage";
 import BlurText from "@/components/react-bits/BlurText";
 import ShinyText from "@/components/react-bits/ShinyText";
 import Magnet from "@/components/react-bits/Magnet";
@@ -45,7 +46,7 @@ export function HeroSection({
             <div className="flex items-center gap-2 text-[11px] sm:text-sm text-violet-200">
               <Shield className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-violet-400 shrink-0" aria-hidden="true" />
               <span>
-                First-time setup ready: claim your primary Admin account in Firestore.
+                First-time setup is ready — create your primary Admin account to start customizing.
               </span>
             </div>
             <Link
@@ -155,21 +156,21 @@ export function HeroSection({
               <div className="flex items-center justify-between border-b border-white/[0.07] pb-2.5 sm:pb-4 mb-2.5 sm:mb-4">
                 <div className="flex items-center gap-1.5 sm:gap-2">
                   <Sparkles className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-violet-400" aria-hidden="true" />
-                  <span className="text-[10px] sm:text-xs font-mono uppercase tracking-wider text-gray-300">
+                  <span className="text-[10px] sm:text-xs font-medium uppercase tracking-wider text-gray-300">
                     {settings.heroMediaUrl
-                      ? "Studio Reel"
+                      ? "Studio Showcase"
                       : featuredProject
-                        ? "Featured Build"
-                        : "Capability Matrix"}
+                        ? "Featured Project"
+                        : "What We Build"}
                   </span>
                 </div>
-                <span className="text-[9px] sm:text-[11px] font-mono text-violet-300 bg-violet-500/15 border border-violet-500/30 px-2 py-0.5 rounded-full">
-                  LIVE
+                <span className="text-[9px] sm:text-[11px] font-medium text-violet-200 bg-violet-500/15 border border-violet-500/30 px-2.5 py-0.5 rounded-full">
+                  Featured
                 </span>
               </div>
 
               {settings.heroMediaUrl ? (
-                <div className="overflow-hidden rounded-2xl border border-white/10 bg-black aspect-[4/3]">
+                <div className="overflow-hidden rounded-2xl border border-white/10 bg-[#06070A] flex items-center justify-center">
                   {settings.heroMediaType === "video" ? (
                     <video
                       src={settings.heroMediaUrl}
@@ -177,21 +178,24 @@ export function HeroSection({
                       muted
                       loop
                       playsInline
-                      className="w-full h-full object-cover"
+                      className="w-full h-auto max-h-[280px] sm:max-h-[420px] object-contain"
                     />
                   ) : (
-                    <img
+                    <AutoResizeImage
                       src={settings.heroMediaUrl}
                       alt={settings.brandName}
-                      fetchPriority="high"
-                      decoding="async"
-                      className="w-full h-full object-cover"
+                      caption={settings.heroBadge}
+                      priority
+                      fitMode="fluid"
+                      containerClassName="w-full"
+                      imgClassName="max-h-[280px] sm:max-h-[420px]"
+                      expandButtonPosition="top-right"
                     />
                   )}
                 </div>
               ) : featuredProject && featuredProject.media?.[0]?.url ? (
                 <div className="space-y-4">
-                  <div className="overflow-hidden rounded-2xl border border-white/10 bg-black aspect-[16/10]">
+                  <div className="overflow-hidden rounded-2xl border border-white/10 bg-[#06070A] flex items-center justify-center">
                     {featuredProject.media[0].type === "video" ? (
                       <video
                         src={featuredProject.media[0].url}
@@ -199,15 +203,25 @@ export function HeroSection({
                         muted
                         loop
                         playsInline
-                        className="w-full h-full object-cover"
+                        className="w-full h-auto max-h-[260px] sm:max-h-[380px] object-contain"
                       />
                     ) : (
-                      <img
+                      <AutoResizeImage
                         src={featuredProject.media[0].url}
                         alt={featuredProject.title}
-                        fetchPriority="high"
-                        decoding="async"
-                        className="w-full h-full object-cover"
+                        caption={featuredProject.summary}
+                        gallery={featuredProject.media
+                          .filter((m) => m.type !== "video" && m.url)
+                          .map((m, idx) => ({
+                            url: m.url,
+                            title: featuredProject.title,
+                            caption: m.caption || `Image ${idx + 1} · ${featuredProject.category}`,
+                          }))}
+                        priority
+                        fitMode="fluid"
+                        containerClassName="w-full"
+                        imgClassName="max-h-[260px] sm:max-h-[380px]"
+                        expandButtonPosition="top-right"
                       />
                     )}
                   </div>
@@ -256,11 +270,11 @@ export function HeroSection({
                     <div className="col-span-2 sm:col-span-1 rounded-2xl border border-dashed border-white/15 bg-[#0B0C10]/60 p-8 text-center space-y-2">
                       <Layers className="w-8 h-8 text-violet-400 mx-auto" />
                       <p className="text-sm font-medium text-white">
-                        Services Load Dynamically from Firestore
+                        Services Coming Soon
                       </p>
                       <p className="text-xs text-gray-400">
-                        Sign in as an Admin to add IoT, Web Dev, Video Editing, Room
-                        Decoration, or any custom service.
+                        Custom IoT systems, websites, video editing, and room design
+                        services will appear here shortly.
                       </p>
                     </div>
                   )}

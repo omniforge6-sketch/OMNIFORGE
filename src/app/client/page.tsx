@@ -28,8 +28,10 @@ import { DashboardShell, type DashboardTabItem } from "@/components/DashboardShe
 import { Button, buttonClasses } from "@/components/ui/Button";
 import { HireUsModal } from "@/components/HireUsModal";
 import { FeedbackModal } from "@/components/FeedbackModal";
+import { AutoResizeImage } from "@/components/AutoResizeImage";
 import { ProductsShowcase } from "@/components/ProductsShowcase";
 import { ServiceIcon } from "@/components/ServiceIcon";
+import { isImageMediaUrl } from "@/lib/image-resize";
 import {
   ProjectMessagingHub,
   type ThreadSummaryItem,
@@ -289,7 +291,10 @@ function ClientPortalContent() {
   );
 
   useEffect(() => {
-    if (!userEmail || !firebaseUid) return;
+    if (!userEmail) {
+      setLoading(false);
+      return;
+    }
 
     const cachedServices = readLocalCache<ServiceItem[]>("client_services", 180_000);
     const cachedProducts = readLocalCache<ProductItem[]>("client_products", 180_000);
@@ -308,13 +313,19 @@ function ClientPortalContent() {
     if (cachedServices || cachedProducts || cachedProjects || cachedLeads) setLoading(false);
 
     const db = getFirebaseDb();
-    if (!db || rulesFallbackNotice) {
+    if (!db || !firebaseUid || rulesFallbackNotice) {
       void loadFallbackFromApi();
       return;
     }
 
     let cancelled = false;
     let fallbackTriggered = false;
+    const watchdogTimer = window.setTimeout(() => {
+      if (!cancelled && !fallbackTriggered) {
+        fallbackTriggered = true;
+        void loadFallbackFromApi();
+      }
+    }, 8000);
 
     const handleListenerError = (err: { code?: string }) => {
       if (cancelled) return;
@@ -372,6 +383,7 @@ function ClientPortalContent() {
 
     return () => {
       cancelled = true;
+      window.clearTimeout(watchdogTimer);
       unsubLeads();
       unsubDeliverables();
     };
@@ -606,9 +618,7 @@ function ClientPortalContent() {
 
       {rulesFallbackNotice && (
         <div className="mb-5 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-200">
-          Deploy <code className="text-white">firestore.rules</code> in Firebase
-          Console for direct <code className="text-white">onSnapshot</code> streaming
-          (using API sync meanwhile).
+          Using standard sync mode. Click Refresh anytime to view the latest updates.
         </div>
       )}
 
@@ -813,32 +823,44 @@ function ClientPortalContent() {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {filteredPortfolio.map((proj) => {
                     const thumb = proj.media?.[0];
+                    const projectImages = (proj.media || [])
+                      .filter((m) => isImageMediaUrl(m.url, m.type))
+                      .map((m, idx) => ({
+                        url: m.url,
+                        title: proj.title,
+                        caption: m.caption || `Image ${idx + 1} · ${proj.category}`,
+                      }));
                     return (
                       <div
                         key={proj.id}
                         className="rounded-2xl border border-white/[0.08] bg-[#11131A] overflow-hidden flex flex-col justify-between"
                       >
                         <div>
-                          <div className="h-40 bg-[#0B0C10] border-b border-white/[0.06] relative flex items-center justify-center">
+                          <div className="h-44 sm:h-52 bg-[#06070A] border-b border-white/[0.06] relative flex items-center justify-center p-2">
                             {thumb?.url ? (
                               thumb.type === "video" ? (
                                 <video
                                   src={thumb.url}
                                   muted
-                                  className="w-full h-full object-cover"
+                                  controls
+                                  playsInline
+                                  className="w-full h-full object-contain"
                                 />
                               ) : (
-                                <img
+                                <AutoResizeImage
                                   src={thumb.url}
                                   alt={proj.title}
-                                  loading="lazy"
-                                  className="w-full h-full object-cover"
+                                  caption={proj.summary}
+                                  gallery={projectImages}
+                                  fitMode="contain"
+                                  containerClassName="w-full h-full"
+                                  expandButtonPosition="top-right"
                                 />
                               )
                             ) : (
                               <ImageIcon className="w-7 h-7 text-gray-600" aria-hidden="true" />
                             )}
-                            <span className="absolute left-3 top-3 rounded-full bg-[#0B0C10]/85 border border-white/10 px-2.5 py-0.5 text-[10px] font-semibold text-violet-300">
+                            <span className="pointer-events-none absolute left-3 top-3 rounded-full bg-[#0B0C10]/85 border border-white/10 px-2.5 py-0.5 text-[10px] font-semibold text-violet-300">
                               {proj.category}
                             </span>
                           </div>
@@ -1235,9 +1257,7 @@ function ClientPortalContent() {
           )}
 
           <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.06] bg-[#11131A]/60 px-4 py-3 text-xs text-gray-400">
-            <span>
-              Cached fast-load active (limit {queryLimit} items per feed).
-            </span>
+            <span>Showing up to {queryLimit} items per section.</span>
             <Button
               variant="secondary"
               size="xs"

@@ -9,11 +9,15 @@ import {
   CheckCircle2,
   Image as ImageIcon,
   Loader2,
+  Maximize2,
   Package,
 } from "lucide-react";
+import { AutoResizeImage } from "@/components/AutoResizeImage";
 import { ModalDialog } from "@/components/ModalDialog";
 import SpotlightCard from "@/components/react-bits/SpotlightCard";
 import { useAuth } from "@/context/AuthContext";
+import { useImageLightbox } from "@/context/ImageLightboxContext";
+import { getAutoResizedImageUrl } from "@/lib/image-resize";
 import type { ProductItem } from "@/types/domain";
 
 const loadProduct3DViewer = () => import("@/components/Product3DViewer");
@@ -47,6 +51,7 @@ export function ProductsShowcase({
   onRequestProduct,
 }: ProductsShowcaseProps) {
   const { user } = useAuth();
+  const { openGallery } = useImageLightbox();
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [activeProduct, setActiveProduct] = useState<ProductItem | null>(null);
   const [viewMode, setViewMode] = useState<"3d" | "images">("images");
@@ -82,14 +87,15 @@ export function ProductsShowcase({
       <div className="mx-auto max-w-7xl px-3 sm:px-6 lg:px-8">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-2 sm:gap-4 mb-4 sm:mb-10">
           <div>
-            <span className="text-[10px] sm:text-xs font-mono uppercase tracking-[0.16em] text-violet-400">
-              04 / Our Products
+            <span className="text-[10px] sm:text-xs font-semibold uppercase tracking-[0.16em] text-violet-400">
+              Our Products
             </span>
             <h2 className="mt-1 sm:mt-2 font-display text-lg sm:text-4xl font-bold text-white text-balance">
-              Enterprise Products &amp; 3D Catalog
+              Ready-to-Deploy Products
             </h2>
-            <p className="mt-1 sm:mt-2 max-w-2xl text-[11px] sm:text-base text-gray-400">
-              Tap any product for specs, enterprise galleries, and interactive 3D view.
+            <p className="mt-1 sm:mt-2 max-w-2xl text-[11px] sm:text-base text-gray-300">
+              Tap any product to explore specifications, full-size photos, and
+              interactive 3D previews.
             </p>
           </div>
           {user?.role === "admin" && (
@@ -132,19 +138,27 @@ export function ProductsShowcase({
             <Package className="w-7 h-7 sm:w-9 sm:h-9 text-violet-400 mx-auto" />
             <h3 className="font-display text-base sm:text-xl font-semibold text-white">
               {products.length === 0
-                ? "No Enterprise Products Added Yet"
+                ? "Product Catalog Coming Soon"
                 : `No Products in "${selectedCategory}" Yet`}
             </h3>
             <p className="text-xs sm:text-sm text-gray-400 max-w-md mx-auto">
-              Products load dynamically from Firestore. Admins can add new products,
-              enterprise photos, and interactive `.glb` / `.gltf` 3D models right from
-              the Admin UI.
+              Our hardware and digital product line is being updated. Reach out via
+              &ldquo;Hire Us&rdquo; for custom requirements.
             </p>
           </div>
         ) : (
           <div className="grid grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-6">
             {filteredProducts.map((product) => {
               const primaryImage = product.images?.[0];
+
+              const productLightboxItems = (product.images || []).map((url, idx) => ({
+                url,
+                title: product.name,
+                caption:
+                  product.images.length > 1
+                    ? `${product.category} · Image ${idx + 1} of ${product.images.length}`
+                    : product.tagline,
+              }));
 
               return (
                 <article key={product.id} className="group h-full">
@@ -153,7 +167,7 @@ export function ProductsShowcase({
                     intensity={0.14}
                     spotlightSize={260}
                     borderGlow={0.55}
-                    className="h-full p-0 transition duration-200"
+                    className="h-full p-0 transition duration-200 flex flex-col justify-between"
                     style={
                       {
                         borderRadius: "var(--of-card-radius)",
@@ -163,22 +177,22 @@ export function ProductsShowcase({
                       } as CSSProperties
                     }
                   >
-                  <button
-                    type="button"
-                    onClick={() => openProductModal(product)}
-                    onMouseEnter={() => {
-                      if (product.model3dUrl) void loadProduct3DViewer();
-                    }}
-                    onFocus={() => {
-                      if (product.model3dUrl) void loadProduct3DViewer();
-                    }}
-                    className="w-full h-full flex flex-col justify-between text-left cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400 focus-visible:ring-inset"
-                  >
-                    <div className="w-full">
-                      <div className="relative aspect-square sm:aspect-[16/10] bg-[#0B0C10] overflow-hidden border-b border-white/[0.06]">
+                    <div className="w-full relative aspect-square sm:aspect-[16/10] bg-[#06070A] overflow-hidden border-b border-white/[0.06]">
+                      <button
+                        type="button"
+                        onClick={() => openProductModal(product)}
+                        onMouseEnter={() => {
+                          if (product.model3dUrl) void loadProduct3DViewer();
+                        }}
+                        onFocus={() => {
+                          if (product.model3dUrl) void loadProduct3DViewer();
+                        }}
+                        aria-label={`Inspect ${product.name}`}
+                        className="w-full h-full flex items-center justify-center p-1.5 sm:p-2 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400 focus-visible:ring-inset"
+                      >
                         {primaryImage && !brokenImages[primaryImage] ? (
                           <img
-                            src={primaryImage}
+                            src={getAutoResizedImageUrl(primaryImage, 900)}
                             alt={product.name}
                             loading="lazy"
                             decoding="async"
@@ -188,7 +202,7 @@ export function ProductsShowcase({
                                 [primaryImage]: true,
                               }))
                             }
-                            className="w-full h-full object-cover group-hover:scale-105 motion-reduce:group-hover:scale-100 transition duration-500"
+                            className="w-full h-full object-contain group-hover:scale-[1.03] motion-reduce:group-hover:scale-100 transition duration-500"
                           />
                         ) : product.model3dUrl ? (
                           <div className="w-full h-full flex flex-col items-center justify-center gap-1.5 bg-gradient-to-br from-violet-950/40 via-[#11131A] to-[#0B0C10] px-2 text-center">
@@ -205,20 +219,45 @@ export function ProductsShowcase({
                             </span>
                           </div>
                         )}
+                      </button>
 
-                        <span className="absolute left-2 top-2 sm:left-3 sm:top-3 rounded-full bg-[#0B0C10]/85 backdrop-blur-md border border-white/10 px-2 py-0.5 sm:px-3 sm:py-1 text-[9px] sm:text-[11px] font-medium text-violet-300 truncate max-w-[95px] sm:max-w-none">
-                          {product.category}
+                      <span className="pointer-events-none absolute left-2 top-2 sm:left-3 sm:top-3 rounded-full bg-[#0B0C10]/85 backdrop-blur-md border border-white/10 px-2 py-0.5 sm:px-3 sm:py-1 text-[9px] sm:text-[11px] font-medium text-violet-300 truncate max-w-[95px] sm:max-w-none">
+                        {product.category}
+                      </span>
+
+                      {product.model3dUrl && (
+                        <span className="pointer-events-none absolute right-2 top-2 sm:right-3 sm:top-3 inline-flex items-center gap-0.5 sm:gap-1 rounded-full bg-violet-600/90 border border-violet-400/50 px-1.5 py-0.5 sm:px-2.5 sm:py-1 text-[9px] sm:text-[10px] font-semibold text-white shadow-[0_0_16px_rgba(124,58,237,0.5)]">
+                          <Box className="w-2.5 h-2.5 sm:w-3 sm:h-3" aria-hidden="true" />
+                          <span>3D</span>
                         </span>
+                      )}
 
-                        {product.model3dUrl && (
-                          <span className="absolute right-2 top-2 sm:right-3 sm:top-3 inline-flex items-center gap-0.5 sm:gap-1 rounded-full bg-violet-600/90 border border-violet-400/50 px-1.5 py-0.5 sm:px-2.5 sm:py-1 text-[9px] sm:text-[10px] font-semibold text-white shadow-[0_0_16px_rgba(124,58,237,0.5)]">
-                            <Box className="w-2.5 h-2.5 sm:w-3 sm:h-3" aria-hidden="true" />
-                            <span>3D</span>
-                          </span>
-                        )}
-                      </div>
+                      {primaryImage && !brokenImages[primaryImage] && (
+                        <button
+                          type="button"
+                          onClick={() => openGallery(productLightboxItems, 0)}
+                          aria-label={`View ${product.name} image in full size`}
+                          title="View Full Size"
+                          className="absolute right-2 bottom-2 sm:right-3 sm:bottom-3 z-10 inline-flex items-center gap-1 rounded-full border border-white/20 bg-black/75 hover:bg-violet-600/95 px-2 py-1 text-[9px] sm:text-[10px] font-medium text-white backdrop-blur-md shadow-lg transition cursor-pointer"
+                        >
+                          <Maximize2 className="w-3 h-3" aria-hidden="true" />
+                          <span className="hidden sm:inline">Full Size</span>
+                        </button>
+                      )}
+                    </div>
 
-                      <div className="p-2.5 sm:p-6 space-y-1 sm:space-y-3">
+                    <button
+                      type="button"
+                      onClick={() => openProductModal(product)}
+                      onMouseEnter={() => {
+                        if (product.model3dUrl) void loadProduct3DViewer();
+                      }}
+                      onFocus={() => {
+                        if (product.model3dUrl) void loadProduct3DViewer();
+                      }}
+                      className="w-full flex-1 flex flex-col justify-between text-left cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400 focus-visible:ring-inset"
+                    >
+                      <div className="w-full p-2.5 sm:p-6 space-y-1 sm:space-y-3">
                         <div className="flex items-center justify-between gap-1 text-[9px] sm:text-[11px]">
                           <span className="hidden sm:inline font-mono text-gray-400 truncate">
                             {product.sku ? `SKU: ${product.sku}` : "Enterprise Edition"}
@@ -236,23 +275,22 @@ export function ProductsShowcase({
                           {product.tagline}
                         </p>
                       </div>
-                    </div>
 
-                    <div className="w-full px-2.5 pb-2.5 pt-1.5 sm:px-6 sm:pb-5 sm:pt-3 flex items-center justify-between gap-1 sm:gap-2 border-t border-white/[0.05]">
-                      <span className="text-xs sm:text-sm font-bold text-white tabular-nums truncate">
-                        {product.price || "Quote"}
-                      </span>
-                      <span className="text-[10px] sm:text-xs font-medium text-violet-300 inline-flex items-center gap-0.5 sm:gap-1 shrink-0">
-                        <span className="hidden sm:inline">
-                          {product.model3dUrl ? "Inspect 3D" : "Inspect Specs"}
+                      <div className="w-full px-2.5 pb-2.5 pt-1.5 sm:px-6 sm:pb-5 sm:pt-3 flex items-center justify-between gap-1 sm:gap-2 border-t border-white/[0.05]">
+                        <span className="text-xs sm:text-sm font-bold text-white tabular-nums truncate">
+                          {product.price || "Quote"}
                         </span>
-                        <span className="sm:hidden">
-                          {product.model3dUrl ? "3D" : "View"}
+                        <span className="text-[10px] sm:text-xs font-medium text-violet-300 inline-flex items-center gap-0.5 sm:gap-1 shrink-0">
+                          <span className="hidden sm:inline">
+                            {product.model3dUrl ? "Inspect 3D" : "Inspect Specs"}
+                          </span>
+                          <span className="sm:hidden">
+                            {product.model3dUrl ? "3D" : "View"}
+                          </span>
+                          <ArrowUpRight className="w-3 h-3 sm:w-3.5 sm:h-3.5" aria-hidden="true" />
                         </span>
-                        <ArrowUpRight className="w-3 h-3 sm:w-3.5 sm:h-3.5" aria-hidden="true" />
-                      </span>
-                    </div>
-                  </button>
+                      </div>
+                    </button>
                   </SpotlightCard>
                 </article>
               );
@@ -336,12 +374,29 @@ export function ProductsShowcase({
                     />
                   ) : activeProduct.images?.length > 0 ? (
                     <div className="space-y-3">
-                      <div className="overflow-hidden rounded-2xl border border-white/10 bg-black aspect-video">
-                        <img
+                      <div className="overflow-hidden rounded-2xl border border-white/10 bg-[#06070A] min-h-[180px] max-h-[65dvh] flex items-center justify-center">
+                        <AutoResizeImage
                           src={activeProduct.images[activeImageIndex]}
                           alt={activeProduct.name}
-                          decoding="async"
-                          className="w-full h-full object-contain"
+                          caption={
+                            activeProduct.images.length > 1
+                              ? `${activeProduct.category} · Image ${activeImageIndex + 1} of ${activeProduct.images.length}`
+                              : activeProduct.tagline
+                          }
+                          gallery={activeProduct.images.map((imgUrl, idx) => ({
+                            url: imgUrl,
+                            title: activeProduct.name,
+                            caption:
+                              activeProduct.images.length > 1
+                                ? `${activeProduct.category} · Image ${idx + 1} of ${activeProduct.images.length}`
+                                : activeProduct.tagline,
+                          }))}
+                          galleryIndex={activeImageIndex}
+                          fitMode="fluid"
+                          containerClassName="w-full"
+                          imgClassName="max-h-[65dvh]"
+                          expandLabel="Full Size Display"
+                          expandButtonPosition="top-right"
                         />
                       </div>
                       {activeProduct.images.length > 1 && (
@@ -353,18 +408,18 @@ export function ProductsShowcase({
                               aria-label={`View image ${idx + 1}`}
                               aria-pressed={idx === activeImageIndex}
                               onClick={() => setActiveImageIndex(idx)}
-                              className={`w-20 h-14 rounded-xl overflow-hidden border transition shrink-0 cursor-pointer ${
+                              className={`w-20 h-14 rounded-xl overflow-hidden border bg-[#06070A] flex items-center justify-center transition shrink-0 cursor-pointer ${
                                 idx === activeImageIndex
                                   ? "border-violet-500 ring-2 ring-violet-500/40"
                                   : "border-white/10 opacity-70 hover:opacity-100"
                               }`}
                             >
                               <img
-                                src={imgUrl}
+                                src={getAutoResizedImageUrl(imgUrl, 320)}
                                 alt={`${activeProduct.name} ${idx + 1}`}
                                 loading="lazy"
                                 decoding="async"
-                                className="w-full h-full object-cover"
+                                className="w-full h-full object-contain"
                               />
                             </button>
                           ))}

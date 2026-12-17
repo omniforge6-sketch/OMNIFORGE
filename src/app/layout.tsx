@@ -2,6 +2,7 @@ import type React from "react";
 import type { Metadata, Viewport } from "next";
 import { Inter, JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import { AuthProvider } from "@/context/AuthContext";
+import { ImageLightboxProvider } from "@/context/ImageLightboxContext";
 import { ThemeRuntimeSync } from "@/components/ThemeRuntimeSync";
 import {
   DEFAULT_SITE_THEME,
@@ -36,7 +37,7 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   title: "OMNIFORGE — IoT, Web Development, Video Editing & Spatial Design Studio",
   description:
-    "Dynamic multi-service creative and engineering startup platform powered by Firebase, Cloudinary, and Gmail SMTP.",
+    "Smart IoT hardware, custom web applications, cinematic video editing, and bespoke interior design services tailored for modern businesses.",
 };
 
 export default async function RootLayout({
@@ -60,8 +61,10 @@ export default async function RootLayout({
         className="min-h-[100dvh] bg-[var(--of-canvas)] text-[var(--of-ink-primary)] antialiased overflow-x-clip selection:bg-violet-600/40 selection:text-white"
       >
         <AuthProvider>
-          {children}
-          <ThemeRuntimeSync initialTheme={activeTheme} />
+          <ImageLightboxProvider>
+            {children}
+            <ThemeRuntimeSync initialTheme={activeTheme} />
+          </ImageLightboxProvider>
         </AuthProvider>
       </body>
     </html>

@@ -187,15 +187,15 @@ export function HireUsModal({
               Project Brief Received
             </h3>
             <p className="text-sm text-gray-300 max-w-md mx-auto">
-              Your inquiry has been saved to our database. Sign in with{" "}
+              Your project request has been received. Sign in with{" "}
               <span className="text-violet-300 font-medium">{clientEmail}</span> anytime
-              to track its live progress in your Client Portal.
+              to track updates in your Client Portal.
             </p>
             <div className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-white/10 bg-white/[0.03] text-xs text-gray-300">
               <Mail className="w-4 h-4 text-violet-400" aria-hidden="true" />
               {successInfo.emailSent
-                ? "Admins were notified immediately via Gmail SMTP."
-                : `Saved in Admin Inbox (SMTP note: ${successInfo.warning || "pending configuration"}).`}
+                ? "Our team has been notified and will follow up promptly."
+                : "Saved in our team inbox for review."}
             </div>
             <div className="pt-2">
               <Button variant="primary" size="md" onClick={handleResetAndClose}>
@@ -217,8 +217,8 @@ export function HireUsModal({
                   : "Tell us what you want to build"}
               </h2>
               <p className="mt-1 text-sm text-gray-400">
-                All requests route straight to an Admin, who can work directly,
-                assign another Admin, or assign a team of Members.
+                Share what you need — we will review your brief and respond with next
+                steps, timeline, and pricing.
               </p>
             </div>
 

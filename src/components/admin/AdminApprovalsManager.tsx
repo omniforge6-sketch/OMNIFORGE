@@ -15,9 +15,11 @@ import {
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { AutoResizeImage } from "@/components/AutoResizeImage";
 import { CloudinaryUploadButton } from "@/components/CloudinaryUploadButton";
 import { authFetch } from "@/lib/api-client";
 import { getCatalogApprovalState, isApprovedPublishedItem } from "@/lib/catalog-approval";
+import { isImageMediaUrl } from "@/lib/image-resize";
 import type {
   AdminNotificationItem,
   CatalogApprovalStatus,
@@ -693,6 +695,53 @@ export function AdminApprovalsManager({
                       </span>
                     ))}
                   </div>
+                  {(() => {
+                    const previewItems =
+                      item.entryType === "service" &&
+                      item.rawService?.mediaUrl &&
+                      isImageMediaUrl(item.rawService.mediaUrl, item.rawService.mediaType)
+                        ? [{ url: item.rawService.mediaUrl, title: item.title, caption: item.summary }]
+                        : item.entryType === "product" && item.rawProduct?.images?.length
+                          ? item.rawProduct.images
+                              .filter((u) => isImageMediaUrl(u, "image"))
+                              .map((url, idx) => ({
+                                url,
+                                title: item.title,
+                                caption: `Image ${idx + 1} · ${item.category}`,
+                              }))
+                          : item.entryType === "project" && item.rawProject?.media?.length
+                            ? item.rawProject.media
+                                .filter((m) => isImageMediaUrl(m.url, m.type))
+                                .map((m, idx) => ({
+                                  url: m.url,
+                                  title: item.title,
+                                  caption: m.caption || `Media ${idx + 1}`,
+                                }))
+                            : [];
+                    if (previewItems.length === 0) return null;
+                    return (
+                      <div className="flex flex-wrap gap-2.5 pt-2">
+                        {previewItems.map((preview, idx) => (
+                          <div
+                            key={`${preview.url}-${idx}`}
+                            className="w-40 sm:w-48 overflow-hidden rounded-xl border border-white/10 bg-[#06070A]"
+                          >
+                            <AutoResizeImage
+                              src={preview.url}
+                              alt={preview.title || item.title}
+                              caption={preview.caption}
+                              gallery={previewItems}
+                              galleryIndex={idx}
+                              fitMode="fluid"
+                              containerClassName="w-full"
+                              imgClassName="max-h-32"
+                              expandButtonPosition="top-right"
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 {/* Inline Editor: Edit Spelling, Keywords, Details & Publish Direct */}

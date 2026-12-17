@@ -247,8 +247,8 @@ export function LandingPageClient({
                   Turn your next hardware, web, video, or spatial project into reality.
                 </h2>
                 <p className="text-xs sm:text-base text-gray-300">
-                  Share your requirements in 60 seconds. Our team receives an instant
-                  email alert and routes your brief into our collaboration hub.
+                  Tell us what you want to build in 60 seconds. Our team will review
+                  your project brief and follow up promptly.
                 </p>
                 <div className="pt-1 grid grid-cols-2 sm:flex sm:flex-wrap justify-center gap-2 sm:gap-4">
                   <button
@@ -266,9 +266,11 @@ export function LandingPageClient({
                     <ShieldCheck className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-violet-400 shrink-0" aria-hidden="true" />
                     <span className="truncate">
                       {user
-                        ? user.role === "client"
-                          ? "Track Portal"
-                          : "My Portal"
+                        ? user.role === "admin"
+                          ? "Admin Panel"
+                          : user.role === "member"
+                            ? "Member Area"
+                            : "Client Portal"
                         : "Sign In"}
                     </span>
                   </Link>
@@ -282,27 +284,24 @@ export function LandingPageClient({
       <footer className="border-t border-white/[0.06] py-6 sm:py-10 pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-10 text-[11px] sm:text-xs text-gray-400">
         <div className="mx-auto max-w-7xl px-3 sm:px-6 lg:px-8 space-y-5 sm:space-y-6">
           {/* Dynamic Social Media Channels Strip */}
-          {(settings.socialLinks || []).filter((s) => s.active !== false && s.url).length >
-            0 && (
+          {(settings.socialLinks || []).filter(
+            (s) => s.active !== false && s.url && !s.isPlaceholder
+          ).length > 0 && (
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 sm:pb-5 border-b border-white/[0.06]">
-              <p className="text-[10px] sm:text-xs font-mono uppercase tracking-[0.16em] text-gray-400 text-center sm:text-left">
+              <p className="text-[10px] sm:text-xs font-semibold uppercase tracking-[0.16em] text-gray-400 text-center sm:text-left">
                 {settings.socialSectionTitle?.trim() ||
-                  `Follow ${settings.brandName} · Official Channels`}
+                  `Connect with ${settings.brandName}`}
               </p>
               <div className="flex flex-wrap items-center justify-center sm:justify-end gap-1.5 sm:gap-2">
                 {(settings.socialLinks || [])
-                  .filter((s) => s.active !== false && s.url)
+                  .filter((s) => s.active !== false && s.url && !s.isPlaceholder)
                   .map((social) => (
                     <a
                       key={social.id}
                       href={social.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      title={
-                        social.isPlaceholder
-                          ? `${social.label} (Profile launching soon)`
-                          : social.label
-                      }
+                      title={social.label}
                       className="inline-flex items-center gap-1.5 px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-lg sm:rounded-xl border border-white/10 bg-[#11131A] hover:border-violet-500/50 hover:text-white text-[11px] sm:text-xs font-medium text-gray-200 transition"
                     >
                       <SocialIcon
@@ -312,11 +311,6 @@ export function LandingPageClient({
                         className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-violet-400 shrink-0"
                       />
                       <span>{social.label}</span>
-                      {social.isPlaceholder && (
-                        <span className="rounded bg-white/[0.06] px-1 py-0.5 text-[9px] font-mono text-gray-400">
-                          Soon
-                        </span>
-                      )}
                     </a>
                   ))}
               </div>
@@ -338,21 +332,36 @@ export function LandingPageClient({
               </p>
             </div>
             <div className="flex flex-wrap items-center justify-center sm:justify-end gap-x-4 sm:gap-x-5 gap-y-2">
-              <Link href="/login" className="hover:text-white transition">
-                Sign In
-              </Link>
-              <Link href="/admin" className="hover:text-white transition">
-                Admin Panel
-              </Link>
-              <Link href="/member" className="hover:text-white transition">
-                Member Area
-              </Link>
-              <Link href="/client" className="hover:text-white transition">
-                Settings &amp; Track
-              </Link>
-              <Link href="/setup" className="hover:text-white transition">
-                Setup
-              </Link>
+              <a href="#services" className="hover:text-white transition">
+                Services
+              </a>
+              <a href="#portfolio" className="hover:text-white transition">
+                Projects
+              </a>
+              <a href="#products" className="hover:text-white transition">
+                Products
+              </a>
+              {user ? (
+                <Link
+                  href={getDashboardPathForRole(user.role)}
+                  className="text-violet-300 hover:text-white font-medium transition"
+                >
+                  {user.role === "admin"
+                    ? "Admin Panel"
+                    : user.role === "member"
+                      ? "Member Workspace"
+                      : "Client Portal"}
+                </Link>
+              ) : (
+                <Link href="/login" className="hover:text-white transition">
+                  Sign In
+                </Link>
+              )}
+              {needsSetup && (
+                <Link href="/setup" className="text-violet-300 hover:text-white transition">
+                  Initial Setup
+                </Link>
+              )}
             </div>
           </div>
         </div>

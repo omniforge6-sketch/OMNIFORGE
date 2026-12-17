@@ -1,0 +1,66 @@
+export interface LightboxImageItem {
+  url: string;
+  title?: string;
+  caption?: string;
+}
+
+const IMAGE_EXT_REGEX = /\.(?:png|jpe?g|webp|gif|avif|bmp|svg)(?:[?#].*)?$/i;
+
+/**
+ * Detects whether a media URL points to a renderable raster/vector image.
+ */
+export function isImageMediaUrl(
+  url?: string | null,
+  explicitType?: string | null
+): boolean {
+  if (!url || typeof url !== "string") return false;
+  const trimmed = url.trim();
+  if (!trimmed) return false;
+  if (explicitType === "video") return false;
+  if (explicitType === "image") return true;
+  if (trimmed.includes("res.cloudinary.com") && trimmed.includes("/video/upload/")) {
+    return false;
+  }
+  if (trimmed.includes("res.cloudinary.com") && trimmed.includes("/image/upload/")) {
+    return true;
+  }
+  if (trimmed.startsWith("data:image/")) return true;
+  return IMAGE_EXT_REGEX.test(trimmed);
+}
+
+/**
+ * Applies non-cropping Cloudinary responsive transformations (`c_limit`) when
+ * transforming display images, leaving non-Cloudinary URLs and SVGs untouched.
+ */
+export function getAutoResizedImageUrl(
+  rawUrl: string,
+  maxWidth: number = 1400
+): string {
+  const url = (rawUrl || "").trim();
+  if (!url) return "";
+
+  if (
+    !url.includes("res.cloudinary.com/") ||
+    !url.includes("/image/upload/") ||
+    /\.svg(?:[?#].*)?$/i.test(url)
+  ) {
+    return url;
+  }
+
+  const marker = "/image/upload/";
+  const idx = url.indexOf(marker);
+  if (idx === -1) return url;
+
+  const prefix = url.slice(0, idx + marker.length);
+  const rest = url.slice(idx + marker.length);
+  const firstSegment = rest.split("/")[0] || "";
+
+  // Preserve custom transforms already present on the asset URL
+  if (/^(?:v\d+|[^/]+_[^/]+)$/.test(firstSegment) && !/^v\d+$/.test(firstSegment)) {
+    return url;
+  }
+
+  const transform =
+    maxWidth > 0 ? `f_auto,q_auto,c_limit,w_${maxWidth}` : "f_auto,q_auto";
+  return `${prefix}${transform}/${rest}`;
+}

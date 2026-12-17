@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { Box, CheckCircle2, Edit3, Loader2, Package, Plus, Save, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { AutoResizeImage } from "@/components/AutoResizeImage";
 import { CloudinaryUploadButton } from "@/components/CloudinaryUploadButton";
 import { authFetch } from "@/lib/api-client";
 import type { ProductAvailability, ProductItem } from "@/types/domain";
@@ -504,12 +505,21 @@ export function AdminProductsManager({
                 {form.images.map((imgUrl, idx) => (
                   <div
                     key={`${imgUrl}-${idx}`}
-                    className="relative rounded-xl border border-white/10 bg-[#11131A] overflow-hidden aspect-video"
+                    className="relative rounded-xl border border-white/10 bg-[#06070A] overflow-hidden aspect-video flex items-center justify-center"
                   >
-                    <img
+                    <AutoResizeImage
                       src={imgUrl}
                       alt={`Product ${idx + 1}`}
-                      className="w-full h-full object-cover"
+                      caption={form.name || `Image ${idx + 1}`}
+                      gallery={form.images.map((url, i) => ({
+                        url,
+                        title: form.name || "Product Image",
+                        caption: `Image ${i + 1}`,
+                      }))}
+                      galleryIndex={idx}
+                      fitMode="contain"
+                      containerClassName="w-full h-full"
+                      expandButtonPosition="bottom-right"
                     />
                     <button
                       type="button"
@@ -519,7 +529,8 @@ export function AdminProductsManager({
                           images: prev.images.filter((_, i) => i !== idx),
                         }))
                       }
-                      className="absolute top-1.5 right-1.5 p-1 rounded-md bg-black/75 text-rose-300 hover:text-white"
+                      aria-label={`Remove product image ${idx + 1}`}
+                      className="absolute top-1.5 right-1.5 z-20 p-1 rounded-md bg-black/75 text-rose-300 hover:text-white cursor-pointer"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
@@ -702,17 +713,23 @@ export function AdminProductsManager({
                 className="rounded-xl sm:rounded-2xl border border-white/[0.08] bg-[#11131A] overflow-hidden flex flex-col justify-between"
               >
                 <div>
-                  <div className="h-32 sm:h-36 bg-[#0B0C10] border-b border-white/[0.06] relative flex items-center justify-center">
+                  <div className="h-36 sm:h-44 bg-[#06070A] border-b border-white/[0.06] relative flex items-center justify-center p-1.5">
                     {thumb && !thumbBroken ? (
-                      <img
+                      <AutoResizeImage
                         src={thumb}
                         alt={product.name}
-                        loading="lazy"
-                        decoding="async"
-                        onError={() =>
+                        caption={product.tagline}
+                        gallery={(product.images || []).map((url, idx) => ({
+                          url,
+                          title: product.name,
+                          caption: `Image ${idx + 1}`,
+                        }))}
+                        fitMode="contain"
+                        containerClassName="w-full h-full"
+                        expandButtonPosition="bottom-right"
+                        onImageError={() =>
                           setBrokenThumbs((prev) => ({ ...prev, [product.id]: true }))
                         }
-                        className="w-full h-full object-cover"
                       />
                     ) : product.model3dUrl ? (
                       <div className="flex flex-col items-center gap-1 text-violet-300 text-xs">

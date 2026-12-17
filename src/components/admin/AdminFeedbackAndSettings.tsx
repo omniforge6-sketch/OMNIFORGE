@@ -3,8 +3,10 @@
 import { useEffect, useState } from "react";
 import { Check, Loader2, Plus, Save, Star, Trash2, X } from "lucide-react";
 import { AdminSaveBar } from "@/components/admin/AdminSaveBar";
+import { AutoResizeImage } from "@/components/AutoResizeImage";
 import { CloudinaryUploadButton } from "@/components/CloudinaryUploadButton";
 import { authFetch } from "@/lib/api-client";
+import { isImageMediaUrl } from "@/lib/image-resize";
 import type {
   ClientLogoItem,
   FeedbackItem,
@@ -595,6 +597,19 @@ export function AdminFeedbackAndSettings({
                 }
               />
             </div>
+            {form.heroMediaUrl && isImageMediaUrl(form.heroMediaUrl, form.heroMediaType) && (
+              <div className="mt-2 overflow-hidden rounded-xl border border-white/10 bg-[#06070A] max-w-xs">
+                <AutoResizeImage
+                  src={form.heroMediaUrl}
+                  alt={form.brandName || "Hero media preview"}
+                  caption="Hero Showcase Media"
+                  fitMode="fluid"
+                  containerClassName="w-full"
+                  imgClassName="max-h-40"
+                  expandButtonPosition="top-right"
+                />
+              </div>
+            )}
           </div>
 
           <div>

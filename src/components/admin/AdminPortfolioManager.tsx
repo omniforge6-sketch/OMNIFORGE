@@ -3,7 +3,9 @@
 import { useRef, useState } from "react";
 import { CheckCircle2, Edit3, Film, Image as ImageIcon, Plus, Save, Star, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { AutoResizeImage } from "@/components/AutoResizeImage";
 import { CloudinaryUploadButton } from "@/components/CloudinaryUploadButton";
+import { isImageMediaUrl } from "@/lib/image-resize";
 import { authFetch } from "@/lib/api-client";
 import type {
   FeedbackItem,
@@ -521,7 +523,7 @@ export function AdminPortfolioManager({
                 {form.media.map((m, idx) => (
                   <div
                     key={`${m.url}-${idx}`}
-                    className="relative group rounded-xl border border-white/10 bg-[#11131A] overflow-hidden aspect-video"
+                    className="relative group rounded-xl border border-white/10 bg-[#06070A] overflow-hidden aspect-video flex items-center justify-center"
                   >
                     {m.type === "video" ? (
                       <div className="w-full h-full flex flex-col items-center justify-center text-violet-300 text-[11px] gap-1">
@@ -529,10 +531,20 @@ export function AdminPortfolioManager({
                         Video #{idx + 1}
                       </div>
                     ) : (
-                      <img
+                      <AutoResizeImage
                         src={m.url}
                         alt={`Media ${idx + 1}`}
-                        className="w-full h-full object-cover"
+                        caption={form.title || `Project media ${idx + 1}`}
+                        gallery={form.media
+                          .filter((item) => isImageMediaUrl(item.url, item.type))
+                          .map((item, i) => ({
+                            url: item.url,
+                            title: form.title || "Project Preview",
+                            caption: `Media ${i + 1}`,
+                          }))}
+                        fitMode="contain"
+                        containerClassName="w-full h-full"
+                        expandButtonPosition="bottom-right"
                       />
                     )}
                     <button
@@ -543,7 +555,8 @@ export function AdminPortfolioManager({
                           media: prev.media.filter((_, i) => i !== idx),
                         }))
                       }
-                      className="absolute top-1.5 right-1.5 p-1 rounded-md bg-black/75 text-rose-300 hover:text-white"
+                      aria-label={`Remove media ${idx + 1}`}
+                      className="absolute top-1.5 right-1.5 z-20 p-1 rounded-md bg-black/75 text-rose-300 hover:text-white cursor-pointer"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
@@ -581,7 +594,7 @@ export function AdminPortfolioManager({
           <div className="rounded-2xl border border-white/10 bg-[#0B0C10] p-4 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <label className="block text-xs font-semibold text-white">
-                Assign Team Members (grants access in Member Area <code className="text-cyan-300">/member</code>)
+                Assign Team Members (grants access in Member Workspace)
               </label>
               {onManageRoles && (
                 <button
@@ -688,24 +701,32 @@ export function AdminPortfolioManager({
                 className="rounded-xl sm:rounded-2xl border border-white/[0.08] bg-[#11131A] overflow-hidden flex flex-col justify-between"
               >
                 <div>
-                  <div className="h-32 sm:h-36 bg-[#0B0C10] border-b border-white/[0.06] relative flex items-center justify-center">
+                  <div className="h-36 sm:h-44 bg-[#06070A] border-b border-white/[0.06] relative flex items-center justify-center p-1.5">
                     {thumb?.url && !thumbBroken ? (
                       thumb.type === "video" ? (
                         <video
                           src={thumb.url}
                           muted
-                          className="w-full h-full object-cover"
+                          className="w-full h-full object-contain"
                         />
                       ) : (
-                        <img
+                        <AutoResizeImage
                           src={thumb.url}
                           alt={proj.title}
-                          loading="lazy"
-                          decoding="async"
-                          onError={() =>
+                          caption={proj.summary}
+                          gallery={(proj.media || [])
+                            .filter((m) => isImageMediaUrl(m.url, m.type))
+                            .map((m, idx) => ({
+                              url: m.url,
+                              title: proj.title,
+                              caption: m.caption || `Image ${idx + 1}`,
+                            }))}
+                          fitMode="contain"
+                          containerClassName="w-full h-full"
+                          expandButtonPosition="bottom-right"
+                          onImageError={() =>
                             setBrokenThumbs((prev) => ({ ...prev, [proj.id]: true }))
                           }
-                          className="w-full h-full object-cover"
                         />
                       )
                     ) : (

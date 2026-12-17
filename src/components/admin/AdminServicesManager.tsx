@@ -3,8 +3,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CheckCircle2, Edit3, FolderKanban, Megaphone, Plus, Save, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { AutoResizeImage } from "@/components/AutoResizeImage";
 import { CloudinaryUploadButton } from "@/components/CloudinaryUploadButton";
 import { AVAILABLE_SERVICE_ICONS, ServiceIcon } from "@/components/ServiceIcon";
+import { isImageMediaUrl } from "@/lib/image-resize";
 import { authFetch } from "@/lib/api-client";
 import type {
   AppUser,
@@ -577,6 +579,19 @@ export function AdminServicesManager({
                   }
                 />
               </div>
+              {form.mediaUrl && isImageMediaUrl(form.mediaUrl, form.mediaType) && (
+                <div className="mt-2 overflow-hidden rounded-xl border border-white/10 bg-[#06070A] max-w-xs">
+                  <AutoResizeImage
+                    src={form.mediaUrl}
+                    alt={form.title || "Service media preview"}
+                    caption={form.tagline}
+                    fitMode="fluid"
+                    containerClassName="w-full"
+                    imgClassName="max-h-36"
+                    expandButtonPosition="top-right"
+                  />
+                </div>
+              )}
             </div>
           </div>
 
@@ -778,6 +793,19 @@ export function AdminServicesManager({
                           </div>
                         </div>
                         <p className="text-xs text-gray-400 line-clamp-2">{svc.tagline}</p>
+                        {svc.mediaUrl && isImageMediaUrl(svc.mediaUrl, svc.mediaType) && (
+                          <div className="overflow-hidden rounded-xl border border-white/[0.08] bg-[#06070A]">
+                            <AutoResizeImage
+                              src={svc.mediaUrl}
+                              alt={svc.title}
+                              caption={svc.tagline}
+                              fitMode="fluid"
+                              containerClassName="w-full"
+                              imgClassName="max-h-36"
+                              expandButtonPosition="top-right"
+                            />
+                          </div>
+                        )}
                       </div>
 
                       <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 sm:pt-3 border-t border-white/[0.06]">

@@ -88,14 +88,14 @@ export function FeedbackAndLogosSection({
         <div>
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 sm:gap-4 mb-5 sm:mb-10">
             <div>
-              <span className="text-[10px] sm:text-xs font-mono uppercase tracking-[0.16em] text-violet-400">
-                05 / Client Feedback
+              <span className="text-[10px] sm:text-xs font-semibold uppercase tracking-[0.16em] text-violet-400">
+                Client Reviews
               </span>
               <h2 className="mt-1 sm:mt-2 font-display text-lg sm:text-4xl font-bold text-white text-balance">
-                Verified Reviews &amp; Outcomes
+                What Our Clients Say
               </h2>
-              <p className="mt-1 sm:mt-2 max-w-xl text-[11px] sm:text-base text-gray-400">
-                Verified client project reviews posted from Client Portal.
+              <p className="mt-1 sm:mt-2 max-w-xl text-[11px] sm:text-base text-gray-300">
+                Honest feedback from businesses and founders who worked with us.
               </p>
             </div>
             <button
@@ -112,10 +112,10 @@ export function FeedbackAndLogosSection({
             <div className="rounded-2xl sm:rounded-3xl border border-dashed border-white/15 bg-[#11131A]/70 p-6 sm:p-10 text-center space-y-2">
               <Quote className="w-6 h-6 sm:w-8 sm:h-8 text-violet-400 mx-auto" />
               <h3 className="font-display text-base sm:text-lg font-semibold text-white">
-                No Approved Client Reviews Yet
+                Client Reviews Coming Soon
               </h3>
               <p className="text-xs sm:text-sm text-gray-400">
-                Submit a review after signing in, or approve pending reviews in Admin.
+                Worked with OMNIFORGE recently? Sign in to share your review.
               </p>
             </div>
           ) : (

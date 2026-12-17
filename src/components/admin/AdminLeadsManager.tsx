@@ -422,8 +422,7 @@ export function AdminLeadsManager({
                   <div className="space-y-1.5 pt-2 border-t border-white/[0.06]">
                     <p className="text-[11px] font-medium text-gray-400 flex items-center gap-1.5">
                       <Users className="w-3.5 h-3.5 text-cyan-400" aria-hidden="true" />
-                      Assign Team of Members (shows in{" "}
-                      <code className="text-cyan-300">/member</code>):
+                      Assign Team Members (appears in their Member Workspace):
                     </p>
                     {members.length === 0 ? (
                       <p className="text-xs text-gray-400">

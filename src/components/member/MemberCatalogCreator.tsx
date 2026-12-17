@@ -20,10 +20,12 @@ import {
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { AutoResizeImage } from "@/components/AutoResizeImage";
 import { CloudinaryUploadButton } from "@/components/CloudinaryUploadButton";
 import { AVAILABLE_SERVICE_ICONS, ServiceIcon } from "@/components/ServiceIcon";
 import { authFetch } from "@/lib/api-client";
 import { getCatalogApprovalState } from "@/lib/catalog-approval";
+import { isImageMediaUrl } from "@/lib/image-resize";
 import type {
   BentoSpan,
   CatalogApprovalStatus,
@@ -832,6 +834,19 @@ export function MemberCatalogCreator({
                     }
                   />
                 </div>
+                {svcForm.mediaUrl && isImageMediaUrl(svcForm.mediaUrl, svcForm.mediaType) && (
+                  <div className="mt-2 overflow-hidden rounded-xl border border-white/10 bg-[#06070A] max-w-xs">
+                    <AutoResizeImage
+                      src={svcForm.mediaUrl}
+                      alt={svcForm.title || "Service media preview"}
+                      caption={svcForm.tagline}
+                      fitMode="fluid"
+                      containerClassName="w-full"
+                      imgClassName="max-h-36"
+                      expandButtonPosition="top-right"
+                    />
+                  </div>
+                )}
               </div>
             </div>
 
@@ -1017,12 +1032,21 @@ export function MemberCatalogCreator({
                   {prodForm.images.map((url, idx) => (
                     <div
                       key={`${url}-${idx}`}
-                      className="relative rounded-xl border border-white/10 overflow-hidden aspect-square bg-[#11131A]"
+                      className="relative rounded-xl border border-white/10 overflow-hidden aspect-square bg-[#06070A] flex items-center justify-center"
                     >
-                      <img
+                      <AutoResizeImage
                         src={url}
                         alt={`Product ${idx + 1}`}
-                        className="w-full h-full object-cover"
+                        caption={prodForm.name || `Image ${idx + 1}`}
+                        gallery={prodForm.images.map((imgUrl, i) => ({
+                          url: imgUrl,
+                          title: prodForm.name || "Product Draft",
+                          caption: `Image ${i + 1}`,
+                        }))}
+                        galleryIndex={idx}
+                        fitMode="contain"
+                        containerClassName="w-full h-full"
+                        expandButtonPosition="bottom-right"
                       />
                       <button
                         type="button"
@@ -1032,7 +1056,8 @@ export function MemberCatalogCreator({
                             images: prev.images.filter((_, i) => i !== idx),
                           }))
                         }
-                        className="absolute top-1 right-1 p-1 rounded bg-black/75 text-rose-300 hover:text-white cursor-pointer"
+                        aria-label={`Remove product image ${idx + 1}`}
+                        className="absolute top-1 right-1 z-20 p-1 rounded bg-black/75 text-rose-300 hover:text-white cursor-pointer"
                       >
                         <X className="w-3 h-3" />
                       </button>
@@ -1338,7 +1363,7 @@ export function MemberCatalogCreator({
                   {projForm.media.map((m, idx) => (
                     <div
                       key={`${m.url}-${idx}`}
-                      className="relative rounded-xl border border-white/10 overflow-hidden aspect-video bg-[#11131A]"
+                      className="relative rounded-xl border border-white/10 overflow-hidden aspect-video bg-[#06070A] flex items-center justify-center"
                     >
                       {m.type === "video" ? (
                         <div className="w-full h-full flex flex-col items-center justify-center text-[11px] text-violet-300 gap-1">
@@ -1346,10 +1371,20 @@ export function MemberCatalogCreator({
                           Video #{idx + 1}
                         </div>
                       ) : (
-                        <img
+                        <AutoResizeImage
                           src={m.url}
                           alt={`Project media ${idx + 1}`}
-                          className="w-full h-full object-cover"
+                          caption={projForm.title || `Media ${idx + 1}`}
+                          gallery={projForm.media
+                            .filter((item) => isImageMediaUrl(item.url, item.type))
+                            .map((item, i) => ({
+                              url: item.url,
+                              title: projForm.title || "Project Draft",
+                              caption: `Media ${i + 1}`,
+                            }))}
+                          fitMode="contain"
+                          containerClassName="w-full h-full"
+                          expandButtonPosition="bottom-right"
                         />
                       )}
                       <button
@@ -1360,7 +1395,8 @@ export function MemberCatalogCreator({
                             media: prev.media.filter((_, i) => i !== idx),
                           }))
                         }
-                        className="absolute top-1 right-1 p-1 rounded bg-black/75 text-rose-300 hover:text-white cursor-pointer"
+                        aria-label={`Remove project media ${idx + 1}`}
+                        className="absolute top-1 right-1 z-20 p-1 rounded bg-black/75 text-rose-300 hover:text-white cursor-pointer"
                       >
                         <X className="w-3 h-3" />
                       </button>

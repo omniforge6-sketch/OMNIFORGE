@@ -14,7 +14,6 @@ import {
   MessageSquare,
   MessageSquareQuote,
   Package,
-  Radio,
   RefreshCw,
   Share2,
   Shield,
@@ -361,7 +360,10 @@ function AdminDashboardContent() {
   );
 
   useEffect(() => {
-    if (!userEmail || !firebaseUid) return;
+    if (!userEmail) {
+      setLoading(false);
+      return;
+    }
 
     const cachedLeads = readLocalCache<LeadItem[]>(`admin_leads_${queryLimit}`);
     if (cachedLeads) {
@@ -370,13 +372,29 @@ function AdminDashboardContent() {
     }
 
     const db = getFirebaseDb();
-    if (!db || rulesFallbackNotice) {
+    if (!db || !firebaseUid || rulesFallbackNotice) {
       void loadFallbackFromApi();
       return;
     }
 
     let cancelled = false;
     let fallbackTriggered = false;
+    let settled = false;
+
+    const finish = () => {
+      settled = true;
+      if (!cancelled) setLoading(false);
+    };
+
+    const watchdogTimer = window.setTimeout(() => {
+      if (cancelled || settled) return;
+      if (!fallbackTriggered) {
+        fallbackTriggered = true;
+        void loadFallbackFromApi().finally(finish);
+      } else {
+        finish();
+      }
+    }, 8000);
 
     const handleListenerError = (err: { code?: string; message?: string }) => {
       if (cancelled) return;
@@ -384,10 +402,10 @@ function AdminDashboardContent() {
         fallbackTriggered = true;
         rulesFallbackRef.current = true;
         setRulesFallbackNotice(true);
-        void loadFallbackFromApi();
+        void loadFallbackFromApi().finally(finish);
         return;
       }
-      setLoading(false);
+      finish();
     };
 
     // Only 2 deduped real-time streams for live workflow queues (leads & verification deliverables)
@@ -399,7 +417,7 @@ function AdminDashboardContent() {
           const sorted = sortByCreatedDesc(items.map(normalizeLead));
           setLeads(sorted);
           writeLocalCache(`admin_leads_${queryLimit}`, sorted);
-          setLoading(false);
+          finish();
         }
       },
       handleListenerError
@@ -447,12 +465,11 @@ function AdminDashboardContent() {
       .catch((err) => {
         handleListenerError(err as { code?: string });
       })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
+      .finally(finish);
 
     return () => {
       cancelled = true;
+      window.clearTimeout(watchdogTimer);
       unsubLeads();
       unsubDeliverables();
       unsubNotifications();
@@ -469,9 +486,9 @@ function AdminDashboardContent() {
   ]);
 
   useEffect(() => {
-    if (!userEmail || !firebaseUid) return;
+    if (!userEmail) return;
     void fetchTabSecondaryData(activeTab, false);
-  }, [activeTab, userEmail, firebaseUid, fetchTabSecondaryData]);
+  }, [activeTab, userEmail, fetchTabSecondaryData]);
 
   const handleRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -657,7 +674,7 @@ function AdminDashboardContent() {
     },
     {
       id: "design",
-      label: "AI Design Hub",
+      label: "Design Studio",
       icon: <Wand2 className="w-4 h-4" />,
     },
   ];
@@ -665,22 +682,18 @@ function AdminDashboardContent() {
   return (
     <DashboardShell
       title="Admin Control Center"
-      subtitle="Live Firestore sync: services, portfolio, RBAC lists, leads & moderation"
+      subtitle="Manage services, projects, client requests, team roles, and site appearance"
       tabs={tabs}
       activeTab={activeTab}
       onTabChange={setActiveTab}
       headerActions={
         <div className="flex items-center gap-2">
-          <span className="hidden md:inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-[11px] font-mono text-emerald-300">
-            <Radio className="w-3 h-3 animate-pulse motion-reduce:animate-none" aria-hidden="true" />
-            Cached + Live
-          </span>
           <Button
             variant="secondary"
             size="sm"
             loading={refreshing}
             onClick={() => void handleRefresh()}
-            title="Sync latest data from Firestore"
+            title="Refresh latest workspace data"
           >
             {!refreshing && <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />}
             <span className="hidden sm:inline">Refresh</span>
@@ -690,10 +703,7 @@ function AdminDashboardContent() {
     >
       {rulesFallbackNotice && (
         <div className="mb-5 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-200">
-          Direct Firestore <code className="text-white">onSnapshot</code> listeners
-          received <code className="text-white">permission-denied</code>. Deploy{" "}
-          <code className="text-white">firestore.rules</code> in Firebase Console to
-          enable direct client real-time updates (using Admin API sync meanwhile).
+          Using standard API sync mode. Click Refresh anytime to load the latest updates.
         </div>
       )}
 
@@ -724,12 +734,22 @@ function AdminDashboardContent() {
 
       {loading ? (
         <div className="py-20 flex flex-col items-center justify-center gap-3 text-gray-400">
-          <Loader2 className="w-7 h-7 animate-spin text-violet-400" />
-          <p className="text-sm">Connecting real-time Firestore listeners...</p>
+          <Loader2 className="w-7 h-7 animate-spin text-violet-400" aria-hidden="true" />
+          <p className="text-sm">Loading admin workspace...</p>
         </div>
       ) : error ? (
-        <div className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-6 text-sm text-rose-300">
-          {error}
+        <div
+          role="alert"
+          className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-6 text-sm text-rose-300 flex flex-wrap items-center justify-between gap-4"
+        >
+          <span>{error}</span>
+          <Button
+            variant="secondary"
+            size="xs"
+            onClick={() => void handleRefresh()}
+          >
+            Retry
+          </Button>
         </div>
       ) : (
         <>
@@ -777,12 +797,12 @@ function AdminDashboardContent() {
                   <div className="space-y-1">
                     <div className="flex items-center gap-2 text-sm font-semibold text-white">
                       <Database className="w-4 h-4 text-violet-400" />
-                      Your Firestore Catalog is Empty
+                      Your Service Catalog is Empty
                     </div>
                     <p className="text-xs text-gray-300">
-                      Create services from scratch, or write our editable starter
+                      Create services from scratch, or load editable starter
                       services (IoT, Web Development, Video Editing, Room Decoration)
-                      into Firestore in one click.
+                      in one click.
                     </p>
                   </div>
                   <button
@@ -796,7 +816,7 @@ function AdminDashboardContent() {
                     ) : (
                       <Sparkles className="w-4 h-4" />
                     )}
-                    Seed Starter Data into Firestore
+                    Load Starter Services
                   </button>
                 </div>
               )}
@@ -849,9 +869,9 @@ function AdminDashboardContent() {
                     <button
                       type="button"
                       onClick={() => setActiveTab("roles")}
-                      className="text-xs text-violet-300 hover:text-violet-200"
+                      className="text-xs text-violet-300 hover:text-violet-200 cursor-pointer"
                     >
-                      Manage RBAC →
+                      Manage Team &amp; Access →
                     </button>
                   </div>
                   <div className="space-y-2.5">
@@ -1023,9 +1043,7 @@ function AdminDashboardContent() {
           {activeTab === "design" && <AdminDesignStudio />}
 
           <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.06] bg-[#11131A]/60 px-4 py-3 text-xs text-gray-400">
-            <span>
-              Firestore optimization: 2 live queues + cache-first IndexedDB catalog reads (limit {queryLimit}).
-            </span>
+            <span>Showing up to {queryLimit} records per section.</span>
             <Button
               variant="secondary"
               size="xs"

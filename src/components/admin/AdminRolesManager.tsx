@@ -179,14 +179,12 @@ export function AdminRolesManager({
     <div className="space-y-6">
       <div>
         <h2 className="font-display text-2xl font-bold text-white">
-          Dynamic Role-Based Access Control (RBAC)
+          Team &amp; Role Access
         </h2>
         <p className="text-xs sm:text-sm text-gray-400">
-          Add Admin or Member emails directly into Firestore. Whenever someone signs in
-          with a listed email via Firebase Auth, they are automatically routed to{" "}
-          <code className="text-violet-300">/admin</code> or{" "}
-          <code className="text-cyan-300">/member</code>; everyone else routes to{" "}
-          <code className="text-emerald-300">/client</code>.
+          Add Admin or Member emails here. Anyone signing in with a listed email
+          is routed directly to their Admin Panel or Member Workspace; everyone else
+          routes to the Client Portal.
         </p>
       </div>
 

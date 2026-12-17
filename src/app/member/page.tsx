@@ -26,7 +26,9 @@ import { collection, limit, query, where } from "firebase/firestore";
 import { RoleGuard } from "@/components/RoleGuard";
 import { DashboardShell, type DashboardTabItem } from "@/components/DashboardShell";
 import { Button, buttonClasses } from "@/components/ui/Button";
+import { AutoResizeImage } from "@/components/AutoResizeImage";
 import { CloudinaryUploadButton } from "@/components/CloudinaryUploadButton";
+import { isImageMediaUrl } from "@/lib/image-resize";
 import { MemberCatalogCreator } from "@/components/member/MemberCatalogCreator";
 import {
   ProjectMessagingHub,
@@ -211,7 +213,10 @@ function MemberAreaContent() {
   }, []);
 
   useEffect(() => {
-    if (!userEmail || !firebaseUid) return;
+    if (!userEmail) {
+      setLoading(false);
+      return;
+    }
 
     const cachedLeads = readLocalCache<LeadItem[]>(
       `member_leads_${userEmail}_${queryLimit}`,
@@ -226,7 +231,7 @@ function MemberAreaContent() {
     if (cachedLeads || cachedProjects) setLoading(false);
 
     const db = getFirebaseDb();
-    if (!db || rulesFallbackNotice) {
+    if (!db || !firebaseUid || rulesFallbackNotice) {
       void loadFallbackFromApi();
       return;
     }
@@ -234,6 +239,12 @@ function MemberAreaContent() {
     let cancelled = false;
     let fallbackTriggered = false;
     const settled = new Set<string>();
+    const watchdogTimer = window.setTimeout(() => {
+      if (!cancelled && !fallbackTriggered && settled.size < 2) {
+        fallbackTriggered = true;
+        void loadFallbackFromApi();
+      }
+    }, 8000);
 
     const markReady = (key: string) => {
       settled.add(key);
@@ -324,6 +335,7 @@ function MemberAreaContent() {
 
     return () => {
       cancelled = true;
+      window.clearTimeout(watchdogTimer);
       unsubProjects();
       unsubLeads();
       unsubDeliverables();
@@ -787,9 +799,7 @@ function MemberAreaContent() {
 
       {rulesFallbackNotice && (
         <div className="mb-5 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-200">
-          Deploy <code className="text-white">firestore.rules</code> in Firebase
-          Console for direct <code className="text-white">onSnapshot</code> streaming
-          (using API sync meanwhile).
+          Using standard sync mode. Click Refresh anytime to view the latest updates.
         </div>
       )}
 
@@ -1140,14 +1150,28 @@ function MemberAreaContent() {
                                 </div>
                                 <p className="text-gray-300">{note.note}</p>
                                 {note.mediaUrl && (
-                                  <a
-                                    href={note.mediaUrl}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="inline-block text-violet-300 hover:underline"
-                                  >
-                                    View attached {note.mediaType || "media"} &rarr;
-                                  </a>
+                                  isImageMediaUrl(note.mediaUrl, note.mediaType) ? (
+                                    <div className="overflow-hidden rounded-xl border border-white/10 bg-[#06070A] max-w-sm">
+                                      <AutoResizeImage
+                                        src={note.mediaUrl}
+                                        alt={`Progress note from ${note.authorName}`}
+                                        caption={note.note}
+                                        fitMode="fluid"
+                                        containerClassName="w-full"
+                                        imgClassName="max-h-52"
+                                        expandButtonPosition="top-right"
+                                      />
+                                    </div>
+                                  ) : (
+                                    <a
+                                      href={note.mediaUrl}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className="inline-block text-violet-300 hover:underline"
+                                    >
+                                      View attached {note.mediaType || "media"} &rarr;
+                                    </a>
+                                  )
                                 )}
                               </div>
                             ))}
@@ -1292,7 +1316,7 @@ function MemberAreaContent() {
                   Active Studio Services, Products &amp; Showcases
                 </h2>
                 <p className="text-xs sm:text-sm text-gray-400">
-                  Approved live catalog synced from Firestore.
+                  Live approved services, products, and portfolio projects.
                 </p>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

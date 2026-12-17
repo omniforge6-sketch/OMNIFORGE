@@ -8,14 +8,18 @@ import {
   Film,
   FolderKanban,
   Image as ImageIcon,
+  Maximize2,
   MessageSquarePlus,
   Play,
   Star,
 } from "lucide-react";
+import { AutoResizeImage } from "@/components/AutoResizeImage";
 import { ModalDialog } from "@/components/ModalDialog";
 import { Button } from "@/components/ui/Button";
 import SpotlightCard from "@/components/react-bits/SpotlightCard";
 import { useAuth } from "@/context/AuthContext";
+import { useImageLightbox } from "@/context/ImageLightboxContext";
+import { getAutoResizedImageUrl, isImageMediaUrl } from "@/lib/image-resize";
 import type { FeedbackItem, ProjectItem, ServiceItem } from "@/types/domain";
 
 interface PortfolioShowcaseProps {
@@ -34,6 +38,7 @@ export function PortfolioShowcase({
   onRequestSimilar,
 }: PortfolioShowcaseProps) {
   const { user } = useAuth();
+  const { openGallery } = useImageLightbox();
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [activeProject, setActiveProject] = useState<ProjectItem | null>(null);
   const [activeMediaIndex, setActiveMediaIndex] = useState(0);
@@ -69,14 +74,15 @@ export function PortfolioShowcase({
       <div className="mx-auto max-w-7xl px-3 sm:px-6 lg:px-8">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-2 sm:gap-4 mb-4 sm:mb-10">
           <div>
-            <span className="text-[10px] sm:text-xs font-mono uppercase tracking-[0.16em] text-violet-400">
-              03 / Selected Showcase
+            <span className="text-[10px] sm:text-xs font-semibold uppercase tracking-[0.16em] text-violet-400">
+              Our Work
             </span>
             <h2 className="mt-1 sm:mt-2 font-display text-lg sm:text-4xl font-bold text-white text-balance">
-              Projects Built Across Hardware, Code & Space
+              Selected Projects &amp; Client Builds
             </h2>
-            <p className="mt-1 sm:mt-2 max-w-2xl text-[11px] sm:text-base text-gray-400">
-              Dynamic media hosted on Cloudinary with linked verified client feedback.
+            <p className="mt-1 sm:mt-2 max-w-2xl text-[11px] sm:text-base text-gray-300">
+              Real projects delivered across smart IoT systems, websites, video editing,
+              and custom room interiors.
             </p>
           </div>
           {user?.role === "admin" && (
@@ -117,12 +123,12 @@ export function PortfolioShowcase({
             <FolderKanban className="w-7 h-7 sm:w-9 sm:h-9 text-violet-400 mx-auto" />
             <h3 className="font-display text-base sm:text-xl font-semibold text-white">
               {projects.length === 0
-                ? "No Portfolio Projects Published Yet"
+                ? "Featured Projects Coming Soon"
                 : `No Projects in "${selectedCategory}" Yet`}
             </h3>
             <p className="text-xs sm:text-sm text-gray-400 max-w-md mx-auto">
-              Admins can upload photos, videos, client logos, and case descriptions
-              directly from the Admin Portfolio Manager.
+              New case studies across smart devices, websites, video production, and
+              interior spaces are added regularly.
             </p>
           </div>
         ) : (
@@ -138,6 +144,15 @@ export function PortfolioShowcase({
                     ).toFixed(1)
                   : null;
 
+              const primaryImage = primaryMedia && isImageMediaUrl(primaryMedia.url, primaryMedia.type);
+              const projectLightboxItems = (project.media || [])
+                .filter((m) => isImageMediaUrl(m.url, m.type))
+                .map((m, idx) => ({
+                  url: m.url,
+                  title: project.title,
+                  caption: m.caption || `Image ${idx + 1} · ${project.category}`,
+                }));
+
               return (
                 <article key={project.id} className="group h-full">
                   <SpotlightCard
@@ -145,7 +160,7 @@ export function PortfolioShowcase({
                     intensity={0.14}
                     spotlightSize={260}
                     borderGlow={0.55}
-                    className="h-full p-0 transition duration-200"
+                    className="h-full p-0 transition duration-200 flex flex-col justify-between"
                     style={
                       {
                         borderRadius: "var(--of-card-radius)",
@@ -155,35 +170,35 @@ export function PortfolioShowcase({
                       } as CSSProperties
                     }
                   >
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActiveProject(project);
-                      setActiveMediaIndex(0);
-                    }}
-                    className="w-full h-full flex flex-col justify-between text-left cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400 focus-visible:ring-inset"
-                  >
-                    <div className="w-full">
-                      <div className="relative aspect-[4/3] sm:aspect-[16/10] bg-[#0B0C10] overflow-hidden border-b border-white/[0.06]">
+                    <div className="w-full relative aspect-[4/3] sm:aspect-[16/10] bg-[#06070A] overflow-hidden border-b border-white/[0.06]">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveProject(project);
+                          setActiveMediaIndex(0);
+                        }}
+                        aria-label={`Inspect ${project.title}`}
+                        className="w-full h-full flex items-center justify-center p-1.5 sm:p-2 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400 focus-visible:ring-inset"
+                      >
                         {primaryMedia?.url && !brokenMediaUrls[primaryMedia.url] ? (
                           primaryMedia.type === "video" ? (
-                            <div className="relative w-full h-full">
+                            <div className="relative w-full h-full flex items-center justify-center">
                               <video
                                 src={primaryMedia.url}
                                 muted
                                 loop
                                 playsInline
                                 preload="metadata"
-                                className="w-full h-full object-cover group-hover:scale-105 motion-reduce:group-hover:scale-100 transition duration-500"
+                                className="w-full h-full object-contain group-hover:scale-[1.03] motion-reduce:group-hover:scale-100 transition duration-500"
                               />
-                              <span className="absolute right-2 top-2 sm:right-3 sm:top-3 inline-flex items-center gap-1 rounded-full bg-black/75 border border-white/15 px-2 py-0.5 sm:px-2.5 sm:py-1 text-[9px] sm:text-[10px] font-semibold text-white">
+                              <span className="pointer-events-none absolute right-2 top-2 sm:right-3 sm:top-3 inline-flex items-center gap-1 rounded-full bg-black/75 border border-white/15 px-2 py-0.5 sm:px-2.5 sm:py-1 text-[9px] sm:text-[10px] font-semibold text-white">
                                 <Play className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-violet-400 fill-violet-400" aria-hidden="true" />
                                 Video
                               </span>
                             </div>
                           ) : (
                             <img
-                              src={primaryMedia.url}
+                              src={getAutoResizedImageUrl(primaryMedia.url, 900)}
                               alt={project.title}
                               loading="lazy"
                               decoding="async"
@@ -193,7 +208,7 @@ export function PortfolioShowcase({
                                   [primaryMedia.url]: true,
                                 }))
                               }
-                              className="w-full h-full object-cover group-hover:scale-105 motion-reduce:group-hover:scale-100 transition duration-500"
+                              className="w-full h-full object-contain group-hover:scale-[1.03] motion-reduce:group-hover:scale-100 transition duration-500"
                             />
                           )
                         ) : (
@@ -204,13 +219,35 @@ export function PortfolioShowcase({
                             </span>
                           </div>
                         )}
+                      </button>
 
-                        <span className="absolute left-2 top-2 sm:left-3 sm:top-3 rounded-full bg-[#0B0C10]/85 backdrop-blur-md border border-white/10 px-2 py-0.5 sm:px-3 sm:py-1 text-[9px] sm:text-[11px] font-medium text-violet-300 truncate max-w-[100px] sm:max-w-none">
-                          {project.category}
-                        </span>
-                      </div>
+                      <span className="pointer-events-none absolute left-2 top-2 sm:left-3 sm:top-3 rounded-full bg-[#0B0C10]/85 backdrop-blur-md border border-white/10 px-2 py-0.5 sm:px-3 sm:py-1 text-[9px] sm:text-[11px] font-medium text-violet-300 truncate max-w-[100px] sm:max-w-none">
+                        {project.category}
+                      </span>
 
-                      <div className="p-2.5 sm:p-6 space-y-1.5 sm:space-y-3">
+                      {primaryImage && !brokenMediaUrls[primaryMedia.url] && (
+                        <button
+                          type="button"
+                          onClick={() => openGallery(projectLightboxItems, 0)}
+                          aria-label={`View ${project.title} image in full size`}
+                          title="View Full Size"
+                          className="absolute right-2 top-2 sm:right-3 sm:top-3 z-10 inline-flex items-center gap-1 rounded-full border border-white/20 bg-black/75 hover:bg-violet-600/95 px-2 py-1 text-[9px] sm:text-[10px] font-medium text-white backdrop-blur-md shadow-lg transition cursor-pointer"
+                        >
+                          <Maximize2 className="w-3 h-3" aria-hidden="true" />
+                          <span className="hidden sm:inline">Full Size</span>
+                        </button>
+                      )}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveProject(project);
+                        setActiveMediaIndex(0);
+                      }}
+                      className="w-full flex-1 flex flex-col justify-between text-left cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400 focus-visible:ring-inset"
+                    >
+                      <div className="w-full p-2.5 sm:p-6 space-y-1.5 sm:space-y-3">
                         <div className="flex items-center justify-between gap-1.5 sm:gap-2">
                           <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
                             {project.clientLogoUrl && (
@@ -243,29 +280,28 @@ export function PortfolioShowcase({
                           {project.summary}
                         </p>
                       </div>
-                    </div>
 
-                    <div className="w-full px-2.5 pb-2.5 pt-1.5 sm:px-6 sm:pb-5 sm:pt-2 flex items-center justify-between gap-1.5 sm:gap-2 border-t border-white/[0.05]">
-                      <div className="hidden sm:flex flex-wrap gap-1.5">
-                        {(project.tags || []).slice(0, 3).map((tag, idx) => (
-                          <span
-                            key={`${tag}-${idx}`}
-                            className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-white/[0.04] text-gray-300"
-                          >
-                            {tag}
-                          </span>
-                        ))}
+                      <div className="w-full px-2.5 pb-2.5 pt-1.5 sm:px-6 sm:pb-5 sm:pt-2 flex items-center justify-between gap-1.5 sm:gap-2 border-t border-white/[0.05]">
+                        <div className="hidden sm:flex flex-wrap gap-1.5">
+                          {(project.tags || []).slice(0, 3).map((tag, idx) => (
+                            <span
+                              key={`${tag}-${idx}`}
+                              className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-white/[0.04] text-gray-300"
+                            >
+                              {tag}
+                            </span>
+                          ))}
+                        </div>
+                        <span className="sm:hidden text-[9px] font-mono text-gray-400 truncate">
+                          {(project.tags || [])[0] || project.category}
+                        </span>
+                        <span className="text-[10px] sm:text-xs font-medium text-violet-300 inline-flex items-center gap-0.5 sm:gap-1 shrink-0">
+                          <span className="hidden sm:inline">Inspect</span>
+                          <span className="sm:hidden">View</span>
+                          <ArrowUpRight className="w-3 h-3 sm:w-3.5 sm:h-3.5" aria-hidden="true" />
+                        </span>
                       </div>
-                      <span className="sm:hidden text-[9px] font-mono text-gray-400 truncate">
-                        {(project.tags || [])[0] || project.category}
-                      </span>
-                      <span className="text-[10px] sm:text-xs font-medium text-violet-300 inline-flex items-center gap-0.5 sm:gap-1 shrink-0">
-                        <span className="hidden sm:inline">Inspect</span>
-                        <span className="sm:hidden">View</span>
-                        <ArrowUpRight className="w-3 h-3 sm:w-3.5 sm:h-3.5" aria-hidden="true" />
-                      </span>
-                    </div>
-                  </button>
+                    </button>
                   </SpotlightCard>
                 </article>
               );
@@ -312,61 +348,82 @@ export function PortfolioShowcase({
               </div>
 
               {/* Media Gallery (Photos + Videos) */}
-              {activeProject.media && activeProject.media.length > 0 && (
-                <div className="space-y-3">
-                  <div className="overflow-hidden rounded-2xl border border-white/10 bg-black aspect-video">
-                    {activeProject.media[activeMediaIndex]?.type === "video" ? (
-                      <video
-                        key={activeProject.media[activeMediaIndex].url}
-                        src={activeProject.media[activeMediaIndex].url}
-                        controls
-                        playsInline
-                        className="w-full h-full object-contain"
-                      />
-                    ) : (
-                      <img
-                        src={activeProject.media[activeMediaIndex]?.url}
-                        alt={activeProject.title}
-                        decoding="async"
-                        className="w-full h-full object-contain"
-                      />
+              {activeProject.media && activeProject.media.length > 0 && (() => {
+                const currentMedia = activeProject.media[activeMediaIndex];
+                const modalImages = activeProject.media
+                  .filter((m) => isImageMediaUrl(m.url, m.type))
+                  .map((m, idx) => ({
+                    url: m.url,
+                    title: activeProject.title,
+                    caption: m.caption || `Slide ${idx + 1} · ${activeProject.category}`,
+                  }));
+                const currentModalImgIdx = Math.max(
+                  0,
+                  modalImages.findIndex((item) => item.url === currentMedia?.url)
+                );
+
+                return (
+                  <div className="space-y-3">
+                    <div className="overflow-hidden rounded-2xl border border-white/10 bg-[#06070A] min-h-[180px] max-h-[65dvh] flex items-center justify-center">
+                      {currentMedia?.type === "video" ? (
+                        <video
+                          key={currentMedia.url}
+                          src={currentMedia.url}
+                          controls
+                          playsInline
+                          className="w-full max-h-[65dvh] aspect-video object-contain"
+                        />
+                      ) : currentMedia?.url ? (
+                        <AutoResizeImage
+                          src={currentMedia.url}
+                          alt={activeProject.title}
+                          caption={currentMedia.caption || activeProject.summary}
+                          gallery={modalImages}
+                          galleryIndex={currentModalImgIdx}
+                          fitMode="fluid"
+                          containerClassName="w-full"
+                          imgClassName="max-h-[65dvh]"
+                          expandLabel="Full Size Display"
+                          expandButtonPosition="top-right"
+                        />
+                      ) : null}
+                    </div>
+
+                    {activeProject.media.length > 1 && (
+                      <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+                        {activeProject.media.map((m, idx) => (
+                          <button
+                            key={`${m.url}-${idx}`}
+                            type="button"
+                            aria-label={`View slide ${idx + 1}`}
+                            aria-pressed={idx === activeMediaIndex}
+                            onClick={() => setActiveMediaIndex(idx)}
+                            className={`relative w-20 h-14 rounded-xl overflow-hidden border bg-[#06070A] flex items-center justify-center transition shrink-0 cursor-pointer ${
+                              idx === activeMediaIndex
+                                ? "border-violet-500 ring-2 ring-violet-500/40"
+                                : "border-white/10 opacity-70 hover:opacity-100"
+                            }`}
+                          >
+                            {m.type === "video" ? (
+                              <div className="w-full h-full bg-[#0B0C10] flex items-center justify-center">
+                                <Film className="w-5 h-5 text-violet-300" aria-hidden="true" />
+                              </div>
+                            ) : (
+                              <img
+                                src={getAutoResizedImageUrl(m.url, 320)}
+                                alt={`Slide ${idx + 1}`}
+                                loading="lazy"
+                                decoding="async"
+                                className="w-full h-full object-contain"
+                              />
+                            )}
+                          </button>
+                        ))}
+                      </div>
                     )}
                   </div>
-
-                  {activeProject.media.length > 1 && (
-                    <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
-                      {activeProject.media.map((m, idx) => (
-                        <button
-                          key={`${m.url}-${idx}`}
-                          type="button"
-                          aria-label={`View slide ${idx + 1}`}
-                          aria-pressed={idx === activeMediaIndex}
-                          onClick={() => setActiveMediaIndex(idx)}
-                          className={`relative w-20 h-14 rounded-xl overflow-hidden border transition shrink-0 cursor-pointer ${
-                            idx === activeMediaIndex
-                              ? "border-violet-500 ring-2 ring-violet-500/40"
-                              : "border-white/10 opacity-70 hover:opacity-100"
-                          }`}
-                        >
-                          {m.type === "video" ? (
-                            <div className="w-full h-full bg-[#0B0C10] flex items-center justify-center">
-                              <Film className="w-5 h-5 text-violet-300" aria-hidden="true" />
-                            </div>
-                          ) : (
-                            <img
-                              src={m.url}
-                              alt={`Slide ${idx + 1}`}
-                              loading="lazy"
-                              decoding="async"
-                              className="w-full h-full object-cover"
-                            />
-                          )}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
+                );
+              })()}
 
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
                 <div className="lg:col-span-7 space-y-4">
@@ -378,9 +435,9 @@ export function PortfolioShowcase({
                       {activeProject.tags.map((tag) => (
                         <span
                           key={tag}
-                          className="text-xs font-mono px-2.5 py-1 rounded-lg border border-white/10 bg-[#0B0C10] text-gray-300"
+                          className="text-xs px-2.5 py-1 rounded-lg border border-white/10 bg-[#0B0C10] text-gray-300"
                         >
-                          #{tag}
+                          {tag}
                         </span>
                       ))}
                     </div>

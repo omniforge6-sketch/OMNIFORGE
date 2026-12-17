@@ -48,7 +48,7 @@ export function Navbar({
       ? "Admin Panel"
       : user?.role === "member"
         ? "Member Area"
-        : "Settings & Track";
+        : "Client Portal";
 
   return (
     <header className="sticky top-0 z-40 border-b border-[var(--of-hairline)] bg-[var(--of-canvas)]/85 backdrop-blur-xl backdrop-saturate-150">
@@ -80,15 +80,12 @@ export function Navbar({
           </div>
         </Link>
 
-        <nav className="hidden md:flex items-center gap-7 text-sm text-gray-400">
+        <nav className="hidden md:flex items-center gap-7 text-sm text-gray-300">
           <a href="#services" className="hover:text-white transition">
             Services
           </a>
-          <a href="#service-tabs" className="hover:text-white transition">
-            Capabilities
-          </a>
           <a href="#portfolio" className="hover:text-white transition">
-            Portfolio
+            Projects
           </a>
           <a href="#products" className="hover:text-white transition">
             Products
@@ -161,7 +158,7 @@ export function Navbar({
                 <UserCheck className="w-3 h-3 text-violet-400" aria-hidden="true" />
               )
             ) : null}
-            <span>{user ? (user.role === "client" ? "Track" : user.role) : "Sign In"}</span>
+            <span>{user ? (user.role === "client" ? "Portal" : user.role) : "Sign In"}</span>
           </Link>
           <button
             type="button"
@@ -205,18 +202,11 @@ export function Navbar({
               Services
             </a>
             <a
-              href="#service-tabs"
-              onClick={() => setMobileOpen(false)}
-              className="py-2.5 px-2 rounded-lg hover:bg-white/[0.04] hover:text-white transition"
-            >
-              Capabilities
-            </a>
-            <a
               href="#portfolio"
               onClick={() => setMobileOpen(false)}
               className="py-2.5 px-2 rounded-lg hover:bg-white/[0.04] hover:text-white transition"
             >
-              Portfolio
+              Projects
             </a>
             <a
               href="#products"
