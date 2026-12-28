@@ -1,0 +1,82 @@
+name: OMNIFORGE CI & Staging Verification
+
+on:
+  push:
+    branches: ["main", "staging"]
+  pull_request:
+    branches: ["main", "staging"]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Typecheck, Unit Tests & Production Build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+
+      - name: Install dependencies cleanly
+        run: npm ci
+
+      - name: Run strict TypeScript check
+        run: npx tsc --noEmit --noUnusedLocals --noUnusedParameters
+
+      - name: Run security and validation unit tests
+        run: node --test --experimental-strip-types tests/security-validation.test.ts
+
+      - name: Verify production Next.js build
+        env:
+          NEXT_PUBLIC_FIREBASE_API_KEY: "ci-placeholder-key"
+          NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: "ci-placeholder.firebaseapp.com"
+          NEXT_PUBLIC_FIREBASE_PROJECT_ID: "ci-placeholder"
+          NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET: "ci-placeholder.firebasestorage.app"
+          NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: "000000000000"
+          NEXT_PUBLIC_FIREBASE_APP_ID: "1:000000000000:web:ci"
+        run: npm run build
+
+      - name: Audit production dependencies for High/Critical CVEs
+        run: npm audit --omit=dev --audit-level=high
+
+  smoke-probe:
+    name: Deployed Health & Integration Smoke Check
+    needs: verify
+    if: ${{ vars.STAGING_BASE_URL != '' || vars.PRODUCTION_BASE_URL != '' }}
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Determine target environment URL
+        id: target
+        run: |
+          if [ "${{ github.ref_name }}" = "main" ] && [ -n "${{ vars.PRODUCTION_BASE_URL }}" ]; then
+            echo "url=${{ vars.PRODUCTION_BASE_URL }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "url=${{ vars.STAGING_BASE_URL }}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Wait for target /api/health/ready
+        run: |
+          curl -fsS --retry 6 --retry-delay 5 "${{ steps.target.outputs.url }}/api/health/live"
+          curl -fsS --retry 6 --retry-delay 5 "${{ steps.target.outputs.url }}/api/health/ready"
+
+      - name: Execute HTTP integration boundary suite
+        env:
+          TEST_BASE_URL: ${{ steps.target.outputs.url }}
+        run: node --test --experimental-strip-types tests/api-integration.test.ts

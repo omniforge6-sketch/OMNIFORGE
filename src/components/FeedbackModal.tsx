@@ -5,6 +5,7 @@ import Link from "next/link";
 import { CheckCircle2, Loader2, Star } from "lucide-react";
 import { ModalDialog } from "@/components/ModalDialog";
 import { useAuth } from "@/context/AuthContext";
+import { useToast } from "@/context/ToastContext";
 import { authFetch } from "@/lib/api-client";
 import type { FeedbackItem, ProjectItem } from "@/types/domain";
 
@@ -24,6 +25,7 @@ export function FeedbackModal({
   onSubmitted,
 }: FeedbackModalProps) {
   const { user } = useAuth();
+  const toast = useToast();
   const [projectId, setProjectId] = useState("");
   const [clientName, setClientName] = useState("");
   const [clientCompany, setClientCompany] = useState("");
@@ -31,8 +33,13 @@ export function FeedbackModal({
   const [comment, setComment] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<{
+    clientName?: string;
+    comment?: string;
+  }>({});
   const [doneMessage, setDoneMessage] = useState("");
   const wasOpenRef = useRef(false);
+  const submitIdemKeyRef = useRef("");
 
   useEffect(() => {
     if (user) {
@@ -51,6 +58,7 @@ export function FeedbackModal({
       setRating(5);
       setDoneMessage("");
       setError("");
+      submitIdemKeyRef.current = "";
     }
     wasOpenRef.current = open;
   }, [open, preselectedProjectId, projects]);
@@ -59,12 +67,34 @@ export function FeedbackModal({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setSubmitting(true);
     setError("");
+    const nextFieldErrors: { clientName?: string; comment?: string } = {};
+    if (!clientName.trim()) {
+      nextFieldErrors.clientName = "Please enter your display name.";
+    }
+    if (comment.trim().length < 6) {
+      nextFieldErrors.comment = "Please write at least 6 characters for your review.";
+    }
+    if (Object.keys(nextFieldErrors).length > 0) {
+      setFieldErrors(nextFieldErrors);
+      setError("Please review the highlighted fields before submitting.");
+      return;
+    }
+    setFieldErrors({});
+    setSubmitting(true);
 
     try {
+      if (!submitIdemKeyRef.current) {
+        submitIdemKeyRef.current =
+          typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+            ? crypto.randomUUID()
+            : `fb-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+      }
       const res = await authFetch("/api/feedback", {
         method: "POST",
+        headers: {
+          "Idempotency-Key": submitIdemKeyRef.current,
+        },
         body: JSON.stringify({
           projectId,
           clientName,
@@ -76,20 +106,31 @@ export function FeedbackModal({
 
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
+        if (res.status < 500) {
+          submitIdemKeyRef.current = "";
+        }
         throw new Error(data.error || "Unable to submit review.");
       }
+
+      submitIdemKeyRef.current = "";
 
       setDoneMessage(
         data.requiresModeration
           ? "Thank you! Your review has been sent to our Admin moderation queue before going live."
           : "Thank you! Your review is now live on the showcase."
       );
+      toast.success(
+        "Review submitted",
+        data.requiresModeration ? "Queued for Admin moderation." : "Published on showcase."
+      );
       setComment("");
       if (data.feedback && onSubmitted) {
         onSubmitted(data.feedback as FeedbackItem);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to submit feedback.");
+      const msg = err instanceof Error ? err.message : "Failed to submit feedback.";
+      setError(msg);
+      toast.error("Failed to submit review", msg);
     } finally {
       setSubmitting(false);
     }
@@ -147,7 +188,7 @@ export function FeedbackModal({
           </button>
         </div>
       ) : (
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} noValidate className="space-y-4">
           <div className="pr-10">
             <h3 id="feedback-modal-title" className="font-display text-xl font-bold text-white">
               Share Project Feedback
@@ -191,10 +232,26 @@ export function FeedbackModal({
                   id="fb-name"
                   type="text"
                   required
+                  aria-invalid={Boolean(fieldErrors.clientName)}
+                  aria-describedby={fieldErrors.clientName ? "fb-name-err" : undefined}
                   value={clientName}
-                  onChange={(e) => setClientName(e.target.value)}
-                  className="w-full rounded-xl border border-white/10 bg-[#0B0C10] px-3.5 py-2.5 text-sm text-white focus:border-violet-500 focus:outline-none"
+                  onChange={(e) => {
+                    setClientName(e.target.value);
+                    if (fieldErrors.clientName) {
+                      setFieldErrors((p) => ({ ...p, clientName: undefined }));
+                    }
+                  }}
+                  className={`w-full rounded-xl border bg-[#0B0C10] px-3.5 py-2.5 text-sm text-white focus:outline-none ${
+                    fieldErrors.clientName
+                      ? "border-rose-500 focus:border-rose-400"
+                      : "border-white/10 focus:border-violet-500"
+                  }`}
                 />
+                {fieldErrors.clientName && (
+                  <p id="fb-name-err" className="mt-1 text-[11px] text-rose-300">
+                    {fieldErrors.clientName}
+                  </p>
+                )}
               </div>
               <div>
                 <label htmlFor="fb-company" className="block text-xs font-medium text-gray-300 mb-1.5">
@@ -230,7 +287,7 @@ export function FeedbackModal({
                       className={`w-6 h-6 ${
                         star <= rating
                           ? "text-amber-400 fill-amber-400"
-                          : "text-gray-600"
+                          : "text-gray-400"
                       }`}
                     />
                   </button>
@@ -247,11 +304,27 @@ export function FeedbackModal({
                 required
                 minLength={6}
                 rows={4}
+                aria-invalid={Boolean(fieldErrors.comment)}
+                aria-describedby={fieldErrors.comment ? "fb-comment-err" : undefined}
                 value={comment}
-                onChange={(e) => setComment(e.target.value)}
+                onChange={(e) => {
+                  setComment(e.target.value);
+                  if (fieldErrors.comment) {
+                    setFieldErrors((p) => ({ ...p, comment: undefined }));
+                  }
+                }}
                 placeholder="How was the delivery speed, quality, and communication?"
-                className="w-full rounded-xl border border-white/10 bg-[#0B0C10] px-3.5 py-2.5 text-sm text-white placeholder:text-gray-500 focus:border-violet-500 focus:outline-none"
+                className={`w-full rounded-xl border bg-[#0B0C10] px-3.5 py-2.5 text-sm text-white placeholder:text-gray-400 focus:outline-none ${
+                  fieldErrors.comment
+                    ? "border-rose-500 focus:border-rose-400"
+                    : "border-white/10 focus:border-violet-500"
+                }`}
               />
+              {fieldErrors.comment && (
+                <p id="fb-comment-err" className="mt-1 text-[11px] text-rose-300">
+                  {fieldErrors.comment}
+                </p>
+              )}
             </div>
 
             <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 sm:gap-3 pt-1">

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { AlertTriangle, Loader2, RefreshCw, ShieldAlert } from "lucide-react";
+import { AdminMfaGate } from "@/components/admin/AdminMfaGate";
 import { getDashboardPathForRole, useAuth } from "@/context/AuthContext";
 import type { UserRole } from "@/types/domain";
 
@@ -180,6 +181,18 @@ export function RoleGuard({ allowedRoles, children }: RoleGuardProps) {
           </Link>
         </div>
       </div>
+    );
+  }
+
+  if (
+    allowedRoles.includes("admin") &&
+    user.role === "admin" &&
+    (user.mfaRequired || user.mfaEnrollmentRequired)
+  ) {
+    return (
+      <AdminMfaGate
+        mode={user.mfaEnrollmentRequired ? "enroll" : "verify"}
+      />
     );
   }
 

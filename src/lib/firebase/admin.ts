@@ -10,6 +10,12 @@ import {
 } from "firebase-admin/firestore";
 import { cookies } from "next/headers";
 import { NextResponse, type NextRequest } from "next/server";
+import {
+  isAdminMfaMandatoryPolicy,
+  MFA_COOKIE_NAME,
+  verifyMfaClearanceToken,
+  type AdminMfaSessionStatus,
+} from "@/lib/admin-mfa";
 import { isValidEmailAddress } from "@/lib/validation";
 import type { RoleAssignment, UserRole } from "@/types/domain";
 
@@ -190,12 +196,16 @@ export async function getQueryWithIndexFallback<T extends DocumentData = Documen
   }
 }
 
-function getInitialAdminEmails(): string[] {
+export function getBootstrapAdminEmails(): string[] {
   const raw = process.env.INITIAL_ADMIN_EMAILS || "";
   return raw
     .split(",")
     .map((item) => normalizeEmail(item))
     .filter((item) => isValidEmailAddress(item));
+}
+
+function getInitialAdminEmails(): string[] {
+  return getBootstrapAdminEmails();
 }
 
 export async function hasAnyAdminInDbStrict(): Promise<boolean> {
@@ -278,6 +288,7 @@ export interface AuthenticatedContext {
   photoURL: string;
   role: UserRole;
   emailVerified: boolean;
+  authTime: number;
   isNewUser?: boolean;
 }
 
@@ -343,6 +354,7 @@ export async function syncUserProfileAndRole(params: {
     photoURL: params.photoURL || "",
     role,
     emailVerified,
+    authTime: Math.floor(Date.now() / 1000),
     isNewUser,
   };
 }
@@ -355,6 +367,7 @@ async function resolveAuthContextFromToken(
     email_verified?: boolean;
     name?: string;
     picture?: string;
+    auth_time?: number;
   }
 ): Promise<AuthenticatedContext | null> {
   if (!auth) return null;
@@ -383,6 +396,7 @@ async function resolveAuthContextFromToken(
     photoURL: resolvedPhoto,
     role,
     emailVerified,
+    authTime: Number(decoded.auth_time || 0),
   };
 }
 
@@ -392,21 +406,18 @@ export async function verifyAuthFromRequest(
   const auth = getAdminAuth();
   if (!auth) return null;
 
-  let idToken: string | null = null;
-  if (req) {
-    const header = req.headers.get("authorization");
-    if (header?.startsWith("Bearer ")) {
-      idToken = header.slice(7).trim();
+  const rawAuthHeader = req?.headers?.get("authorization")?.trim() || "";
+  if (rawAuthHeader.toLowerCase().startsWith("bearer ")) {
+    const idToken = rawAuthHeader.slice(7).trim();
+    // Never fall back to session cookie when an explicit Bearer JWT is invalid/revoked
+    if (!idToken || idToken.split(".").length !== 3) {
+      return null;
     }
-  }
-
-  if (idToken) {
     try {
       const decoded = await auth.verifyIdToken(idToken, true);
-      const context = await resolveAuthContextFromToken(auth, decoded);
-      if (context) return context;
+      return await resolveAuthContextFromToken(auth, decoded);
     } catch {
-      // Fall through to verify HTTP-only session cookie if present
+      return null;
     }
   }
 
@@ -422,19 +433,83 @@ export async function verifyAuthFromRequest(
   }
 }
 
+export async function resolveAdminMfaStatus(
+  req: NextRequest | undefined,
+  user: Pick<AuthenticatedContext, "uid" | "role" | "authTime">
+): Promise<AdminMfaSessionStatus> {
+  if (user.role !== "admin") {
+    return {
+      enabled: false,
+      verifiedForSession: true,
+      requiresVerification: false,
+      requiresEnrollment: false,
+      recoveryCodesRemaining: 0,
+    };
+  }
+
+  const db = getAdminDb();
+  if (!db) {
+    return {
+      enabled: false,
+      verifiedForSession: false,
+      requiresVerification: false,
+      requiresEnrollment: isAdminMfaMandatoryPolicy(),
+      recoveryCodesRemaining: 0,
+    };
+  }
+
+  const mfaSnap = await db.collection("admin_mfa").doc(user.uid).get();
+  const mfaData = mfaSnap.exists
+    ? (mfaSnap.data() as {
+        enabled?: boolean;
+        recoveryHashes?: unknown[];
+      })
+    : null;
+  const enabled = mfaData?.enabled === true;
+  const recoveryCodesRemaining = Array.isArray(mfaData?.recoveryHashes)
+    ? mfaData.recoveryHashes.length
+    : 0;
+
+  if (!enabled) {
+    const requiresEnrollment = isAdminMfaMandatoryPolicy();
+    return {
+      enabled: false,
+      verifiedForSession: !requiresEnrollment,
+      requiresVerification: false,
+      requiresEnrollment,
+      recoveryCodesRemaining: 0,
+    };
+  }
+
+  const cookieStore = req ? req.cookies : await cookies();
+  const mfaCookie = cookieStore.get(MFA_COOKIE_NAME)?.value;
+  const verifiedForSession = verifyMfaClearanceToken(mfaCookie, {
+    uid: user.uid,
+    authTime: user.authTime,
+  });
+
+  return {
+    enabled: true,
+    verifiedForSession,
+    requiresVerification: !verifiedForSession,
+    requiresEnrollment: false,
+    recoveryCodesRemaining,
+  };
+}
+
 export async function requireRole(
   req: NextRequest,
-  allowedRoles: UserRole[]
+  allowedRoles: UserRole[],
+  options?: { allowMfaPending?: boolean }
 ): Promise<
-  | { user: AuthenticatedContext; errorResponse?: never }
-  | { user?: never; errorResponse: NextResponse }
+  | { user: AuthenticatedContext; mfaStatus?: AdminMfaSessionStatus; errorResponse?: never }
+  | { user?: never; mfaStatus?: never; errorResponse: NextResponse }
 > {
   if (!isFirebaseAdminConfigured()) {
     return {
       errorResponse: NextResponse.json(
         {
-          error:
-            "Firebase Admin SDK is not configured. Check .env.local and /setup.",
+          error: "Authentication service is temporarily unavailable.",
         },
         { status: 503 }
       ),
@@ -455,11 +530,41 @@ export async function requireRole(
     return {
       errorResponse: NextResponse.json(
         {
-          error: `Forbidden. Requires role: ${allowedRoles.join(" or ")}. Current role: ${user.role}.`,
+          error: "Forbidden. You do not have permission to perform this action.",
         },
         { status: 403 }
       ),
     };
+  }
+
+  if (user.role === "admin" && !options?.allowMfaPending) {
+    const mfaStatus = await resolveAdminMfaStatus(req, user);
+    if (mfaStatus.requiresVerification) {
+      return {
+        errorResponse: NextResponse.json(
+          {
+            error: "Two-factor authenticator verification required for Admin access.",
+            code: "ADMIN_MFA_REQUIRED",
+            mfaRequired: true,
+          },
+          { status: 403 }
+        ),
+      };
+    }
+    if (mfaStatus.requiresEnrollment) {
+      return {
+        errorResponse: NextResponse.json(
+          {
+            error:
+              "Administrator two-factor authentication (TOTP) enrollment is required before modifying Admin resources.",
+            code: "ADMIN_MFA_ENROLLMENT_REQUIRED",
+            mfaEnrollmentRequired: true,
+          },
+          { status: 403 }
+        ),
+      };
+    }
+    return { user, mfaStatus };
   }
 
   return { user };

@@ -1,4 +1,5 @@
 import { DEFAULT_SITE_THEME } from "@/lib/design-studio/theme-presets";
+import { DEFAULT_FEATURE_FLAGS } from "@/lib/feature-flags";
 import type { SiteSettings, SocialLinkItem } from "@/types/domain";
 
 export const DEFAULT_SOCIAL_LINKS: SocialLinkItem[] = [
@@ -60,5 +61,6 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   socialSectionTitle: "",
   socialLinks: DEFAULT_SOCIAL_LINKS,
   theme: DEFAULT_SITE_THEME,
+  featureFlags: DEFAULT_FEATURE_FLAGS,
   updatedAt: new Date(0).toISOString(),
 };

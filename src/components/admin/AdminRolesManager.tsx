@@ -5,14 +5,17 @@ import {
   Edit3,
   RotateCcw,
   Save,
+  Search,
   Shield,
   Trash2,
   UserPlus,
   Users,
+  X,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { useAuth } from "@/context/AuthContext";
 import { authFetch } from "@/lib/api-client";
+import { useDebouncedValue } from "@/lib/use-debounce";
 import type { AppUser, RoleAssignment, UserRole } from "@/types/domain";
 
 interface AdminRolesManagerProps {
@@ -41,6 +44,8 @@ export function AdminRolesManager({
   const [success, setSuccess] = useState("");
   const [actionError, setActionError] = useState("");
   const [actionSuccess, setActionSuccess] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
+  const debouncedQuery = useDebouncedValue(searchQuery, 200);
 
   const registeredEmailSet = useMemo(
     () => new Set(users.map((u) => u.email.toLowerCase())),
@@ -168,12 +173,33 @@ export function AdminRolesManager({
     }
   }
 
-  const displayedAssignments =
+  const rawAssignments =
     filterTab === "admins"
       ? adminList
       : filterTab === "members"
         ? memberList
         : clientList;
+
+  const q = debouncedQuery.trim().toLowerCase();
+  const displayedAssignments = useMemo(() => {
+    if (!q) return rawAssignments;
+    return rawAssignments.filter(
+      (a) =>
+        (a.email || "").toLowerCase().includes(q) ||
+        (a.name || "").toLowerCase().includes(q) ||
+        (a.title || "").toLowerCase().includes(q)
+    );
+  }, [rawAssignments, q]);
+
+  const filteredUsers = useMemo(() => {
+    if (!q) return users;
+    return users.filter(
+      (u) =>
+        (u.email || "").toLowerCase().includes(q) ||
+        (u.displayName || "").toLowerCase().includes(q) ||
+        (u.role || "").toLowerCase().includes(q)
+    );
+  }, [users, q]);
 
   return (
     <div className="space-y-6">
@@ -281,40 +307,67 @@ export function AdminRolesManager({
         </div>
       </form>
 
-      {/* Filter Tabs */}
-      <div className="flex flex-wrap gap-2">
-        <Button
-          variant={filterTab === "admins" ? "primary" : "secondary"}
-          size="xs"
-          onClick={() => setFilterTab("admins")}
-        >
-          <Shield className="w-3.5 h-3.5 text-violet-300" aria-hidden="true" />
-          Admin List ({adminList.length})
-        </Button>
-        <Button
-          variant={filterTab === "members" ? "primary" : "secondary"}
-          size="xs"
-          onClick={() => setFilterTab("members")}
-        >
-          <Users className="w-3.5 h-3.5 text-cyan-300" aria-hidden="true" />
-          Member List ({memberList.length})
-        </Button>
-        {clientList.length > 0 && (
+      {/* Filter Tabs + Debounced Search */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+        <div className="flex flex-wrap gap-2">
           <Button
-            variant={filterTab === "clients" ? "primary" : "secondary"}
+            variant={filterTab === "admins" ? "primary" : "secondary"}
             size="xs"
-            onClick={() => setFilterTab("clients")}
+            onClick={() => setFilterTab("admins")}
           >
-            Client Overrides ({clientList.length})
+            <Shield className="w-3.5 h-3.5 text-violet-300" aria-hidden="true" />
+            Admin List ({adminList.length})
           </Button>
-        )}
-        <Button
-          variant={filterTab === "users" ? "primary" : "secondary"}
-          size="xs"
-          onClick={() => setFilterTab("users")}
-        >
-          All Registered Accounts ({users.length})
-        </Button>
+          <Button
+            variant={filterTab === "members" ? "primary" : "secondary"}
+            size="xs"
+            onClick={() => setFilterTab("members")}
+          >
+            <Users className="w-3.5 h-3.5 text-cyan-300" aria-hidden="true" />
+            Member List ({memberList.length})
+          </Button>
+          {clientList.length > 0 && (
+            <Button
+              variant={filterTab === "clients" ? "primary" : "secondary"}
+              size="xs"
+              onClick={() => setFilterTab("clients")}
+            >
+              Client Overrides ({clientList.length})
+            </Button>
+          )}
+          <Button
+            variant={filterTab === "users" ? "primary" : "secondary"}
+            size="xs"
+            onClick={() => setFilterTab("users")}
+          >
+            All Registered Accounts ({users.length})
+          </Button>
+        </div>
+
+        <div className="relative w-full sm:w-64 shrink-0">
+          <Search
+            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400"
+            aria-hidden="true"
+          />
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            aria-label="Search accounts and roles"
+            placeholder="Search email or name..."
+            className="w-full rounded-xl border border-white/10 bg-[#0B0C10] pl-8 pr-8 py-1.5 text-xs text-white placeholder:text-gray-400 focus:border-violet-500 focus:outline-none"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              aria-label="Clear role search"
+              onClick={() => setSearchQuery("")}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+          )}
+        </div>
       </div>
 
       {actionError && (
@@ -448,12 +501,12 @@ export function AdminRolesManager({
         </div>
       ) : (
         <div className="space-y-3">
-          {users.length === 0 ? (
+          {filteredUsers.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-white/15 bg-[#11131A] p-8 text-center text-sm text-gray-400">
-              No users have signed in yet.
+              {q ? `No accounts matching "${debouncedQuery.trim()}".` : "No users have signed in yet."}
             </div>
           ) : (
-            users.map((u) => {
+            filteredUsers.map((u) => {
               const userEmail = u.email.toLowerCase();
               const isSelf = currentUser?.email?.toLowerCase() === userEmail;
               const isRowBusy = busyEmail === userEmail;

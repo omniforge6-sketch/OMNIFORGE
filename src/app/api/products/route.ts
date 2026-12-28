@@ -11,8 +11,16 @@ import {
   isApprovedPublishedItem,
   notifyAdminsOfMemberSubmission,
 } from "@/lib/admin-notifications";
-import { invalidateShowcaseCache } from "@/lib/firestore-data";
+import { resolveFeatureFlags } from "@/lib/feature-flags";
+import { getSiteSettings, invalidateShowcaseCache } from "@/lib/firestore-data";
+import { checkRateLimit } from "@/lib/rate-limit";
 import {
+  attachObservabilityHeaders,
+  getRequestId,
+  safeApiError,
+} from "@/lib/server-logger";
+import {
+  clampString,
   parseBoundedLimit,
   parseJsonObject,
   parseStrictOrder,
@@ -49,12 +57,24 @@ function inferModelFormat(
 }
 
 export async function GET(req: NextRequest) {
+  const startedAt = Date.now();
+  const reqId = getRequestId(req);
   if (!isFirebaseAdminConfigured()) {
-    return NextResponse.json({ products: [] });
+    return attachObservabilityHeaders(
+      NextResponse.json({ products: [] }),
+      startedAt,
+      reqId
+    );
   }
 
   const db = getAdminDb();
-  if (!db) return NextResponse.json({ products: [] });
+  if (!db) {
+    return attachObservabilityHeaders(
+      NextResponse.json({ products: [] }),
+      startedAt,
+      reqId
+    );
+  }
 
   const includeAll = req.nextUrl.searchParams.get("all") === "true";
   let requestUserRole: string | null = null;
@@ -63,10 +83,18 @@ export async function GET(req: NextRequest) {
   if (includeAll) {
     const user = await verifyAuthFromRequest(req);
     if (!user) {
-      return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+      return attachObservabilityHeaders(
+        NextResponse.json({ error: "Authentication required." }, { status: 401 }),
+        startedAt,
+        reqId
+      );
     }
     if (user.role !== "admin" && user.role !== "member") {
-      return NextResponse.json({ error: "Forbidden." }, { status: 403 });
+      return attachObservabilityHeaders(
+        NextResponse.json({ error: "Forbidden." }, { status: 403 }),
+        startedAt,
+        reqId
+      );
     }
     requestUserRole = user.role;
     requestUserEmail = user.email;
@@ -158,36 +186,75 @@ export async function GET(req: NextRequest) {
       })
       .slice(0, maxDocs);
 
-    return NextResponse.json({ products });
+    return attachObservabilityHeaders(
+      NextResponse.json({ products }),
+      startedAt,
+      reqId
+    );
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Failed to load products.";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return safeApiError(err, "Failed to load products.", {
+      route: "/api/products:GET",
+      req,
+      requestId: reqId,
+    });
   }
 }
 
 export async function POST(req: NextRequest) {
+  const startedAt = Date.now();
+  const reqId = getRequestId(req);
   const authResult = await requireRole(req, ["admin", "member"]);
   if (authResult.errorResponse) return authResult.errorResponse;
 
   const { user } = authResult;
   const db = getAdminDb();
   if (!db) {
-    return NextResponse.json({ error: "Database unavailable." }, { status: 503 });
+    return attachObservabilityHeaders(
+      NextResponse.json({ error: "Database unavailable." }, { status: 503 }),
+      startedAt,
+      reqId
+    );
   }
+
+  const rl = await checkRateLimit({
+    bucket: "catalog-create-product",
+    identifier: user.uid,
+    limit: 20,
+    windowMs: 10 * 60_000,
+  });
+  if (!rl.allowed) return attachObservabilityHeaders(rl.response, startedAt, reqId);
 
   const parsed = await parseJsonObject(req);
   if (parsed.errorResponse) return parsed.errorResponse;
   const body = parsed.data;
 
   try {
-    const name = String(body.name || "").trim();
-    const category = String(body.category || "Enterprise Hardware").trim();
-    const tagline = String(body.tagline || "").trim();
+    if (user.role === "member") {
+      const settings = await getSiteSettings();
+      const flags = resolveFeatureFlags(settings.featureFlags);
+      if (!flags.enableMemberSelfSubmissions) {
+        return attachObservabilityHeaders(
+          NextResponse.json(
+            { error: "Member catalog submissions are currently disabled by Admin." },
+            { status: 403 }
+          ),
+          startedAt,
+          reqId
+        );
+      }
+    }
+    const name = clampString(body.name, 160);
+    const category = clampString(body.category || "Enterprise Hardware", 80);
+    const tagline = clampString(body.tagline, 260);
 
     if (!name || !tagline) {
-      return NextResponse.json(
-        { error: "Product name and tagline are required." },
-        { status: 400 }
+      return attachObservabilityHeaders(
+        NextResponse.json(
+          { error: "Product name and tagline are required." },
+          { status: 400 }
+        ),
+        startedAt,
+        reqId
       );
     }
 
@@ -200,20 +267,28 @@ export async function POST(req: NextRequest) {
 
     const images = Array.isArray(body.images)
       ? body.images
+          .slice(0, 15)
           .map((u: unknown) => sanitizeHttpUrl(String(u)))
           .filter(Boolean)
       : [];
 
     const specs = Array.isArray(body.specs)
-      ? body.specs.map((s: unknown) => String(s).trim()).filter(Boolean)
+      ? body.specs
+          .slice(0, 25)
+          .map((s: unknown) => clampString(s, 180))
+          .filter(Boolean)
       : [];
 
     const rawModelUrl = String(body.model3dUrl || "").trim();
     const model3dUrl = rawModelUrl ? sanitizeHttpUrl(rawModelUrl) : "";
     if (rawModelUrl && !model3dUrl) {
-      return NextResponse.json(
-        { error: "3D Model URL must be a valid http(s) URL." },
-        { status: 400 }
+      return attachObservabilityHeaders(
+        NextResponse.json(
+          { error: "3D Model URL must be a valid http(s) URL." },
+          { status: 400 }
+        ),
+        startedAt,
+        reqId
       );
     }
 
@@ -232,11 +307,11 @@ export async function POST(req: NextRequest) {
       name,
       slug: toSlug(body.slug ? String(body.slug) : name) || ref.id,
       category,
-      sku: String(body.sku || "").trim(),
-      price: String(body.price || "Enterprise Quote").trim(),
+      sku: clampString(body.sku, 80),
+      price: clampString(body.price || "Enterprise Quote", 80),
       availability,
       tagline,
-      description: String(body.description || tagline).trim(),
+      description: clampString(body.description || tagline, 4000),
       images,
       model3dUrl,
       model3dFormat,
@@ -274,16 +349,28 @@ export async function POST(req: NextRequest) {
         submittedByName: user.displayName,
       });
 
-      return NextResponse.json(
-        { ok: true, product, pendingApproval: true, adminAlert },
-        { status: 201 }
+      return attachObservabilityHeaders(
+        NextResponse.json(
+          { ok: true, product, pendingApproval: true, adminAlert },
+          { status: 201 }
+        ),
+        startedAt,
+        reqId
       );
     }
 
     invalidateShowcaseCache();
-    return NextResponse.json({ ok: true, product }, { status: 201 });
+    return attachObservabilityHeaders(
+      NextResponse.json({ ok: true, product }, { status: 201 }),
+      startedAt,
+      reqId
+    );
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Failed to create product.";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return safeApiError(err, "Failed to create product.", {
+      route: "/api/products:POST",
+      req,
+      actorUid: user.uid,
+      requestId: reqId,
+    });
   }
 }

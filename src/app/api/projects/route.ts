@@ -11,8 +11,16 @@ import {
   isApprovedPublishedItem,
   notifyAdminsOfMemberSubmission,
 } from "@/lib/admin-notifications";
-import { invalidateShowcaseCache } from "@/lib/firestore-data";
+import { resolveFeatureFlags } from "@/lib/feature-flags";
+import { getSiteSettings, invalidateShowcaseCache } from "@/lib/firestore-data";
+import { checkRateLimit } from "@/lib/rate-limit";
 import {
+  attachObservabilityHeaders,
+  getRequestId,
+  safeApiError,
+} from "@/lib/server-logger";
+import {
+  clampString,
   isValidEmailAddress,
   parseBoundedLimit,
   parseJsonObject,
@@ -29,12 +37,24 @@ function toSlug(text: string): string {
 }
 
 export async function GET(req: NextRequest) {
+  const startedAt = Date.now();
+  const reqId = getRequestId(req);
   if (!isFirebaseAdminConfigured()) {
-    return NextResponse.json({ projects: [] });
+    return attachObservabilityHeaders(
+      NextResponse.json({ projects: [] }),
+      startedAt,
+      reqId
+    );
   }
 
   const db = getAdminDb();
-  if (!db) return NextResponse.json({ projects: [] });
+  if (!db) {
+    return attachObservabilityHeaders(
+      NextResponse.json({ projects: [] }),
+      startedAt,
+      reqId
+    );
+  }
 
   const includeAll = req.nextUrl.searchParams.get("all") === "true";
   let userRole: string | null = null;
@@ -43,10 +63,18 @@ export async function GET(req: NextRequest) {
   if (includeAll) {
     const user = await verifyAuthFromRequest(req);
     if (!user) {
-      return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+      return attachObservabilityHeaders(
+        NextResponse.json({ error: "Authentication required." }, { status: 401 }),
+        startedAt,
+        reqId
+      );
     }
     if (user.role !== "admin" && user.role !== "member") {
-      return NextResponse.json({ error: "Forbidden." }, { status: 403 });
+      return attachObservabilityHeaders(
+        NextResponse.json({ error: "Forbidden." }, { status: 403 }),
+        startedAt,
+        reqId
+      );
     }
     userRole = user.role;
     userEmail = user.email;
@@ -57,7 +85,7 @@ export async function GET(req: NextRequest) {
     const summaryOnly = req.nextUrl.searchParams.get("fields") === "summary";
 
     if (includeAll && userRole === "member") {
-      // Query assigned projects, member-submitted projects, and published showcase without leaking other members' drafts
+      // Query assigned projects, member-submitted projects, and approved published showcase without leaking internal metadata of unrelated projects
       const publishedBase = db.collection("projects").where("published", "==", true);
       const [assignedSnap, submittedSnap, createdSnap, publishedSnap] =
         await Promise.all([
@@ -81,13 +109,14 @@ export async function GET(req: NextRequest) {
             publishedBase.limit(Math.max(maxDocs, 150))
           ),
         ]);
+      const privateIds = new Set<string>();
       const map = new Map<string, ProjectItem>();
       for (const d of [
         ...assignedSnap.docs,
         ...submittedSnap.docs,
         ...createdSnap.docs,
-        ...publishedSnap.docs,
       ]) {
+        privateIds.add(d.id);
         const raw = d.data() as Partial<ProjectItem>;
         map.set(d.id, {
           ...(raw as Omit<ProjectItem, "id">),
@@ -103,10 +132,30 @@ export async function GET(req: NextRequest) {
             : [],
         });
       }
+      for (const d of publishedSnap.docs) {
+        if (privateIds.has(d.id)) continue;
+        const raw = d.data() as Partial<ProjectItem>;
+        if (!isApprovedPublishedItem(raw)) continue;
+        map.set(d.id, {
+          ...(raw as Omit<ProjectItem, "id">),
+          id: d.id,
+          status: raw.status || "completed",
+          media: Array.isArray(raw.media) ? raw.media : [],
+          tags: Array.isArray(raw.tags) ? raw.tags : [],
+          assignedMemberEmails: [],
+          progressNotes: [],
+          submittedByEmail: undefined,
+          createdBy: "",
+        });
+      }
       const projects = Array.from(map.values())
         .sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""))
         .slice(0, maxDocs);
-      return NextResponse.json({ projects });
+      return attachObservabilityHeaders(
+        NextResponse.json({ projects }),
+        startedAt,
+        reqId
+      );
     }
 
     const applySelect = (query: FirebaseFirestore.Query) =>
@@ -185,36 +234,75 @@ export async function GET(req: NextRequest) {
       .sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""))
       .slice(0, maxDocs);
 
-    return NextResponse.json({ projects });
+    return attachObservabilityHeaders(
+      NextResponse.json({ projects }),
+      startedAt,
+      reqId
+    );
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Failed to load projects.";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return safeApiError(err, "Failed to load projects.", {
+      route: "/api/projects:GET",
+      req,
+      requestId: reqId,
+    });
   }
 }
 
 export async function POST(req: NextRequest) {
+  const startedAt = Date.now();
+  const reqId = getRequestId(req);
   const authResult = await requireRole(req, ["admin", "member"]);
   if (authResult.errorResponse) return authResult.errorResponse;
 
   const { user } = authResult;
   const db = getAdminDb();
   if (!db) {
-    return NextResponse.json({ error: "Database unavailable." }, { status: 503 });
+    return attachObservabilityHeaders(
+      NextResponse.json({ error: "Database unavailable." }, { status: 503 }),
+      startedAt,
+      reqId
+    );
   }
+
+  const rl = await checkRateLimit({
+    bucket: "catalog-create-project",
+    identifier: user.uid,
+    limit: 20,
+    windowMs: 10 * 60_000,
+  });
+  if (!rl.allowed) return attachObservabilityHeaders(rl.response, startedAt, reqId);
 
   const parsed = await parseJsonObject(req);
   if (parsed.errorResponse) return parsed.errorResponse;
   const body = parsed.data;
 
   try {
-    const title = String(body.title || "").trim();
-    const category = String(body.category || "").trim();
-    const summary = String(body.summary || "").trim();
+    if (user.role === "member") {
+      const settings = await getSiteSettings();
+      const flags = resolveFeatureFlags(settings.featureFlags);
+      if (!flags.enableMemberSelfSubmissions) {
+        return attachObservabilityHeaders(
+          NextResponse.json(
+            { error: "Member catalog submissions are currently disabled by Admin." },
+            { status: 403 }
+          ),
+          startedAt,
+          reqId
+        );
+      }
+    }
+    const title = clampString(body.title, 160);
+    const category = clampString(body.category, 80);
+    const summary = clampString(body.summary, 600);
 
     if (!title || !category || !summary) {
-      return NextResponse.json(
-        { error: "Project title, category, and summary are required." },
-        { status: 400 }
+      return attachObservabilityHeaders(
+        NextResponse.json(
+          { error: "Project title, category, and summary are required." },
+          { status: 400 }
+        ),
+        startedAt,
+        reqId
       );
     }
 
@@ -224,15 +312,20 @@ export async function POST(req: NextRequest) {
       body.status !== "in_progress" &&
       body.status !== "completed"
     ) {
-      return NextResponse.json(
-        { error: "Invalid project status specified." },
-        { status: 400 }
+      return attachObservabilityHeaders(
+        NextResponse.json(
+          { error: "Invalid project status specified." },
+          { status: 400 }
+        ),
+        startedAt,
+        reqId
       );
     }
 
     const media: ProjectMediaItem[] = Array.isArray(body.media)
       ? body.media
           .filter((m: unknown) => Boolean(m && typeof m === "object" && (m as ProjectMediaItem).url))
+          .slice(0, 20)
           .map((m: ProjectMediaItem) => {
             const safeUrl = sanitizeHttpUrl(String(m.url));
             if (!safeUrl) return null;
@@ -240,12 +333,10 @@ export async function POST(req: NextRequest) {
               url: safeUrl,
               type: m.type === "video" ? "video" : "image",
             };
-            if (m.publicId && String(m.publicId).trim()) {
-              item.publicId = String(m.publicId).trim();
-            }
-            if (m.caption && String(m.caption).trim()) {
-              item.caption = String(m.caption).trim();
-            }
+            const pubId = clampString(m.publicId, 160);
+            if (pubId) item.publicId = pubId;
+            const cap = clampString(m.caption, 200);
+            if (cap) item.caption = cap;
             return item;
           })
           .filter((m): m is ProjectMediaItem => Boolean(m))
@@ -270,6 +361,7 @@ export async function POST(req: NextRequest) {
       ? Array.from(
           new Set(
             body.assignedMemberEmails
+              .slice(0, 30)
               .map((e: unknown) => normalizeEmail(String(e)))
               .filter((e: string) => isValidEmailAddress(e))
           )
@@ -280,15 +372,18 @@ export async function POST(req: NextRequest) {
       id: ref.id,
       title,
       slug: toSlug(title) || ref.id,
-      serviceId: String(body.serviceId || "").trim(),
+      serviceId: clampString(body.serviceId, 80),
       category,
-      clientName: String(body.clientName || "").trim(),
+      clientName: clampString(body.clientName, 120),
       clientLogoUrl,
       summary,
-      description: String(body.description || summary).trim(),
+      description: clampString(body.description || summary, 5000),
       media,
       tags: Array.isArray(body.tags)
-        ? body.tags.map((t: unknown) => String(t).trim()).filter(Boolean)
+        ? body.tags
+            .slice(0, 20)
+            .map((t: unknown) => clampString(t, 40))
+            .filter(Boolean)
         : [],
       liveUrl,
       featured: isMemberSubmission ? false : Boolean(body.featured),
@@ -328,16 +423,28 @@ export async function POST(req: NextRequest) {
         submittedByName: user.displayName,
       });
 
-      return NextResponse.json(
-        { ok: true, project, pendingApproval: true, adminAlert },
-        { status: 201 }
+      return attachObservabilityHeaders(
+        NextResponse.json(
+          { ok: true, project, pendingApproval: true, adminAlert },
+          { status: 201 }
+        ),
+        startedAt,
+        reqId
       );
     }
 
     invalidateShowcaseCache();
-    return NextResponse.json({ ok: true, project }, { status: 201 });
+    return attachObservabilityHeaders(
+      NextResponse.json({ ok: true, project }, { status: 201 }),
+      startedAt,
+      reqId
+    );
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Failed to create project.";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return safeApiError(err, "Failed to create project.", {
+      route: "/api/projects:POST",
+      req,
+      actorUid: user.uid,
+      requestId: reqId,
+    });
   }
 }

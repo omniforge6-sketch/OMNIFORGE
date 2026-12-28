@@ -11,21 +11,39 @@ import {
   normalizeEmail,
   resolveRoleForEmail,
 } from "@/lib/firebase/admin";
-import { isValidEmailAddress, parseJsonObject } from "@/lib/validation";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import {
+  attachObservabilityHeaders,
+  getRequestId,
+  logServerEvent,
+  safeApiError,
+} from "@/lib/server-logger";
+import {
+  canonicalizeEmailForRateLimit,
+  isValidEmailAddress,
+  parseJsonObject,
+} from "@/lib/validation";
 
 interface OtpChallengeDoc {
   email: string;
+  purpose?: string;
+  emailBound?: boolean;
   otpHash: string;
   salt: string;
   attempts?: number;
   maxAttempts?: number;
+  locked?: boolean;
+  sentAtMs?: number;
   expiresAtMs?: number;
 }
 
 export async function POST(req: NextRequest) {
+  const startedAtMs = Date.now();
+  const requestId = getRequestId(req);
+
   if (!isFirebaseAdminConfigured()) {
     return NextResponse.json(
-      { error: "Firebase Admin SDK is not configured on the server." },
+      { error: "Authentication service is temporarily unavailable." },
       { status: 503 }
     );
   }
@@ -38,6 +56,15 @@ export async function POST(req: NextRequest) {
       { status: 503 }
     );
   }
+
+  const ip = getClientIp(req);
+  const ipLimit = await checkRateLimit({
+    bucket: "otp_verify_ip",
+    identifier: ip,
+    limit: 15,
+    windowMs: 15 * 60 * 1000,
+  });
+  if (!ipLimit.allowed) return ipLimit.response;
 
   const parsed = await parseJsonObject(req);
   if (parsed.errorResponse) return parsed.errorResponse;
@@ -55,6 +82,14 @@ export async function POST(req: NextRequest) {
       { status: 400 }
     );
   }
+
+  const emailVerifyLimit = await checkRateLimit({
+    bucket: "otp_verify_canonical_email",
+    identifier: canonicalizeEmailForRateLimit(email),
+    limit: 12,
+    windowMs: 15 * 60 * 1000,
+  });
+  if (!emailVerifyLimit.allowed) return emailVerifyLimit.response;
 
   if (!/^\d{6}$/.test(otp)) {
     return NextResponse.json(
@@ -74,44 +109,70 @@ export async function POST(req: NextRequest) {
       if (!snap.exists) {
         return {
           ok: false as const,
-          status: 400,
-          error: "No active OTP found for this email. Click Send OTP first.",
+          status: 401,
+          error: "Invalid or expired verification code. Request a new OTP to continue.",
         };
       }
 
       const data = snap.data() as OtpChallengeDoc;
-      if (Number(data.expiresAtMs || 0) <= nowMs) {
-        tx.delete(challengeRef);
+
+      // Preserve sentAtMs on expiry/lockout so attackers cannot reset cooldown by triggering invalidation
+      if (data.locked || !data.otpHash) {
         return {
           ok: false as const,
-          status: 400,
-          error: "This verification code has expired. Please request a new OTP.",
+          status: 429,
+          error: "Too many invalid attempts or code already used. Wait briefly and request a new OTP.",
+        };
+      }
+
+      if (Number(data.expiresAtMs || 0) <= nowMs) {
+        tx.update(challengeRef, { otpHash: "", locked: true });
+        return {
+          ok: false as const,
+          status: 401,
+          error: "Invalid or expired verification code. Request a new OTP to continue.",
         };
       }
 
       const maxAttempts = Number(data.maxAttempts || OTP_MAX_ATTEMPTS);
       const currentAttempts = Number(data.attempts || 0);
       if (currentAttempts >= maxAttempts) {
-        tx.delete(challengeRef);
+        tx.update(challengeRef, { otpHash: "", locked: true });
         return {
           ok: false as const,
           status: 429,
-          error: "Too many invalid attempts. Please request a new OTP code.",
+          error: "Too many invalid attempts. Wait briefly and request a new OTP code.",
         };
       }
 
-      const valid = verifyOtpHash(otp, data.salt, data.otpHash);
+      const valid = verifyOtpHash(
+        otp,
+        data.salt,
+        data.otpHash,
+        data.emailBound ? email : "",
+        data.purpose || "login"
+      );
       if (!valid) {
         const nextAttempts = currentAttempts + 1;
         if (nextAttempts >= maxAttempts) {
-          tx.delete(challengeRef);
+          tx.update(challengeRef, { attempts: nextAttempts, otpHash: "", locked: true });
+          logServerEvent("WARN", "otp_verification_locked", {
+            requestId,
+            route: "/api/auth/otp/verify",
+            attempts: nextAttempts,
+          });
           return {
             ok: false as const,
-            status: 401,
-            error: "Invalid OTP. Maximum attempts reached—request a new code.",
+            status: 429,
+            error: "Invalid OTP. Maximum attempts reached—wait briefly and request a new code.",
           };
         }
         tx.update(challengeRef, { attempts: nextAttempts });
+        logServerEvent("WARN", "otp_verification_failed", {
+          requestId,
+          route: "/api/auth/otp/verify",
+          attempts: nextAttempts,
+        });
         const remaining = maxAttempts - nextAttempts;
         return {
           ok: false as const,
@@ -120,20 +181,35 @@ export async function POST(req: NextRequest) {
         };
       }
 
-      tx.delete(challengeRef);
+      // Consume OTP cleanly while retaining sentAtMs if needed
+      tx.update(challengeRef, { otpHash: "", locked: true });
       return { ok: true as const };
     });
 
     if (!verification.ok) {
-      return NextResponse.json(
-        { error: verification.error },
-        { status: verification.status }
+      return attachObservabilityHeaders(
+        NextResponse.json(
+          { error: verification.error },
+          { status: verification.status }
+        ),
+        startedAtMs,
+        requestId
       );
     }
 
     let userRecord;
     try {
       userRecord = await adminAuth.getUserByEmail(email);
+      if (userRecord.disabled) {
+        return attachObservabilityHeaders(
+          NextResponse.json(
+            { error: "Unable to complete sign-in for this account." },
+            { status: 403 }
+          ),
+          startedAtMs,
+          requestId
+        );
+      }
       if (!userRecord.emailVerified || (displayNameInput && !userRecord.displayName)) {
         userRecord = await adminAuth.updateUser(userRecord.uid, {
           emailVerified: true,
@@ -160,14 +236,26 @@ export async function POST(req: NextRequest) {
     });
     const customToken = await adminAuth.createCustomToken(userRecord.uid, { role });
 
-    return NextResponse.json({
-      ok: true,
-      email,
-      customToken,
+    logServerEvent("INFO", "otp_verification_succeeded", {
+      requestId,
+      uid: userRecord.uid,
+      role,
     });
+
+    return attachObservabilityHeaders(
+      NextResponse.json({
+        ok: true,
+        email,
+        customToken,
+      }),
+      startedAtMs,
+      requestId
+    );
   } catch (err) {
-    const message =
-      err instanceof Error ? err.message : "Failed to verify OTP code.";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return safeApiError(err, "Failed to verify OTP code.", {
+      route: "/api/auth/otp/verify",
+      req,
+      requestId,
+    });
   }
 }

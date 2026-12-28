@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { AutoResizeImage } from "@/components/AutoResizeImage";
 import { CloudinaryUploadButton } from "@/components/CloudinaryUploadButton";
 import { isImageMediaUrl } from "@/lib/image-resize";
+import { useToast } from "@/context/ToastContext";
 import { authFetch } from "@/lib/api-client";
 import type {
   FeedbackItem,
@@ -50,6 +51,7 @@ export function AdminPortfolioManager({
   onRefresh,
   onManageRoles,
 }: AdminPortfolioManagerProps) {
+  const toast = useToast();
   const formRef = useRef<HTMLFormElement>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -58,6 +60,7 @@ export function AdminPortfolioManager({
   const [manualMediaType, setManualMediaType] = useState<"image" | "video">("image");
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [approvingId, setApprovingId] = useState<string | null>(null);
   const [savedBanner, setSavedBanner] = useState("");
   const [error, setError] = useState("");
   const [brokenThumbs, setBrokenThumbs] = useState<Record<string, boolean>>({});
@@ -245,6 +248,49 @@ export function AdminPortfolioManager({
       setError(err instanceof Error ? err.message : "Failed to delete project.");
     } finally {
       setDeletingId(null);
+    }
+  }
+
+  async function handleQuickApprove(proj: ProjectItem) {
+    setApprovingId(proj.id);
+    setError("");
+    setSavedBanner("");
+    try {
+      const res = await authFetch(`/api/projects/${proj.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ approvalAction: "approve" }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to approve project.");
+      }
+      setSavedBanner(`Approved "${proj.title}" and published live.`);
+      toast.success(
+        `Project "${proj.title}" published live`,
+        undefined,
+        {
+          label: "Undo (Unpublish)",
+          onClick: async () => {
+            const revertRes = await authFetch(`/api/projects/${proj.id}`, {
+              method: "PATCH",
+              body: JSON.stringify({ published: false }),
+            });
+            const revertData = await revertRes.json().catch(() => ({}));
+            if (!revertRes.ok) {
+              throw new Error(revertData.error || "Unable to unpublish project.");
+            }
+            await onRefresh();
+            toast.info("Project unpublished from public showcase");
+          },
+        }
+      );
+      await onRefresh();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Failed to approve project.";
+      setError(msg);
+      toast.error("Approval failed", msg);
+    } finally {
+      setApprovingId(null);
     }
   }
 
@@ -467,7 +513,7 @@ export function AdminPortfolioManager({
                 <p className="text-xs font-semibold text-white">
                   Photos & Videos (Cloudinary)
                 </p>
-                <p className="text-[11px] text-gray-500">
+                <p className="text-[11px] text-gray-400">
                   Upload images or MP4/WebM reels directly to Cloudinary or paste URLs.
                 </p>
               </div>
@@ -730,7 +776,7 @@ export function AdminPortfolioManager({
                         />
                       )
                     ) : (
-                      <ImageIcon className="w-6 h-6 sm:w-7 sm:h-7 text-gray-600" aria-hidden="true" />
+                      <ImageIcon className="w-6 h-6 sm:w-7 sm:h-7 text-gray-400" aria-hidden="true" />
                     )}
                     <span className="absolute left-2 top-2 sm:left-3 sm:top-3 rounded-full bg-black/75 border border-white/10 px-2 py-0.5 text-[9px] sm:text-[10px] font-medium text-violet-300 truncate max-w-[120px] sm:max-w-none">
                       {proj.category}
@@ -781,13 +827,9 @@ export function AdminPortfolioManager({
                       <Button
                         variant="success"
                         size="xs"
-                        onClick={async () => {
-                          await authFetch(`/api/projects/${proj.id}`, {
-                            method: "PATCH",
-                            body: JSON.stringify({ approvalAction: "approve" }),
-                          });
-                          await onRefresh();
-                        }}
+                        loading={approvingId === proj.id}
+                        disabled={approvingId === proj.id || deletingId === proj.id}
+                        onClick={() => void handleQuickApprove(proj)}
                       >
                         <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
                         Approve Live

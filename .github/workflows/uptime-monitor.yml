@@ -1,0 +1,32 @@
+name: OMNIFORGE Scheduled Uptime Probe
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+jobs:
+  uptime-check:
+    name: Production Readiness Probe
+    if: ${{ vars.PRODUCTION_BASE_URL != '' }}
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check /api/health/live and /api/health/ready
+        env:
+          PROD_URL: ${{ vars.PRODUCTION_BASE_URL }}
+          ALERT_WEBHOOK_URL: ${{ secrets.UPTIME_ALERT_WEBHOOK_URL }}
+        run: |
+          LIVE_CODE=$(curl -sS -o /dev/null -w "%{http_code}" --max-time 10 "${PROD_URL%/}/api/health/live" || echo "000")
+          READY_CODE=$(curl -sS -o /tmp/ready.json -w "%{http_code}" --max-time 12 "${PROD_URL%/}/api/health/ready" || echo "000")
+          echo "Live HTTP=$LIVE_CODE Ready HTTP=$READY_CODE"
+          cat /tmp/ready.json 2>/dev/null || true
+
+          if [ "$LIVE_CODE" != "200" ] || [ "$READY_CODE" != "200" ]; then
+            if [ -n "$ALERT_WEBHOOK_URL" ]; then
+              curl -sS -X POST -H "Content-Type: application/json" \
+                -d "{\"text\":\"OMNIFORGE health check failed: live=${LIVE_CODE}, ready=${READY_CODE} (${PROD_URL})\"}" \
+                "$ALERT_WEBHOOK_URL" || true
+            fi
+            exit 1
+          fi

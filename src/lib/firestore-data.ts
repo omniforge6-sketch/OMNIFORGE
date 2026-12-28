@@ -2,7 +2,7 @@ import { revalidateTag, unstable_cache } from "next/cache";
 import {
   getAdminDb,
   getQueryWithIndexFallback,
-  hasAnyAdminInDb,
+  hasAnyAdminInDbStrict,
   isFirebaseAdminConfigured,
 } from "@/lib/firebase/admin";
 import { isCloudinaryConfigured } from "@/lib/cloudinary";
@@ -10,6 +10,7 @@ import { isMailerConfigured } from "@/lib/mailer";
 import { isFirebaseClientConfigured } from "@/lib/firebase/client";
 import { DEFAULT_SITE_SETTINGS, DEFAULT_SOCIAL_LINKS } from "@/lib/constants";
 import { sanitizeSiteTheme } from "@/lib/design-studio/theme-presets";
+import { resolveFeatureFlags } from "@/lib/feature-flags";
 import { isApprovedPublishedItem } from "@/lib/admin-notifications";
 import { clampRating } from "@/lib/validation";
 import type {
@@ -77,15 +78,30 @@ export async function getSiteSettingsOrThrow(): Promise<SiteSettings> {
     clientLogos: Array.isArray(plain.clientLogos) ? plain.clientLogos : [],
     socialLinks: hasSocialLinks ? plain.socialLinks! : DEFAULT_SOCIAL_LINKS,
     theme: sanitizeSiteTheme(plain.theme),
+    featureFlags: resolveFeatureFlags(plain.featureFlags),
   };
 }
 
+const getCachedSiteSettings = unstable_cache(
+  async () => getSiteSettingsOrThrow(),
+  ["omniforge-site-settings-v1"],
+  { revalidate: 60, tags: ["showcase"] }
+);
+
 export async function getSiteSettings(): Promise<SiteSettings> {
   try {
-    return await getSiteSettingsOrThrow();
+    return await getCachedSiteSettings();
   } catch {
     return DEFAULT_SITE_SETTINGS;
   }
+}
+
+function sanitizePublicSettings(settings: SiteSettings): SiteSettings {
+  return {
+    ...settings,
+    notificationEmails: [],
+    featureFlags: resolveFeatureFlags(settings.featureFlags),
+  };
 }
 
 function buildFallbackPayload(flags: {
@@ -121,12 +137,7 @@ async function fetchShowcaseDataUncached(): Promise<PublicShowcasePayload> {
 
   const db = getAdminDb();
   if (!db) {
-    return buildFallbackPayload({
-      firebaseClientConfigured,
-      firebaseAdminConfigured,
-      cloudinaryConfigured,
-      mailerConfigured,
-    });
+    throw new Error("Database unavailable for showcase fetch.");
   }
 
   let timeoutId: ReturnType<typeof setTimeout> | undefined;
@@ -228,8 +239,10 @@ async function fetchShowcaseDataUncached(): Promise<PublicShowcasePayload> {
         feedbackBase.orderBy("createdAt", "desc").limit(16),
         feedbackBase.limit(100)
       ),
-      hasAnyAdminInDb(),
+      hasAnyAdminInDbStrict(),
     ]);
+
+    queryPromise.catch(() => {});
 
     const timeoutPromise = new Promise<never>((_, reject) => {
       timeoutId = setTimeout(() => reject(new Error("Firestore read timeout")), 5000);
@@ -331,7 +344,7 @@ async function fetchShowcaseDataUncached(): Promise<PublicShowcasePayload> {
         : 0;
 
     return {
-      settings,
+      settings: sanitizePublicSettings(settings),
       services,
       projects,
       products,

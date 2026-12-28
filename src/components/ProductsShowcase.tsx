@@ -11,13 +11,17 @@ import {
   Loader2,
   Maximize2,
   Package,
+  Search,
+  X,
 } from "lucide-react";
 import { AutoResizeImage } from "@/components/AutoResizeImage";
 import { ModalDialog } from "@/components/ModalDialog";
+import { SectionErrorBoundary } from "@/components/SectionErrorBoundary";
 import SpotlightCard from "@/components/react-bits/SpotlightCard";
 import { useAuth } from "@/context/AuthContext";
 import { useImageLightbox } from "@/context/ImageLightboxContext";
 import { getAutoResizedImageUrl } from "@/lib/image-resize";
+import { useDebouncedValue } from "@/lib/use-debounce";
 import type { ProductItem } from "@/types/domain";
 
 const loadProduct3DViewer = () => import("@/components/Product3DViewer");
@@ -53,6 +57,8 @@ export function ProductsShowcase({
   const { user } = useAuth();
   const { openGallery } = useImageLightbox();
   const [selectedCategory, setSelectedCategory] = useState("All");
+  const [searchQuery, setSearchQuery] = useState("");
+  const debouncedQuery = useDebouncedValue(searchQuery, 200);
   const [activeProduct, setActiveProduct] = useState<ProductItem | null>(null);
   const [viewMode, setViewMode] = useState<"3d" | "images">("images");
   const [activeImageIndex, setActiveImageIndex] = useState(0);
@@ -67,11 +73,21 @@ export function ProductsShowcase({
   }, [products]);
 
   const filteredProducts = useMemo(() => {
-    if (selectedCategory === "All") return products;
-    return products.filter(
-      (p) => (p.category || "").toLowerCase() === selectedCategory.toLowerCase()
-    );
-  }, [products, selectedCategory]);
+    const q = debouncedQuery.trim().toLowerCase();
+    return products.filter((p) => {
+      const catMatch =
+        selectedCategory === "All" ||
+        (p.category || "").toLowerCase() === selectedCategory.toLowerCase();
+      if (!catMatch) return false;
+      if (!q) return true;
+      return (
+        (p.name || "").toLowerCase().includes(q) ||
+        (p.category || "").toLowerCase().includes(q) ||
+        (p.tagline || "").toLowerCase().includes(q) ||
+        (p.sku || "").toLowerCase().includes(q)
+      );
+    });
+  }, [products, selectedCategory, debouncedQuery]);
 
   function openProductModal(product: ProductItem) {
     setActiveProduct(product);
@@ -109,27 +125,57 @@ export function ProductsShowcase({
           )}
         </div>
 
-        {/* Dynamic Category Filters */}
-        {categories.length > 1 && (
-          <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar sm:flex-wrap -mx-3 px-3 sm:mx-0 sm:px-0 pb-1 mb-4 sm:mb-8">
-            {categories.map((category) => {
-              const active = selectedCategory === category;
-              return (
+        {/* Dynamic Category Filters + Debounced Search */}
+        {products.length > 0 && (
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-4 mb-4 sm:mb-8">
+            {categories.length > 1 ? (
+              <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar sm:flex-wrap -mx-3 px-3 sm:mx-0 sm:px-0 pb-1">
+                {categories.map((category) => {
+                  const active = selectedCategory === category;
+                  return (
+                    <button
+                      key={category}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setSelectedCategory(category)}
+                      className={`shrink-0 min-h-[38px] px-3 py-1.5 sm:px-4 sm:py-2 rounded-full text-[11px] sm:text-xs font-semibold border transition cursor-pointer ${
+                        active
+                          ? "border-violet-500 bg-violet-600 text-white shadow-[0_0_20px_rgba(124,58,237,0.35)]"
+                          : "border-white/10 bg-[#11131A] text-gray-300 hover:text-white hover:border-white/25"
+                      }`}
+                    >
+                      {category}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <div />
+            )}
+            <div className="relative w-full sm:w-64 shrink-0">
+              <Search
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400"
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                aria-label="Search products"
+                placeholder="Search products or SKU..."
+                className="w-full rounded-xl border border-white/10 bg-[#11131A] pl-8 pr-8 py-2 text-xs text-white placeholder:text-gray-400 focus:border-violet-500 focus:outline-none"
+              />
+              {searchQuery && (
                 <button
-                  key={category}
                   type="button"
-                  aria-pressed={active}
-                  onClick={() => setSelectedCategory(category)}
-                  className={`shrink-0 min-h-[38px] px-3 py-1.5 sm:px-4 sm:py-2 rounded-full text-[11px] sm:text-xs font-semibold border transition cursor-pointer ${
-                    active
-                      ? "border-violet-500 bg-violet-600 text-white shadow-[0_0_20px_rgba(124,58,237,0.35)]"
-                      : "border-white/10 bg-[#11131A] text-gray-400 hover:text-white hover:border-white/25"
-                  }`}
+                  aria-label="Clear product search"
+                  onClick={() => setSearchQuery("")}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white cursor-pointer"
                 >
-                  {category}
+                  <X className="w-3.5 h-3.5" aria-hidden="true" />
                 </button>
-              );
-            })}
+              )}
+            </div>
           </div>
         )}
 
@@ -139,12 +185,29 @@ export function ProductsShowcase({
             <h3 className="font-display text-base sm:text-xl font-semibold text-white">
               {products.length === 0
                 ? "Product Catalog Coming Soon"
-                : `No Products in "${selectedCategory}" Yet`}
+                : debouncedQuery.trim()
+                  ? `No Products Matching "${debouncedQuery.trim()}"`
+                  : `No Products in "${selectedCategory}" Yet`}
             </h3>
             <p className="text-xs sm:text-sm text-gray-400 max-w-md mx-auto">
-              Our hardware and digital product line is being updated. Reach out via
-              &ldquo;Hire Us&rdquo; for custom requirements.
+              {products.length === 0
+                ? 'Our hardware and digital product line is being updated. Reach out via "Hire Us" for custom requirements.'
+                : "Try clearing the search query or selecting another product category."}
             </p>
+            {(selectedCategory !== "All" || searchQuery.trim()) && (
+              <div className="pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedCategory("All");
+                    setSearchQuery("");
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.05] hover:bg-white/[0.1] px-4 py-2 text-xs font-medium text-white cursor-pointer"
+                >
+                  Reset Filters
+                </button>
+              </div>
+            )}
           </div>
         ) : (
           <div className="grid grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-6">
@@ -366,12 +429,18 @@ export function ProductsShowcase({
                   )}
 
                   {viewMode === "3d" && activeProduct.model3dUrl ? (
-                    <Product3DViewer
-                      url={activeProduct.model3dUrl}
-                      format={activeProduct.model3dFormat}
-                      alt={activeProduct.name}
-                      className="h-[250px] sm:h-[340px] lg:h-[400px] w-full"
-                    />
+                    <SectionErrorBoundary
+                      sectionName="3D Product Viewer"
+                      compact
+                      onRetry={() => setViewMode("3d")}
+                    >
+                      <Product3DViewer
+                        url={activeProduct.model3dUrl}
+                        format={activeProduct.model3dFormat}
+                        alt={activeProduct.name}
+                        className="h-[250px] sm:h-[340px] lg:h-[400px] w-full"
+                      />
+                    </SectionErrorBoundary>
                   ) : activeProduct.images?.length > 0 ? (
                     <div className="space-y-3">
                       <div className="overflow-hidden rounded-2xl border border-white/10 bg-[#06070A] min-h-[180px] max-h-[65dvh] flex items-center justify-center">

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -12,12 +12,14 @@ import {
   Mail,
   RotateCcw,
 } from "lucide-react";
+import { TurnstileWidget } from "@/components/TurnstileWidget";
 import { Button } from "@/components/ui/Button";
 import {
   AccountLinkRequiredError,
   getPostLoginPathForRole,
   useAuth,
 } from "@/context/AuthContext";
+import { isValidEmailAddress } from "@/lib/validation-core";
 
 function getSafeNextPath(): string | null {
   if (typeof window === "undefined") return null;
@@ -56,6 +58,11 @@ export default function LoginPage() {
   const [submitting, setSubmitting] = useState(false);
   const [infoBanner, setInfoBanner] = useState("");
   const [error, setError] = useState("");
+  const [organizationUrl, setOrganizationUrl] = useState("");
+  const [captchaToken, setCaptchaToken] = useState("");
+  const [captchaReset, setCaptchaReset] = useState(0);
+  const [fieldErrors, setFieldErrors] = useState<{ email?: string; otp?: string }>({});
+  const formStartedAtRef = useRef<number>(Date.now());
 
   useEffect(() => {
     if (!loading && user && !submitting && !sendingOtp && !pendingLink) {
@@ -76,26 +83,34 @@ export default function LoginPage() {
 
   async function sendCode() {
     const cleanEmail = email.trim().toLowerCase();
-    if (!cleanEmail || !cleanEmail.includes("@")) {
+    if (!isValidEmailAddress(cleanEmail)) {
+      setFieldErrors({ email: "Please enter a valid email address (name@domain.com)." });
       setError("Please enter a valid email address.");
       return;
     }
+    setFieldErrors({});
     setSendingOtp(true);
     setError("");
     setInfoBanner("");
 
     try {
-      const result = await requestEmailOtp(cleanEmail);
+      const result = await requestEmailOtp(cleanEmail, {
+        captchaToken: captchaToken || undefined,
+        organizationUrl: organizationUrl || undefined,
+        formStartedAt: formStartedAtRef.current,
+      });
       const validSeconds = result.expiresInSeconds ?? 30;
       setEmail(cleanEmail);
       setStep("otp");
       setOtp("");
+      setCaptchaReset((prev) => prev + 1);
       setResendIn(result.retryAfterSeconds ?? 30);
       setOtpSecondsLeft(validSeconds);
       setInfoBanner(
         `We sent a 6-digit login OTP to ${cleanEmail}. Valid for ${validSeconds} seconds.`
       );
     } catch (err) {
+      setCaptchaReset((prev) => prev + 1);
       setError(err instanceof Error ? err.message : "Failed to send OTP.");
     } finally {
       setSendingOtp(false);
@@ -111,9 +126,11 @@ export default function LoginPage() {
 
     const cleanOtp = otp.replace(/\s+/g, "").trim();
     if (!/^\d{6}$/.test(cleanOtp)) {
+      setFieldErrors({ otp: "Enter the exact 6-digit numeric OTP from your inbox." });
       setError("Please enter the 6-digit code sent to your email.");
       return;
     }
+    setFieldErrors({});
 
     setSubmitting(true);
     setError("");
@@ -308,7 +325,7 @@ export default function LoginPage() {
           </div>
 
           {/* Option 2: Email ID + OTP Login */}
-          <form onSubmit={handleOtpSubmit} className="space-y-4">
+          <form onSubmit={handleOtpSubmit} noValidate className="space-y-4">
             <div>
               <div className="flex items-center justify-between mb-1.5">
                 <label
@@ -344,17 +361,27 @@ export default function LoginPage() {
                   required
                   readOnly={step === "otp"}
                   autoComplete="email"
+                  aria-invalid={Boolean(fieldErrors.email)}
+                  aria-describedby={fieldErrors.email ? "auth-email-err" : undefined}
                   value={email}
                   onChange={(e) => {
                     setEmail(e.target.value);
+                    if (fieldErrors.email) setFieldErrors((p) => ({ ...p, email: undefined }));
                     if (error) setError("");
                   }}
                   placeholder="you@domain.com"
-                  className={`w-full rounded-xl border border-white/10 bg-[#0B0C10] pl-10 pr-3.5 py-2.5 text-sm text-white placeholder:text-gray-500 focus:border-violet-500 focus:outline-none ${
-                    step === "otp" ? "opacity-75 cursor-not-allowed" : ""
-                  }`}
+                  className={`w-full rounded-xl border bg-[#0B0C10] pl-10 pr-3.5 py-2.5 text-sm text-white placeholder:text-gray-400 focus:outline-none ${
+                    fieldErrors.email
+                      ? "border-rose-500 focus:border-rose-400"
+                      : "border-white/10 focus:border-violet-500"
+                  } ${step === "otp" ? "opacity-75 cursor-not-allowed" : ""}`}
                 />
               </div>
+              {fieldErrors.email && (
+                <p id="auth-email-err" className="mt-1 text-[11px] text-rose-300">
+                  {fieldErrors.email}
+                </p>
+              )}
             </div>
 
             {step === "otp" && (
@@ -392,18 +419,45 @@ export default function LoginPage() {
                     autoComplete="one-time-code"
                     maxLength={6}
                     required
+                    aria-invalid={Boolean(fieldErrors.otp)}
+                    aria-describedby={fieldErrors.otp ? "auth-otp-err" : undefined}
                     value={otp}
                     onChange={(e) => {
                       const digits = e.target.value.replace(/\D/g, "").slice(0, 6);
                       setOtp(digits);
+                      if (fieldErrors.otp) setFieldErrors((p) => ({ ...p, otp: undefined }));
                       if (error) setError("");
                     }}
                     placeholder="Enter 6-digit OTP"
-                    className="w-full rounded-xl border border-violet-500/40 bg-[#0B0C10] pl-10 pr-3.5 py-2.5 text-base font-mono tracking-[0.35em] text-white placeholder:tracking-normal placeholder:text-sm placeholder:font-sans placeholder:text-gray-500 focus:border-violet-500 focus:outline-none"
+                    className={`w-full rounded-xl border bg-[#0B0C10] pl-10 pr-3.5 py-2.5 text-base font-mono tracking-[0.35em] text-white placeholder:tracking-normal placeholder:text-sm placeholder:font-sans placeholder:text-gray-400 focus:outline-none ${
+                      fieldErrors.otp
+                        ? "border-rose-500 focus:border-rose-400"
+                        : "border-violet-500/40 focus:border-violet-500"
+                    }`}
                   />
                 </div>
+                {fieldErrors.otp && (
+                  <p id="auth-otp-err" className="mt-1 text-[11px] text-rose-300">
+                    {fieldErrors.otp}
+                  </p>
+                )}
               </div>
             )}
+
+            <div className="hidden" aria-hidden="true">
+              <label htmlFor="auth-org-url">Organization Website</label>
+              <input
+                id="auth-org-url"
+                name="organizationUrl"
+                type="text"
+                tabIndex={-1}
+                autoComplete="off"
+                value={organizationUrl}
+                onChange={(e) => setOrganizationUrl(e.target.value)}
+              />
+            </div>
+
+            <TurnstileWidget onToken={setCaptchaToken} resetSignal={captchaReset} />
 
             {step === "email" ? (
               <Button
@@ -447,9 +501,17 @@ export default function LoginPage() {
           </form>
 
           <p className="text-center text-[11px] text-gray-400">
-            Setting up a fresh deployment?{" "}
+            By signing in, you agree to our{" "}
+            <Link href="/privacy" className="text-violet-400 hover:text-violet-300">
+              Privacy Policy
+            </Link>{" "}
+            and{" "}
+            <Link href="/terms" className="text-violet-400 hover:text-violet-300">
+              Terms
+            </Link>
+            . Setting up a fresh deployment?{" "}
             <Link href="/setup" className="text-violet-400 hover:text-violet-300">
-              Open Setup Checklist
+              Setup Checklist
             </Link>
           </p>
         </div>

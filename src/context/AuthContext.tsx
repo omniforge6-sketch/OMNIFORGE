@@ -29,7 +29,9 @@ import {
   googleProvider,
   isFirebaseClientConfigured,
 } from "@/lib/firebase/client";
+import { clearAllLocalCaches } from "@/lib/firebase/realtime";
 import { doc, getDoc, onSnapshot } from "firebase/firestore";
+import { readCsrfCookieToken } from "@/lib/api-client";
 import type { RoleAssignment, UserRole } from "@/types/domain";
 
 export interface SessionUser {
@@ -38,6 +40,11 @@ export interface SessionUser {
   displayName: string;
   photoURL: string;
   role: UserRole;
+  authTime?: number;
+  mfaEnabled?: boolean;
+  mfaVerified?: boolean;
+  mfaRequired?: boolean;
+  mfaEnrollmentRequired?: boolean;
   linkedProviders?: string[];
 }
 
@@ -70,7 +77,12 @@ interface AuthContextValue {
   clearPendingLink: () => void;
   clearAuthError: () => void;
   requestEmailOtp: (
-    email: string
+    email: string,
+    botMeta?: {
+      captchaToken?: string;
+      organizationUrl?: string;
+      formStartedAt?: number;
+    }
   ) => Promise<{ retryAfterSeconds?: number; expiresInSeconds?: number }>;
   verifyEmailOtp: (
     email: string,
@@ -127,6 +139,33 @@ function withTimeout<T>(
   });
 }
 
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit | undefined,
+  timeoutMs: number
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  const headers = new Headers(init?.headers);
+  const method = (init?.method || "GET").toUpperCase();
+  if (method !== "GET" && method !== "HEAD") {
+    const csrf = readCsrfCookieToken();
+    if (csrf && !headers.has("x-csrf-token")) {
+      headers.set("x-csrf-token", csrf);
+    }
+  }
+  try {
+    return await fetch(url, {
+      ...(init || {}),
+      credentials: init?.credentials ?? "same-origin",
+      headers,
+      signal: controller.signal,
+    });
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<SessionUser | null>(null);
   const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
@@ -179,12 +218,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           6000,
           "Authentication token check timed out."
         );
-        const res = await fetch("/api/auth/session", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ idToken }),
-          signal: AbortSignal.timeout(7000),
-        });
+        const res = await fetchWithTimeout(
+          "/api/auth/session",
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ idToken }),
+          },
+          7000
+        );
 
         const data = await res.json().catch(() => ({}));
         if (res.ok && data?.user) {
@@ -263,9 +305,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const checkServerCookieSession = useCallback(async (): Promise<SessionUser | null> => {
     try {
-      const res = await fetch("/api/auth/session", {
-        signal: AbortSignal.timeout(4500),
-      });
+      const res = await fetchWithTimeout("/api/auth/session", undefined, 4500);
       if (!res.ok) return null;
       const data = await res.json().catch(() => ({}));
       if (data?.authenticated && data.user) {
@@ -296,9 +336,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
     }
 
-    const res = await fetch("/api/auth/session", {
-      signal: AbortSignal.timeout(5000),
-    });
+    const res = await fetchWithTimeout("/api/auth/session", undefined, 5000);
     const data = await res.json().catch(() => ({}));
     if (data?.authenticated && data.user) {
       setUser(data.user as SessionUser);
@@ -455,12 +493,32 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [firebaseUser, currentUserEmail, syncWithBackend]);
 
-  const requestEmailOtp = useCallback(async (email: string) => {
-    const res = await fetch("/api/auth/otp/request", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email: email.trim().toLowerCase() }),
-    });
+  const requestEmailOtp = useCallback(
+    async (
+      email: string,
+      botMeta?: {
+        captchaToken?: string;
+        organizationUrl?: string;
+        formStartedAt?: number;
+      }
+    ) => {
+      const csrf = readCsrfCookieToken();
+      const res = await fetch("/api/auth/otp/request", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+          "Content-Type": "application/json",
+          ...(csrf ? { "x-csrf-token": csrf } : {}),
+        },
+        body: JSON.stringify({
+          email: email.trim().toLowerCase(),
+          ...(botMeta?.captchaToken ? { captchaToken: botMeta.captchaToken } : {}),
+          ...(botMeta?.organizationUrl ? { organizationUrl: botMeta.organizationUrl } : {}),
+          ...(typeof botMeta?.formStartedAt === "number"
+            ? { formStartedAt: botMeta.formStartedAt }
+            : {}),
+        }),
+      });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       throw new Error(data.error || "Failed to send OTP email.");
@@ -483,9 +541,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setAuthActionBusy(true);
 
       try {
+        const csrf = readCsrfCookieToken();
         const res = await fetch("/api/auth/otp/verify", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          credentials: "same-origin",
+          headers: {
+            "Content-Type": "application/json",
+            ...(csrf ? { "x-csrf-token": csrf } : {}),
+          },
           body: JSON.stringify({
             email: normalizedEmail,
             otp: otp.trim(),
@@ -577,8 +640,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signOut = useCallback(async () => {
     const auth = getFirebaseAuth();
+    clearAllLocalCaches();
+    const csrf = readCsrfCookieToken();
     await Promise.allSettled([
-      fetch("/api/auth/session", { method: "DELETE" }),
+      fetch("/api/auth/session", {
+        method: "DELETE",
+        credentials: "same-origin",
+        headers: csrf ? { "x-csrf-token": csrf } : undefined,
+      }),
       auth ? firebaseSignOut(auth) : Promise.resolve(),
     ]);
     setUser(null);

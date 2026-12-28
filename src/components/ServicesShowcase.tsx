@@ -30,7 +30,13 @@ export function ServicesShowcase({
     onSelectService(serviceId);
     const el = document.getElementById("service-tabs");
     if (el) {
-      el.scrollIntoView({ behavior: "smooth", block: "start" });
+      const reduceMotion = window.matchMedia(
+        "(prefers-reduced-motion: reduce)"
+      ).matches;
+      el.scrollIntoView({
+        behavior: reduceMotion ? "auto" : "smooth",
+        block: "start",
+      });
     }
   }
 
@@ -182,15 +188,27 @@ export function ServicesShowcase({
                     type="button"
                     onClick={() => onSelectService(svc.id)}
                     onKeyDown={(e) => {
+                      let nextSvc: ServiceItem | undefined;
                       if (e.key === "ArrowRight") {
                         e.preventDefault();
-                        const next = services[(idx + 1) % services.length];
-                        if (next) onSelectService(next.id);
+                        nextSvc = services[(idx + 1) % services.length];
                       } else if (e.key === "ArrowLeft") {
                         e.preventDefault();
-                        const prev =
+                        nextSvc =
                           services[(idx - 1 + services.length) % services.length];
-                        if (prev) onSelectService(prev.id);
+                      } else if (e.key === "Home") {
+                        e.preventDefault();
+                        nextSvc = services[0];
+                      } else if (e.key === "End") {
+                        e.preventDefault();
+                        nextSvc = services[services.length - 1];
+                      }
+                      if (nextSvc) {
+                        onSelectService(nextSvc.id);
+                        const targetId = `service-tab-${nextSvc.id}`;
+                        window.requestAnimationFrame(() => {
+                          document.getElementById(targetId)?.focus();
+                        });
                       }
                     }}
                     className={`inline-flex items-center gap-1.5 sm:gap-2 whitespace-nowrap shrink-0 snap-start min-h-[38px] px-3 py-1.5 sm:px-4 sm:py-2.5 rounded-xl sm:rounded-2xl text-[11px] sm:text-sm font-semibold border transition cursor-pointer ${

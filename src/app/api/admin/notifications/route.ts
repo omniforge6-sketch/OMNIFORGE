@@ -1,15 +1,30 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminDb, requireRole } from "@/lib/firebase/admin";
-import { parseBoundedLimit, parseJsonObject } from "@/lib/validation";
+import {
+  attachObservabilityHeaders,
+  getRequestId,
+  safeApiError,
+} from "@/lib/server-logger";
+import {
+  isValidFirestoreId,
+  parseBoundedLimit,
+  parseJsonObject,
+} from "@/lib/validation";
 import type { AdminNotificationItem } from "@/types/domain";
 
 export async function GET(req: NextRequest) {
+  const startedAt = Date.now();
+  const reqId = getRequestId(req);
   const authResult = await requireRole(req, ["admin"]);
   if (authResult.errorResponse) return authResult.errorResponse;
 
   const db = getAdminDb();
   if (!db) {
-    return NextResponse.json({ error: "Database unavailable." }, { status: 503 });
+    return attachObservabilityHeaders(
+      NextResponse.json({ error: "Database unavailable." }, { status: 503 }),
+      startedAt,
+      reqId
+    );
   }
 
   try {
@@ -19,62 +34,79 @@ export async function GET(req: NextRequest) {
       100
     );
 
-    const [notifSnap, pendingServices, pendingProducts, pendingProjects] =
-      await Promise.all([
-        db
-          .collection("admin_notifications")
-          .orderBy("createdAt", "desc")
-          .limit(maxDocs)
-          .get(),
-        db
-          .collection("services")
-          .where("approvalStatus", "==", "pending")
-          .select("id")
-          .limit(100)
-          .get(),
-        db
-          .collection("products")
-          .where("approvalStatus", "==", "pending")
-          .select("id")
-          .limit(100)
-          .get(),
-        db
-          .collection("projects")
-          .where("approvalStatus", "==", "pending")
-          .select("id")
-          .limit(100)
-          .get(),
-      ]);
+    const [
+      notifSnap,
+      pendingServicesCountSnap,
+      pendingProductsCountSnap,
+      pendingProjectsCountSnap,
+    ] = await Promise.all([
+      db
+        .collection("admin_notifications")
+        .orderBy("createdAt", "desc")
+        .limit(maxDocs)
+        .get(),
+      db
+        .collection("services")
+        .where("approvalStatus", "==", "pending")
+        .count()
+        .get(),
+      db
+        .collection("products")
+        .where("approvalStatus", "==", "pending")
+        .count()
+        .get(),
+      db
+        .collection("projects")
+        .where("approvalStatus", "==", "pending")
+        .count()
+        .get(),
+    ]);
 
     const notifications = notifSnap.docs.map((d) => ({
       id: d.id,
       ...(d.data() as Omit<AdminNotificationItem, "id">),
     }));
 
-    return NextResponse.json({
-      notifications,
-      pendingCounts: {
-        services: pendingServices.size,
-        products: pendingProducts.size,
-        projects: pendingProjects.size,
-        total:
-          pendingServices.size + pendingProducts.size + pendingProjects.size,
-      },
-    });
+    const pendingServices = pendingServicesCountSnap.data().count;
+    const pendingProducts = pendingProductsCountSnap.data().count;
+    const pendingProjects = pendingProjectsCountSnap.data().count;
+
+    return attachObservabilityHeaders(
+      NextResponse.json({
+        notifications,
+        pendingCounts: {
+          services: pendingServices,
+          products: pendingProducts,
+          projects: pendingProjects,
+          total: pendingServices + pendingProducts + pendingProjects,
+        },
+      }),
+      startedAt,
+      reqId
+    );
   } catch (err) {
-    const message =
-      err instanceof Error ? err.message : "Failed to load notifications.";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return safeApiError(err, "Failed to load notifications.", {
+      route: "/api/admin/notifications:GET",
+      req,
+      actorUid: authResult.user.uid,
+      requestId: reqId,
+    });
   }
 }
 
 export async function PATCH(req: NextRequest) {
+  const startedAt = Date.now();
+  const reqId = getRequestId(req);
   const authResult = await requireRole(req, ["admin"]);
   if (authResult.errorResponse) return authResult.errorResponse;
 
   const db = getAdminDb();
   if (!db) {
-    return NextResponse.json({ error: "Database unavailable." }, { status: 503 });
+    return attachObservabilityHeaders(
+      NextResponse.json({ error: "Database unavailable." }, { status: 503 }),
+      startedAt,
+      reqId
+    );
   }
 
   const parsed = await parseJsonObject(req);
@@ -87,7 +119,7 @@ export async function PATCH(req: NextRequest) {
       const unreadSnap = await db
         .collection("admin_notifications")
         .where("status", "==", "unread")
-        .limit(100)
+        .limit(450)
         .get();
       if (!unreadSnap.empty) {
         const batch = db.batch();
@@ -96,22 +128,37 @@ export async function PATCH(req: NextRequest) {
         });
         await batch.commit();
       }
-      return NextResponse.json({ ok: true, updated: unreadSnap.size });
+      return attachObservabilityHeaders(
+        NextResponse.json({ ok: true, updated: unreadSnap.size }),
+        startedAt,
+        reqId
+      );
     }
 
     const id = String(body.id || "").trim();
     const status = String(body.status || "read").trim();
-    if (!id || (status !== "read" && status !== "resolved" && status !== "rejected")) {
-      return NextResponse.json(
-        { error: "Valid notification id and target status are required." },
-        { status: 400 }
+    if (
+      !isValidFirestoreId(id) ||
+      (status !== "read" && status !== "resolved" && status !== "rejected")
+    ) {
+      return attachObservabilityHeaders(
+        NextResponse.json(
+          { error: "Valid notification id and target status are required." },
+          { status: 400 }
+        ),
+        startedAt,
+        reqId
       );
     }
 
     const ref = db.collection("admin_notifications").doc(id);
     const snap = await ref.get();
     if (!snap.exists) {
-      return NextResponse.json({ error: "Notification not found." }, { status: 404 });
+      return attachObservabilityHeaders(
+        NextResponse.json({ error: "Notification not found." }, { status: 404 }),
+        startedAt,
+        reqId
+      );
     }
 
     await ref.update({
@@ -122,10 +169,17 @@ export async function PATCH(req: NextRequest) {
         : {}),
     });
 
-    return NextResponse.json({ ok: true });
+    return attachObservabilityHeaders(
+      NextResponse.json({ ok: true }),
+      startedAt,
+      reqId
+    );
   } catch (err) {
-    const message =
-      err instanceof Error ? err.message : "Failed to update notifications.";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return safeApiError(err, "Failed to update notifications.", {
+      route: "/api/admin/notifications:PATCH",
+      req,
+      actorUid: authResult.user.uid,
+      requestId: reqId,
+    });
   }
 }

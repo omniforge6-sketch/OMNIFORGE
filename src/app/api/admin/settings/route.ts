@@ -2,10 +2,20 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAdminDb, normalizeEmail, requireRole } from "@/lib/firebase/admin";
 import { DEFAULT_SITE_SETTINGS, DEFAULT_SOCIAL_LINKS } from "@/lib/constants";
 import {
+  DEFAULT_FEATURE_FLAGS,
+  resolveFeatureFlags,
+} from "@/lib/feature-flags";
+import {
   getSiteSettingsOrThrow,
   invalidateShowcaseCache,
 } from "@/lib/firestore-data";
 import {
+  attachObservabilityHeaders,
+  getRequestId,
+  safeApiError,
+} from "@/lib/server-logger";
+import {
+  clampString,
   isValidEmailAddress,
   parseJsonObject,
   sanitizeHttpUrl,
@@ -32,26 +42,42 @@ const VALID_PLATFORMS = new Set<SocialPlatform>([
 ]);
 
 export async function GET(req: NextRequest) {
+  const startedAt = Date.now();
+  const reqId = getRequestId(req);
   const authResult = await requireRole(req, ["admin"]);
   if (authResult.errorResponse) return authResult.errorResponse;
 
   try {
     const settings = await getSiteSettingsOrThrow();
-    return NextResponse.json({ settings });
+    return attachObservabilityHeaders(
+      NextResponse.json({ settings }),
+      startedAt,
+      reqId
+    );
   } catch (err) {
-    const message =
-      err instanceof Error ? err.message : "Failed to load site settings.";
-    return NextResponse.json({ error: message }, { status: 503 });
+    return safeApiError(err, "Failed to load site settings.", {
+      route: "/api/admin/settings:GET",
+      req,
+      status: 503,
+      actorUid: authResult.user.uid,
+      requestId: reqId,
+    });
   }
 }
 
 export async function PATCH(req: NextRequest) {
+  const startedAt = Date.now();
+  const reqId = getRequestId(req);
   const authResult = await requireRole(req, ["admin"]);
   if (authResult.errorResponse) return authResult.errorResponse;
 
   const db = getAdminDb();
   if (!db) {
-    return NextResponse.json({ error: "Database unavailable." }, { status: 503 });
+    return attachObservabilityHeaders(
+      NextResponse.json({ error: "Database unavailable." }, { status: 503 }),
+      startedAt,
+      reqId
+    );
   }
 
   const parsed = await parseJsonObject(req);
@@ -62,22 +88,30 @@ export async function PATCH(req: NextRequest) {
     const current = await getSiteSettingsOrThrow();
 
     if (typeof body.brandName === "string" && !body.brandName.trim()) {
-      return NextResponse.json(
-        { error: "Brand name cannot be empty." },
-        { status: 400 }
+      return attachObservabilityHeaders(
+        NextResponse.json(
+          { error: "Brand name cannot be empty." },
+          { status: 400 }
+        ),
+        startedAt,
+        reqId
       );
     }
     if (typeof body.heroHeadline === "string" && !body.heroHeadline.trim()) {
-      return NextResponse.json(
-        { error: "Hero headline cannot be empty." },
-        { status: 400 }
+      return attachObservabilityHeaders(
+        NextResponse.json(
+          { error: "Hero headline cannot be empty." },
+          { status: 400 }
+        ),
+        startedAt,
+        reqId
       );
     }
 
     let nextSocialLinks = current.socialLinks || DEFAULT_SOCIAL_LINKS;
     if (Array.isArray(body.socialLinks)) {
       const sanitizedList: SocialLinkItem[] = [];
-      for (let idx = 0; idx < body.socialLinks.length; idx++) {
+      for (let idx = 0; idx < Math.min(body.socialLinks.length, 30); idx++) {
         const rawItem = body.socialLinks[idx];
         if (!rawItem || typeof rawItem !== "object") continue;
         const s = rawItem as SocialLinkItem;
@@ -85,11 +119,15 @@ export async function PATCH(req: NextRequest) {
 
         const cleanUrl = sanitizeHttpUrl(String(s.url || ""));
         if (!cleanUrl) {
-          return NextResponse.json(
-            {
-              error: `Invalid URL for social channel "${String(s.label || s.platform || idx + 1)}". Use a valid https:// URL.`,
-            },
-            { status: 400 }
+          return attachObservabilityHeaders(
+            NextResponse.json(
+              {
+                error: `Invalid URL for social channel "${clampString(s.label || s.platform || idx + 1, 40)}". Use a valid https:// URL.`,
+              },
+              { status: 400 }
+            ),
+            startedAt,
+            reqId
           );
         }
 
@@ -102,9 +140,9 @@ export async function PATCH(req: NextRequest) {
           { allowRelative: true }
         );
         sanitizedList.push({
-          id: s.id || `social-${Date.now()}-${idx}`,
+          id: clampString(s.id, 64) || `social-${Date.now()}-${idx}`,
           platform,
-          label: String(s.label || platform).trim(),
+          label: clampString(s.label || platform, 60),
           url: cleanUrl,
           ...(customIconUrl ? { customIconUrl } : {}),
           active: s.active !== false,
@@ -119,7 +157,7 @@ export async function PATCH(req: NextRequest) {
       ...current,
       brandName:
         typeof body.brandName === "string"
-          ? body.brandName.trim()
+          ? clampString(body.brandName, 80)
           : current.brandName,
       brandLogoUrl:
         typeof body.brandLogoUrl === "string"
@@ -128,15 +166,15 @@ export async function PATCH(req: NextRequest) {
           : current.brandLogoUrl || "/logo-mark.png",
       heroBadge:
         typeof body.heroBadge === "string"
-          ? body.heroBadge.trim()
+          ? clampString(body.heroBadge, 140)
           : current.heroBadge,
       heroHeadline:
         typeof body.heroHeadline === "string"
-          ? body.heroHeadline.trim()
+          ? clampString(body.heroHeadline, 220)
           : current.heroHeadline,
       heroSubheadline:
         typeof body.heroSubheadline === "string"
-          ? body.heroSubheadline.trim()
+          ? clampString(body.heroSubheadline, 500)
           : current.heroSubheadline,
       heroMediaUrl:
         typeof body.heroMediaUrl === "string"
@@ -154,6 +192,7 @@ export async function PATCH(req: NextRequest) {
         ? Array.from(
             new Set(
               body.notificationEmails
+                .slice(0, 20)
                 .map((e: unknown) => normalizeEmail(String(e)))
                 .filter((e: string) => isValidEmailAddress(e))
             )
@@ -170,26 +209,42 @@ export async function PATCH(req: NextRequest) {
                     (l as ClientLogoItem).name.trim().length > 0
                 )
             )
+            .slice(0, 40)
             .map((l: ClientLogoItem, idx: number) => ({
-              id: l.id || `logo-${Date.now()}-${idx}`,
-              name: l.name.trim(),
+              id: clampString(l.id, 64) || `logo-${Date.now()}-${idx}`,
+              name: clampString(l.name, 80),
               logoUrl: sanitizeHttpUrl(l.logoUrl, { allowRelative: true }),
               websiteUrl: l.websiteUrl ? sanitizeHttpUrl(l.websiteUrl) : "",
             }))
         : current.clientLogos,
       socialSectionTitle:
         typeof body.socialSectionTitle === "string"
-          ? body.socialSectionTitle.trim()
+          ? clampString(body.socialSectionTitle, 120)
           : current.socialSectionTitle || "",
       socialLinks: nextSocialLinks,
+      featureFlags:
+        body.featureFlags && typeof body.featureFlags === "object"
+          ? resolveFeatureFlags({
+              ...(current.featureFlags || DEFAULT_FEATURE_FLAGS),
+              ...(body.featureFlags as Record<string, unknown>),
+            })
+          : resolveFeatureFlags(current.featureFlags),
       updatedAt: new Date().toISOString(),
     };
 
     await db.collection("site_settings").doc("main").set(nextSettings, { merge: true });
     invalidateShowcaseCache();
-    return NextResponse.json({ ok: true, settings: nextSettings });
+    return attachObservabilityHeaders(
+      NextResponse.json({ ok: true, settings: nextSettings }),
+      startedAt,
+      reqId
+    );
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Failed to save settings.";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return safeApiError(err, "Failed to save settings.", {
+      route: "/api/admin/settings:PATCH",
+      req,
+      actorUid: authResult.user.uid,
+      requestId: reqId,
+    });
   }
 }

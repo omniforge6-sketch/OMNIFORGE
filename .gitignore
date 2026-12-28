@@ -24,7 +24,12 @@ yarn-error.log*
 .env.*
 !.env.local.example
 /vercel-env/
+/backups/
 
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# security audit reports (keep private, never commit)
+AUDIT.md
+

@@ -177,8 +177,21 @@ export function LandingPageClient({
     }
   }
 
+  const activeFlags = settings.featureFlags;
+  const showPortfolio = activeFlags?.enablePortfolioShowcase !== false;
+  const showProducts = activeFlags?.enableProductsShowcase !== false;
+
   return (
     <div className="min-h-[100dvh] bg-[var(--of-canvas)] text-[var(--of-ink-primary)] flex flex-col">
+      {activeFlags?.maintenanceBannerEnabled && (
+        <div
+          role="status"
+          className="border-b border-amber-500/30 bg-amber-500/10 px-4 py-2 text-center text-xs text-amber-200"
+        >
+          {activeFlags.maintenanceBannerMessage ||
+            "Scheduled platform maintenance notice: new inquiries may experience slight response delays."}
+        </div>
+      )}
       <Navbar
         brandName={settings.brandName}
         brandLogoUrl={settings.brandLogoUrl}
@@ -196,9 +209,12 @@ export function LandingPageClient({
           onOpenHireUs={() => openHireModal()}
           onSelectServiceTab={(id) => {
             setActiveServiceId(id);
+            const reduceMotion = window.matchMedia(
+              "(prefers-reduced-motion: reduce)"
+            ).matches;
             document
               .getElementById("service-tabs")
-              ?.scrollIntoView({ behavior: "smooth" });
+              ?.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth" });
           }}
         />
 
@@ -210,18 +226,22 @@ export function LandingPageClient({
           onHireForService={(id) => openHireModal(id)}
         />
 
-        <PortfolioShowcase
-          projects={projects}
-          services={services}
-          feedback={feedback}
-          onLeaveFeedback={(projId) => openFeedbackModal(projId)}
-          onRequestSimilar={(svcId, proj) => openHireModal(svcId, undefined, proj)}
-        />
+        {showPortfolio && (
+          <PortfolioShowcase
+            projects={projects}
+            services={services}
+            feedback={feedback}
+            onLeaveFeedback={(projId) => openFeedbackModal(projId)}
+            onRequestSimilar={(svcId, proj) => openHireModal(svcId, undefined, proj)}
+          />
+        )}
 
-        <ProductsShowcase
-          products={products}
-          onRequestProduct={handleRequestProduct}
-        />
+        {showProducts && (
+          <ProductsShowcase
+            products={products}
+            onRequestProduct={handleRequestProduct}
+          />
+        )}
 
         <FeedbackAndLogosSection
           clientLogos={settings.clientLogos || []}
@@ -362,6 +382,12 @@ export function LandingPageClient({
                   Initial Setup
                 </Link>
               )}
+              <Link href="/privacy" className="hover:text-white transition">
+                Privacy Policy
+              </Link>
+              <Link href="/terms" className="hover:text-white transition">
+                Terms
+              </Link>
             </div>
           </div>
         </div>

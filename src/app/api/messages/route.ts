@@ -6,6 +6,23 @@ import {
   requireRole,
 } from "@/lib/firebase/admin";
 import {
+  claimIdempotencyKey,
+  completeIdempotencyKey,
+  readIdempotencyKey,
+  releaseIdempotencyKey,
+} from "@/lib/idempotency";
+import {
+  normalizeStoredMediaUrl,
+  PRIVATE_MEDIA_ROUTE_PREFIX,
+} from "@/lib/private-media";
+import { checkRateLimit } from "@/lib/rate-limit";
+import {
+  attachObservabilityHeaders,
+  getRequestId,
+  safeApiError,
+} from "@/lib/server-logger";
+import {
+  clampString,
   isValidFirestoreId,
   parseBoundedLimit,
   parseJsonObject,
@@ -13,14 +30,39 @@ import {
 } from "@/lib/validation";
 import type { LeadItem, ProjectItem, ProjectMessageItem } from "@/types/domain";
 
+function sanitizeMessageForViewer(
+  msg: ProjectMessageItem,
+  role: "admin" | "member" | "client",
+  viewerUid: string
+): ProjectMessageItem {
+  if (role === "client") {
+    return {
+      ...msg,
+      assignedAdminEmails: [],
+      assignedMemberEmails: [],
+      senderEmail:
+        msg.senderUid === viewerUid || msg.senderRole === "client"
+          ? msg.senderEmail
+          : "",
+    };
+  }
+  return msg;
+}
+
 export async function GET(req: NextRequest) {
+  const startedAt = Date.now();
+  const reqId = getRequestId(req);
   const authResult = await requireRole(req, ["admin", "member", "client"]);
   if (authResult.errorResponse) return authResult.errorResponse;
 
   const { user } = authResult;
   const db = getAdminDb();
   if (!db) {
-    return NextResponse.json({ error: "Database unavailable." }, { status: 503 });
+    return attachObservabilityHeaders(
+      NextResponse.json({ error: "Database unavailable." }, { status: 503 }),
+      startedAt,
+      reqId
+    );
   }
 
   try {
@@ -32,21 +74,37 @@ export async function GET(req: NextRequest) {
     );
 
     if (threadId) {
-      const [prefix, targetId] = threadId.split(":");
+      const parts = threadId.split(":");
+      if (parts.length !== 2) {
+        return attachObservabilityHeaders(
+          NextResponse.json({ error: "Invalid threadId." }, { status: 400 }),
+          startedAt,
+          reqId
+        );
+      }
+      const [prefix, targetId] = parts;
       if (
         (prefix !== "lead" && prefix !== "project") ||
         !isValidFirestoreId(targetId)
       ) {
-        return NextResponse.json({ error: "Invalid threadId." }, { status: 400 });
+        return attachObservabilityHeaders(
+          NextResponse.json({ error: "Invalid threadId." }, { status: 400 }),
+          startedAt,
+          reqId
+        );
       }
 
       // Authorize against current parent document membership / ownership
       const colName = prefix === "project" ? "projects" : "leads";
       const targetSnap = await db.collection(colName).doc(targetId).get();
       if (!targetSnap.exists) {
-        return NextResponse.json(
-          { error: "Conversation thread not found." },
-          { status: 404 }
+        return attachObservabilityHeaders(
+          NextResponse.json(
+            { error: "Conversation thread not found." },
+            { status: 404 }
+          ),
+          startedAt,
+          reqId
         );
       }
 
@@ -57,9 +115,13 @@ export async function GET(req: NextRequest) {
       const ownerEmail = normalizeEmail(String(target.clientEmail || ""));
 
       if (user.role === "member" && !assignedMembers.includes(user.email)) {
-        return NextResponse.json(
-          { error: "You do not have access to this project thread." },
-          { status: 403 }
+        return attachObservabilityHeaders(
+          NextResponse.json(
+            { error: "You do not have access to this project thread." },
+            { status: 403 }
+          ),
+          startedAt,
+          reqId
         );
       }
 
@@ -68,9 +130,13 @@ export async function GET(req: NextRequest) {
         ownerEmail !== user.email &&
         target.clientUid !== user.uid
       ) {
-        return NextResponse.json(
-          { error: "You can only access your own request conversations." },
-          { status: 403 }
+        return attachObservabilityHeaders(
+          NextResponse.json(
+            { error: "You can only access your own request conversations." },
+            { status: 403 }
+          ),
+          startedAt,
+          reqId
         );
       }
 
@@ -85,84 +151,186 @@ export async function GET(req: NextRequest) {
           id: d.id,
           ...(d.data() as Omit<ProjectMessageItem, "id">),
         }))
+        .filter((msg) => !(user.role === "client" && msg.kind === "system"))
+        .map((msg) => sanitizeMessageForViewer(msg, user.role, user.uid))
         .sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""))
         .slice(0, maxDocs)
         .reverse();
 
-      return NextResponse.json({ messages });
+      return attachObservabilityHeaders(
+        NextResponse.json({ messages }),
+        startedAt,
+        reqId
+      );
     }
 
-    let snap;
+    let rawMessages: ProjectMessageItem[] = [];
     if (user.role === "admin") {
-      snap = await db
+      const snap = await db
         .collection("project_messages")
         .orderBy("createdAt", "desc")
         .limit(maxDocs)
         .get();
+      rawMessages = snap.docs.map((d) => ({
+        id: d.id,
+        ...(d.data() as Omit<ProjectMessageItem, "id">),
+      }));
     } else if (user.role === "member") {
       const memberQuery = db
         .collection("project_messages")
         .where("assignedMemberEmails", "array-contains", user.email);
-      snap = await getQueryWithIndexFallback(
+      const snap = await getQueryWithIndexFallback(
         memberQuery.orderBy("createdAt", "desc").limit(maxDocs),
         memberQuery.limit(Math.max(maxDocs, 200))
+      );
+      const candidates = snap.docs.map((d) => ({
+        id: d.id,
+        ...(d.data() as Omit<ProjectMessageItem, "id">),
+      }));
+      // Verify live assignment on parent records so revoked members cannot read historical threads
+      const parentRefsMap = new Map<string, FirebaseFirestore.DocumentReference>();
+      for (const msg of candidates) {
+        if (
+          (msg.targetType === "lead" || msg.targetType === "project") &&
+          isValidFirestoreId(msg.targetId)
+        ) {
+          const key = `${msg.targetType}:${msg.targetId}`;
+          if (!parentRefsMap.has(key)) {
+            parentRefsMap.set(
+              key,
+              db
+                .collection(msg.targetType === "project" ? "projects" : "leads")
+                .doc(msg.targetId)
+            );
+          }
+        }
+      }
+      const allowedParents = new Set<string>();
+      if (parentRefsMap.size > 0) {
+        const parentSnaps = await db.getAll(...Array.from(parentRefsMap.values()));
+        for (const pSnap of parentSnaps) {
+          if (!pSnap.exists) continue;
+          const pData = pSnap.data() as Partial<LeadItem & ProjectItem>;
+          const members = Array.isArray(pData.assignedMemberEmails)
+            ? pData.assignedMemberEmails.map(normalizeEmail).filter(Boolean)
+            : [];
+          if (members.includes(user.email)) {
+            const prefix =
+              pSnap.ref.parent.id === "projects" ? "project" : "lead";
+            allowedParents.add(`${prefix}:${pSnap.id}`);
+          }
+        }
+      }
+      rawMessages = candidates.filter((m) =>
+        allowedParents.has(`${m.targetType}:${m.targetId}`)
       );
     } else {
       const clientQuery = db
         .collection("project_messages")
         .where("clientEmail", "==", user.email);
-      snap = await getQueryWithIndexFallback(
+      const snap = await getQueryWithIndexFallback(
         clientQuery.orderBy("createdAt", "desc").limit(maxDocs),
         clientQuery.limit(Math.max(maxDocs, 200))
       );
+      rawMessages = snap.docs.map((d) => ({
+        id: d.id,
+        ...(d.data() as Omit<ProjectMessageItem, "id">),
+      }));
     }
 
-    const messages = snap.docs
-      .map((d) => ({ id: d.id, ...(d.data() as Omit<ProjectMessageItem, "id">) }))
+    const messages = rawMessages
+      .filter((msg) => !(user.role === "client" && msg.kind === "system"))
+      .map((msg) => sanitizeMessageForViewer(msg, user.role, user.uid))
       .sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""))
       .slice(0, maxDocs)
       .reverse();
 
-    return NextResponse.json({ messages });
+    return attachObservabilityHeaders(
+      NextResponse.json({ messages }),
+      startedAt,
+      reqId
+    );
   } catch (err) {
-    const message =
-      err instanceof Error ? err.message : "Failed to load project messages.";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return safeApiError(err, "Failed to load project messages.", {
+      route: "/api/messages:GET",
+      req,
+      actorUid: user.uid,
+      requestId: reqId,
+    });
   }
 }
 
 export async function POST(req: NextRequest) {
+  const startedAt = Date.now();
+  const reqId = getRequestId(req);
   const authResult = await requireRole(req, ["admin", "member", "client"]);
   if (authResult.errorResponse) return authResult.errorResponse;
 
   const { user } = authResult;
   const db = getAdminDb();
   if (!db) {
-    return NextResponse.json({ error: "Database unavailable." }, { status: 503 });
+    return attachObservabilityHeaders(
+      NextResponse.json({ error: "Database unavailable." }, { status: 503 }),
+      startedAt,
+      reqId
+    );
+  }
+
+  const rl = await checkRateLimit({
+    bucket: "messages-send",
+    identifier: user.uid,
+    limit: 40,
+    windowMs: 60_000,
+  });
+  if (!rl.allowed) {
+    return attachObservabilityHeaders(rl.response, startedAt, reqId);
   }
 
   const parsed = await parseJsonObject(req);
   if (parsed.errorResponse) return parsed.errorResponse;
   const body = parsed.data;
 
+  const claim = await claimIdempotencyKey({
+    scope: `messages:create:${user.uid}`,
+    key: readIdempotencyKey(req),
+  });
+  if (!claim.proceed) {
+    return attachObservabilityHeaders(claim.replayResponse, startedAt, reqId);
+  }
+  const idemDocId = claim.docId;
+
   try {
     const rawTargetType = String(body.targetType || "").trim();
     if (rawTargetType !== "project" && rawTargetType !== "lead") {
-      return NextResponse.json(
-        { error: "targetType must be either 'lead' or 'project'." },
-        { status: 400 }
+      await releaseIdempotencyKey(idemDocId);
+      return attachObservabilityHeaders(
+        NextResponse.json(
+          { error: "targetType must be either 'lead' or 'project'." },
+          { status: 400 }
+        ),
+        startedAt,
+        reqId
       );
     }
     const targetType = rawTargetType;
     const targetId = String(body.targetId || "").trim();
-    const text = String(body.text || "").trim().slice(0, 4000);
+    const text = clampString(body.text, 4000);
     const rawAttachmentUrl = String(body.attachmentUrl || "").trim();
-    const attachmentUrl = rawAttachmentUrl ? sanitizeHttpUrl(rawAttachmentUrl) : "";
+    const attachmentUrl = rawAttachmentUrl
+      ? rawAttachmentUrl.startsWith(`${PRIVATE_MEDIA_ROUTE_PREFIX}?`)
+        ? normalizeStoredMediaUrl(rawAttachmentUrl)
+        : sanitizeHttpUrl(rawAttachmentUrl)
+      : "";
 
     if (rawAttachmentUrl && !attachmentUrl) {
-      return NextResponse.json(
-        { error: "Attachment URL must be a valid http(s) URL." },
-        { status: 400 }
+      await releaseIdempotencyKey(idemDocId);
+      return attachObservabilityHeaders(
+        NextResponse.json(
+          { error: "Attachment URL must be a valid http(s) URL." },
+          { status: 400 }
+        ),
+        startedAt,
+        reqId
       );
     }
 
@@ -174,18 +342,28 @@ export async function POST(req: NextRequest) {
         : "image";
 
     if (!isValidFirestoreId(targetId) || (!text && !attachmentUrl)) {
-      return NextResponse.json(
-        { error: "Valid target project/request and message text are required." },
-        { status: 400 }
+      await releaseIdempotencyKey(idemDocId);
+      return attachObservabilityHeaders(
+        NextResponse.json(
+          { error: "Valid target project/request and message text are required." },
+          { status: 400 }
+        ),
+        startedAt,
+        reqId
       );
     }
 
     const colName = targetType === "project" ? "projects" : "leads";
     const targetSnap = await db.collection(colName).doc(targetId).get();
     if (!targetSnap.exists) {
-      return NextResponse.json(
-        { error: "Project or request thread not found." },
-        { status: 404 }
+      await releaseIdempotencyKey(idemDocId);
+      return attachObservabilityHeaders(
+        NextResponse.json(
+          { error: "Project or request thread not found." },
+          { status: 404 }
+        ),
+        startedAt,
+        reqId
       );
     }
 
@@ -199,9 +377,14 @@ export async function POST(req: NextRequest) {
       : [];
 
     if (user.role === "member" && !assignedMemberEmails.includes(user.email)) {
-      return NextResponse.json(
-        { error: "Members can only chat on tasks assigned to them." },
-        { status: 403 }
+      await releaseIdempotencyKey(idemDocId);
+      return attachObservabilityHeaders(
+        NextResponse.json(
+          { error: "Members can only chat on tasks assigned to them." },
+          { status: 403 }
+        ),
+        startedAt,
+        reqId
       );
     }
 
@@ -210,18 +393,25 @@ export async function POST(req: NextRequest) {
       clientEmail !== user.email &&
       target.clientUid !== user.uid
     ) {
-      return NextResponse.json(
-        { error: "Clients can only chat on their own requests." },
-        { status: 403 }
+      await releaseIdempotencyKey(idemDocId);
+      return attachObservabilityHeaders(
+        NextResponse.json(
+          { error: "Clients can only chat on their own requests." },
+          { status: 403 }
+        ),
+        startedAt,
+        reqId
       );
     }
 
-    const targetTitle =
+    const targetTitle = clampString(
       targetType === "project"
         ? String(target.title || targetId)
         : target.referenceProjectTitle ||
-          target.serviceTitles?.join(", ") ||
-          `${target.clientName || "Client"} Request`;
+            target.serviceTitles?.join(", ") ||
+            `${target.clientName || "Client"} Request`,
+      160
+    );
 
     const now = new Date().toISOString();
     const msgRef = db.collection("project_messages").doc();
@@ -246,10 +436,23 @@ export async function POST(req: NextRequest) {
     };
 
     await msgRef.set(item);
-    return NextResponse.json({ ok: true, message: item }, { status: 201 });
+    const responseBody = {
+      ok: true,
+      message: sanitizeMessageForViewer(item, user.role, user.uid),
+    };
+    await completeIdempotencyKey(idemDocId, 201, responseBody);
+    return attachObservabilityHeaders(
+      NextResponse.json(responseBody, { status: 201 }),
+      startedAt,
+      reqId
+    );
   } catch (err) {
-    const message =
-      err instanceof Error ? err.message : "Failed to send message.";
-    return NextResponse.json({ error: message }, { status: 500 });
+    await releaseIdempotencyKey(idemDocId);
+    return safeApiError(err, "Failed to send message.", {
+      route: "/api/messages:POST",
+      req,
+      actorUid: user.uid,
+      requestId: reqId,
+    });
   }
 }

@@ -1,9 +1,10 @@
+import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import {
   getAdminAuth,
   getAdminDb,
+  getBootstrapAdminEmails,
   getDashboardRoute,
-  hasAnyAdminInDb,
   hasAnyAdminInDbStrict,
   isFirebaseAdminConfigured,
   normalizeEmail,
@@ -16,26 +17,64 @@ import {
   invalidateShowcaseCache,
   seedStarterDataIntoFirestore,
 } from "@/lib/firestore-data";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import {
+  attachObservabilityHeaders,
+  getRequestId,
+  logServerEvent,
+  safeApiError,
+} from "@/lib/server-logger";
 import { isValidEmailAddress, parseJsonObject } from "@/lib/validation";
 import type { RoleAssignment } from "@/types/domain";
 
-export async function GET() {
-  const firebaseAdminConfigured = isFirebaseAdminConfigured();
-  const hasAdmins = firebaseAdminConfigured ? await hasAnyAdminInDb() : false;
+function timingSafeTokenMatch(expected: string, provided: string): boolean {
+  const a = Buffer.from(expected, "utf8");
+  const b = Buffer.from(provided, "utf8");
+  if (a.length === 0 || a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
 
-  return NextResponse.json({
-    firebaseClientConfigured: isFirebaseClientConfigured(),
-    firebaseAdminConfigured,
-    cloudinaryConfigured: isCloudinaryConfigured(),
-    mailerConfigured: isMailerConfigured(),
-    hasAdmins,
-  });
+export async function GET(req: NextRequest) {
+  const startedAtMs = Date.now();
+  const requestId = getRequestId(req);
+
+  const firebaseAdminConfigured = isFirebaseAdminConfigured();
+  let hasAdmins = false;
+  if (firebaseAdminConfigured) {
+    try {
+      hasAdmins = await hasAnyAdminInDbStrict();
+    } catch (err) {
+      return safeApiError(err, "Unable to inspect admin configuration.", {
+        route: "/api/setup/status",
+        req,
+        status: 503,
+        requestId,
+      });
+    }
+  }
+
+  return attachObservabilityHeaders(
+    NextResponse.json({
+      firebaseClientConfigured: isFirebaseClientConfigured(),
+      firebaseAdminConfigured,
+      cloudinaryConfigured: isCloudinaryConfigured(),
+      mailerConfigured: isMailerConfigured(),
+      hasAdmins,
+      requiresSetupToken:
+        !hasAdmins && Boolean((process.env.SETUP_TOKEN || "").trim()),
+    }),
+    startedAtMs,
+    requestId
+  );
 }
 
 export async function POST(req: NextRequest) {
+  const startedAtMs = Date.now();
+  const requestId = getRequestId(req);
+
   if (!isFirebaseAdminConfigured()) {
     return NextResponse.json(
-      { error: "Firebase Admin SDK must be configured in .env.local first." },
+      { error: "Server admin credentials are not configured yet." },
       { status: 503 }
     );
   }
@@ -43,8 +82,16 @@ export async function POST(req: NextRequest) {
   const adminAuth = getAdminAuth();
   const db = getAdminDb();
   if (!adminAuth || !db) {
-    return NextResponse.json({ error: "Firebase Admin unavailable." }, { status: 503 });
+    return NextResponse.json({ error: "Database service unavailable." }, { status: 503 });
   }
+
+  const rateLimit = await checkRateLimit({
+    bucket: "setup_claim_ip",
+    identifier: getClientIp(req),
+    limit: 6,
+    windowMs: 15 * 60 * 1000,
+  });
+  if (!rateLimit.allowed) return rateLimit.response;
 
   try {
     const alreadyHasAdmins = await hasAnyAdminInDbStrict();
@@ -57,11 +104,13 @@ export async function POST(req: NextRequest) {
         { status: 403 }
       );
     }
-  } catch {
-    return NextResponse.json(
-      { error: "Unable to verify existing admin status from Firestore." },
-      { status: 503 }
-    );
+  } catch (err) {
+    return safeApiError(err, "Unable to verify existing admin status.", {
+      route: "/api/setup/status",
+      req,
+      status: 503,
+      requestId,
+    });
   }
 
   const parsed = await parseJsonObject(req);
@@ -70,6 +119,9 @@ export async function POST(req: NextRequest) {
 
   const idToken = typeof body.idToken === "string" ? body.idToken.trim() : "";
   const seedStarter = Boolean(body.seedStarter);
+  const providedSetupToken =
+    (typeof body.setupToken === "string" ? body.setupToken.trim() : "") ||
+    (req.headers.get("x-setup-token") || "").trim();
 
   if (!idToken) {
     return NextResponse.json(
@@ -96,13 +148,44 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       {
         error:
-          "Please verify your email address before claiming the Primary Admin role (or sign in with Google).",
+          "Please verify your email address before claiming the Primary Admin role.",
       },
       { status: 403 }
     );
   }
 
   const email = normalizeEmail(decoded.email);
+  const configuredSetupToken = (process.env.SETUP_TOKEN || "").trim();
+  const bootstrapAdmins = getBootstrapAdminEmails();
+
+  // Require authorization via SETUP_TOKEN and/or INITIAL_ADMIN_EMAILS so arbitrary visitors cannot hijack setup
+  if (configuredSetupToken) {
+    if (!timingSafeTokenMatch(configuredSetupToken, providedSetupToken)) {
+      return NextResponse.json(
+        { error: "Invalid or missing setup token." },
+        { status: 403 }
+      );
+    }
+  } else if (bootstrapAdmins.length > 0) {
+    if (!bootstrapAdmins.includes(email)) {
+      return NextResponse.json(
+        {
+          error:
+            "This email is not listed in INITIAL_ADMIN_EMAILS for first-time setup.",
+        },
+        { status: 403 }
+      );
+    }
+  } else if (process.env.NODE_ENV === "production") {
+    return NextResponse.json(
+      {
+        error:
+          "First-time setup in production requires INITIAL_ADMIN_EMAILS or SETUP_TOKEN configured in environment variables.",
+      },
+      { status: 403 }
+    );
+  }
+
   const now = new Date().toISOString();
 
   try {
@@ -153,13 +236,28 @@ export async function POST(req: NextRequest) {
     }
     invalidateShowcaseCache();
 
-    return NextResponse.json({
-      ok: true,
-      user,
-      redirectTo: getDashboardRoute("admin"),
+    logServerEvent("INFO", "initial_admin_claimed", {
+      requestId,
+      uid: decoded.uid,
+      email,
+      seedStarter,
     });
+
+    return attachObservabilityHeaders(
+      NextResponse.json({
+        ok: true,
+        user,
+        redirectTo: getDashboardRoute("admin"),
+      }),
+      startedAtMs,
+      requestId
+    );
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Failed to initialize admin.";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return safeApiError(err, "Failed to initialize admin account.", {
+      route: "/api/setup/status",
+      req,
+      requestId,
+      actorUid: decoded.uid,
+    });
   }
 }

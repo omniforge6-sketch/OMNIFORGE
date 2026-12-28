@@ -6,6 +6,7 @@ import { Box, CheckCircle2, Edit3, Loader2, Package, Plus, Save, Trash2, X } fro
 import { Button } from "@/components/ui/Button";
 import { AutoResizeImage } from "@/components/AutoResizeImage";
 import { CloudinaryUploadButton } from "@/components/CloudinaryUploadButton";
+import { useToast } from "@/context/ToastContext";
 import { authFetch } from "@/lib/api-client";
 import type { ProductAvailability, ProductItem } from "@/types/domain";
 
@@ -71,6 +72,7 @@ export function AdminProductsManager({
   products,
   onRefresh,
 }: AdminProductsManagerProps) {
+  const toast = useToast();
   const formRef = useRef<HTMLFormElement>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -79,6 +81,7 @@ export function AdminProductsManager({
   const [debouncedModelUrl, setDebouncedModelUrl] = useState("");
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [approvingId, setApprovingId] = useState<string | null>(null);
   const [savedBanner, setSavedBanner] = useState("");
   const [error, setError] = useState("");
   const [brokenThumbs, setBrokenThumbs] = useState<Record<string, boolean>>({});
@@ -259,6 +262,49 @@ export function AdminProductsManager({
       setError(err instanceof Error ? err.message : "Failed to delete product.");
     } finally {
       setDeletingId(null);
+    }
+  }
+
+  async function handleQuickApprove(product: ProductItem) {
+    setApprovingId(product.id);
+    setError("");
+    setSavedBanner("");
+    try {
+      const res = await authFetch(`/api/products/${product.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ approvalAction: "approve" }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to approve product.");
+      }
+      setSavedBanner(`Approved "${product.name}" and published live.`);
+      toast.success(
+        `Product "${product.name}" published live`,
+        undefined,
+        {
+          label: "Undo (Unpublish)",
+          onClick: async () => {
+            const revertRes = await authFetch(`/api/products/${product.id}`, {
+              method: "PATCH",
+              body: JSON.stringify({ published: false }),
+            });
+            const revertData = await revertRes.json().catch(() => ({}));
+            if (!revertRes.ok) {
+              throw new Error(revertData.error || "Unable to unpublish product.");
+            }
+            await onRefresh();
+            toast.info("Product unpublished from public showcase");
+          },
+        }
+      );
+      await onRefresh();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Failed to approve product.";
+      setError(msg);
+      toast.error("Approval failed", msg);
+    } finally {
+      setApprovingId(null);
     }
   }
 
@@ -465,7 +511,7 @@ export function AdminProductsManager({
                 <p className="text-xs font-semibold text-white">
                   Enterprise Product Images (Cloudinary)
                 </p>
-                <p className="text-[11px] text-gray-500">
+                <p className="text-[11px] text-gray-400">
                   Upload high-resolution photos or product renders.
                 </p>
               </div>
@@ -548,7 +594,7 @@ export function AdminProductsManager({
                   <Box className="w-4 h-4 text-violet-400" />
                   3D Product Model Upload (.GLB, .GLTF, .OBJ, or 3D Render Image)
                 </p>
-                <p className="text-[11px] text-gray-500">
+                <p className="text-[11px] text-gray-400">
                   Visitors can rotate and zoom `.glb`/`.gltf`/`.obj` models directly on
                   the website.
                 </p>
@@ -737,7 +783,7 @@ export function AdminProductsManager({
                         <span>3D Ready</span>
                       </div>
                     ) : (
-                      <Package className="w-6 h-6 sm:w-7 sm:h-7 text-gray-600" aria-hidden="true" />
+                      <Package className="w-6 h-6 sm:w-7 sm:h-7 text-gray-400" aria-hidden="true" />
                     )}
                     <span className="absolute left-2 top-2 sm:left-3 sm:top-3 rounded-full bg-black/75 border border-white/10 px-2 py-0.5 text-[10px] font-medium text-violet-300 truncate max-w-[120px] sm:max-w-none">
                       {product.category}
@@ -794,13 +840,9 @@ export function AdminProductsManager({
                       <Button
                         variant="success"
                         size="xs"
-                        onClick={async () => {
-                          await authFetch(`/api/products/${product.id}`, {
-                            method: "PATCH",
-                            body: JSON.stringify({ approvalAction: "approve" }),
-                          });
-                          await onRefresh();
-                        }}
+                        loading={approvingId === product.id}
+                        disabled={approvingId === product.id || deletingId === product.id}
+                        onClick={() => void handleQuickApprove(product)}
                       >
                         <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
                         Approve Live

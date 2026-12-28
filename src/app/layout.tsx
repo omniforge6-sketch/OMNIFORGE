@@ -3,6 +3,7 @@ import type { Metadata, Viewport } from "next";
 import { Inter, JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import { AuthProvider } from "@/context/AuthContext";
 import { ImageLightboxProvider } from "@/context/ImageLightboxContext";
+import { ToastProvider } from "@/context/ToastContext";
 import { ThemeRuntimeSync } from "@/components/ThemeRuntimeSync";
 import {
   DEFAULT_SITE_THEME,
@@ -61,10 +62,12 @@ export default async function RootLayout({
         className="min-h-[100dvh] bg-[var(--of-canvas)] text-[var(--of-ink-primary)] antialiased overflow-x-clip selection:bg-violet-600/40 selection:text-white"
       >
         <AuthProvider>
-          <ImageLightboxProvider>
-            {children}
-            <ThemeRuntimeSync initialTheme={activeTheme} />
-          </ImageLightboxProvider>
+          <ToastProvider>
+            <ImageLightboxProvider>
+              {children}
+              <ThemeRuntimeSync initialTheme={activeTheme} />
+            </ImageLightboxProvider>
+          </ToastProvider>
         </AuthProvider>
       </body>
     </html>

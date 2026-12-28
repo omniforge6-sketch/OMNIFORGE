@@ -1,9 +1,11 @@
 import type { NextRequest } from "next/server";
-import type { Firestore } from "firebase-admin/firestore";
+import { FieldPath, type Firestore } from "firebase-admin/firestore";
 import { normalizeEmail } from "@/lib/firebase/admin";
 import { getSiteSettings } from "@/lib/firestore-data";
 import { getRequestBaseUrl, sendClientAnnouncementEmail } from "@/lib/mailer";
-import { isValidEmailAddress } from "@/lib/validation";
+import { filterOutOptedOutEmails } from "@/lib/marketing-optout";
+import { logServerEvent } from "@/lib/server-logger";
+import { clampString, isValidEmailAddress } from "@/lib/validation";
 import type {
   AppUser,
   BroadcastAudience,
@@ -32,16 +34,44 @@ function collectValidEmails(raw: Array<string | undefined>): string[] {
   );
 }
 
+async function fetchPagedCollection<T>(
+  db: Firestore,
+  collectionName: string,
+  fields: string[],
+  maxTotal = 2000
+): Promise<T[]> {
+  const pageSize = 500;
+  const rows: T[] = [];
+  let lastDoc: FirebaseFirestore.QueryDocumentSnapshot | null = null;
+
+  while (rows.length < maxTotal) {
+    let q = db
+      .collection(collectionName)
+      .orderBy(FieldPath.documentId())
+      .select(...fields)
+      .limit(Math.min(pageSize, maxTotal - rows.length));
+    if (lastDoc) {
+      q = q.startAfter(lastDoc);
+    }
+    const snap = await q.get();
+    if (snap.empty) break;
+    for (const d of snap.docs) {
+      rows.push(d.data() as T);
+    }
+    if (snap.docs.length < pageSize) break;
+    lastDoc = snap.docs[snap.docs.length - 1];
+  }
+
+  return rows;
+}
+
 export async function getBroadcastAudienceSnapshot(
   db: Firestore
 ): Promise<AudienceSummary> {
-  const [usersSnap, leadsSnap] = await Promise.all([
-    db.collection("users").select("email", "role").limit(500).get(),
-    db.collection("leads").select("clientEmail").limit(500).get(),
+  const [users, leads] = await Promise.all([
+    fetchPagedCollection<Partial<AppUser>>(db, "users", ["email", "role"]),
+    fetchPagedCollection<Partial<LeadItem>>(db, "leads", ["clientEmail"]),
   ]);
-
-  const users = usersSnap.docs.map((d) => d.data() as Partial<AppUser>);
-  const leads = leadsSnap.docs.map((d) => d.data() as Partial<LeadItem>);
 
   const activeClientEmails = collectValidEmails(
     users.filter((u) => !u.role || u.role === "client").map((u) => u.email)
@@ -103,6 +133,8 @@ export async function sendAndLogClientBroadcast(
     targetRecipients = snapshot.activeClientEmails;
   }
 
+  targetRecipients = await filterOutOptedOutEmails(db, targetRecipients);
+
   const brandName = settings.brandName || "OMNIFORGE";
   const subject = params.subject.trim();
   const headline = (params.headline || subject).trim();
@@ -159,9 +191,18 @@ export async function sendAndLogClientBroadcast(
     recipientsPreview: mailResult.recipients.slice(0, 12),
     sentBy: params.sentBy,
     status,
-    error: mailResult.error || "",
+    error: clampString(mailResult.error, 400),
     createdAt: now,
   };
+
+  if (mailResult.error) {
+    logServerEvent("WARN", "client_broadcast_mail_warning", {
+      broadcastId: ref.id,
+      sentBy: params.sentBy,
+      failedCount: mailResult.failedCount,
+      error: mailResult.error,
+    });
+  }
 
   await ref.set(broadcast);
 

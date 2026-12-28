@@ -1,10 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { Maximize2 } from "lucide-react";
+import { ImageOff, Maximize2, RefreshCw } from "lucide-react";
 import { useImageLightbox } from "@/context/ImageLightboxContext";
 import {
   getAutoResizedImageUrl,
+  getAutoResizedSrcSet,
   type LightboxImageItem,
 } from "@/lib/image-resize";
 
@@ -17,6 +18,7 @@ interface AutoResizeImageProps {
   maxWidthTransform?: number;
   priority?: boolean;
   fitMode?: "fluid" | "contain";
+  sizes?: string;
   containerClassName?: string;
   imgClassName?: string;
   showExpandButton?: boolean;
@@ -40,6 +42,7 @@ export function AutoResizeImage({
   maxWidthTransform = 1400,
   priority = false,
   fitMode = "fluid",
+  sizes = "(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 720px",
   containerClassName = "",
   imgClassName = "",
   showExpandButton = true,
@@ -50,9 +53,35 @@ export function AutoResizeImage({
 }: AutoResizeImageProps) {
   const { openImage, openGallery } = useImageLightbox();
   const [failed, setFailed] = useState(false);
+  const [retryCount, setRetryCount] = useState(0);
 
   const optimizedSrc = getAutoResizedImageUrl(src, maxWidthTransform);
-  if (!optimizedSrc || failed) return null;
+  const optimizedSrcSet = getAutoResizedSrcSet(src);
+  if (!optimizedSrc) return null;
+  if (failed) {
+    if (onImageError) return null;
+    return (
+      <div
+        role="img"
+        aria-label={`${alt} unavailable`}
+        className={`flex flex-col items-center justify-center gap-2 rounded-[inherit] border border-[var(--of-hairline)] bg-[#06070A] px-4 py-6 text-center text-xs text-gray-300 ${containerClassName}`}
+      >
+        <ImageOff className="w-5 h-5 text-gray-400" aria-hidden="true" />
+        <span>Image preview unavailable.</span>
+        <button
+          type="button"
+          onClick={() => {
+            setFailed(false);
+            setRetryCount((n) => n + 1);
+          }}
+          className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/[0.06] hover:bg-white/[0.12] px-2.5 py-1 text-[11px] font-medium text-white transition cursor-pointer"
+        >
+          <RefreshCw className="w-3 h-3" aria-hidden="true" />
+          Retry image
+        </button>
+      </div>
+    );
+  }
 
   function handleExpand() {
     if (gallery && gallery.length > 0) {
@@ -85,7 +114,10 @@ export function AutoResizeImage({
           className="relative w-full h-full flex items-center justify-center cursor-zoom-in focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400 rounded-[inherit]"
         >
           <img
+            key={retryCount}
             src={optimizedSrc}
+            srcSet={optimizedSrcSet}
+            sizes={optimizedSrcSet ? sizes : undefined}
             alt={alt}
             fetchPriority={priority ? "high" : undefined}
             loading={priority ? undefined : "lazy"}
@@ -109,7 +141,10 @@ export function AutoResizeImage({
       ) : (
         <>
           <img
+            key={retryCount}
             src={optimizedSrc}
+            srcSet={optimizedSrcSet}
+            sizes={optimizedSrcSet ? sizes : undefined}
             alt={alt}
             fetchPriority={priority ? "high" : undefined}
             loading={priority ? undefined : "lazy"}

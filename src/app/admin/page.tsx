@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import {
   BellRing,
@@ -24,22 +25,65 @@ import {
 import { collection, limit, orderBy, query } from "firebase/firestore";
 import { RoleGuard } from "@/components/RoleGuard";
 import { DashboardShell, type DashboardTabItem } from "@/components/DashboardShell";
+import { SectionErrorBoundary } from "@/components/SectionErrorBoundary";
+import { DashboardCardsSkeleton } from "@/components/Skeletons";
 import { Button } from "@/components/ui/Button";
-import { AdminServicesManager } from "@/components/admin/AdminServicesManager";
-import { AdminProductsManager } from "@/components/admin/AdminProductsManager";
-import { AdminPortfolioManager } from "@/components/admin/AdminPortfolioManager";
-import { AdminBroadcastManager } from "@/components/admin/AdminBroadcastManager";
-import { AdminRolesManager } from "@/components/admin/AdminRolesManager";
-import { AdminLeadsManager } from "@/components/admin/AdminLeadsManager";
-import { AdminVerificationManager } from "@/components/admin/AdminVerificationManager";
-import { AdminApprovalsManager } from "@/components/admin/AdminApprovalsManager";
-import { AdminSocialManager } from "@/components/admin/AdminSocialManager";
-import { AdminFeedbackAndSettings } from "@/components/admin/AdminFeedbackAndSettings";
-import { AdminDesignStudio } from "@/components/admin/AdminDesignStudio";
-import {
-  ProjectMessagingHub,
-  type ThreadSummaryItem,
-} from "@/components/messaging/ProjectMessagingHub";
+import type { ThreadSummaryItem } from "@/components/messaging/ProjectMessagingHub";
+
+const TabFallback = () => <DashboardCardsSkeleton cards={3} />;
+
+const AdminServicesManager = dynamic(
+  () => import("@/components/admin/AdminServicesManager").then((m) => m.AdminServicesManager),
+  { loading: TabFallback }
+);
+const AdminProductsManager = dynamic(
+  () => import("@/components/admin/AdminProductsManager").then((m) => m.AdminProductsManager),
+  { loading: TabFallback }
+);
+const AdminPortfolioManager = dynamic(
+  () => import("@/components/admin/AdminPortfolioManager").then((m) => m.AdminPortfolioManager),
+  { loading: TabFallback }
+);
+const AdminBroadcastManager = dynamic(
+  () => import("@/components/admin/AdminBroadcastManager").then((m) => m.AdminBroadcastManager),
+  { loading: TabFallback }
+);
+const AdminRolesManager = dynamic(
+  () => import("@/components/admin/AdminRolesManager").then((m) => m.AdminRolesManager),
+  { loading: TabFallback }
+);
+const AdminLeadsManager = dynamic(
+  () => import("@/components/admin/AdminLeadsManager").then((m) => m.AdminLeadsManager),
+  { loading: TabFallback }
+);
+const AdminVerificationManager = dynamic(
+  () => import("@/components/admin/AdminVerificationManager").then((m) => m.AdminVerificationManager),
+  { loading: TabFallback }
+);
+const AdminApprovalsManager = dynamic(
+  () => import("@/components/admin/AdminApprovalsManager").then((m) => m.AdminApprovalsManager),
+  { loading: TabFallback }
+);
+const AdminSocialManager = dynamic(
+  () => import("@/components/admin/AdminSocialManager").then((m) => m.AdminSocialManager),
+  { loading: TabFallback }
+);
+const AdminFeedbackAndSettings = dynamic(
+  () => import("@/components/admin/AdminFeedbackAndSettings").then((m) => m.AdminFeedbackAndSettings),
+  { loading: TabFallback }
+);
+const AdminDesignStudio = dynamic(
+  () => import("@/components/admin/AdminDesignStudio").then((m) => m.AdminDesignStudio),
+  { loading: TabFallback }
+);
+const AdminMfaSettings = dynamic(
+  () => import("@/components/admin/AdminMfaSettings").then((m) => m.AdminMfaSettings),
+  { loading: TabFallback }
+);
+const ProjectMessagingHub = dynamic(
+  () => import("@/components/messaging/ProjectMessagingHub").then((m) => m.ProjectMessagingHub),
+  { loading: TabFallback }
+);
 import { useAuth } from "@/context/AuthContext";
 import { authFetch } from "@/lib/api-client";
 import { DEFAULT_SITE_SETTINGS } from "@/lib/constants";
@@ -733,10 +777,7 @@ function AdminDashboardContent() {
       )}
 
       {loading ? (
-        <div className="py-20 flex flex-col items-center justify-center gap-3 text-gray-400">
-          <Loader2 className="w-7 h-7 animate-spin text-violet-400" aria-hidden="true" />
-          <p className="text-sm">Loading admin workspace...</p>
-        </div>
+        <DashboardCardsSkeleton cards={4} />
       ) : error ? (
         <div
           role="alert"
@@ -836,7 +877,7 @@ function AdminDashboardContent() {
                     </button>
                   </div>
                   {leads.length === 0 ? (
-                    <p className="text-xs text-gray-500">No client inquiries yet.</p>
+                    <p className="text-xs text-gray-400">No client inquiries yet.</p>
                   ) : (
                     <div className="space-y-2.5">
                       {leads.slice(0, 4).map((lead) => (
@@ -976,11 +1017,14 @@ function AdminDashboardContent() {
           )}
 
           {activeTab === "roles" && (
-            <AdminRolesManager
-              assignments={assignments}
-              users={users}
-              onRefresh={handleRefresh}
-            />
+            <div className="space-y-6">
+              <AdminMfaSettings />
+              <AdminRolesManager
+                assignments={assignments}
+                users={users}
+                onRefresh={handleRefresh}
+              />
+            </div>
           )}
 
           {activeTab === "leads" && (
@@ -1020,27 +1064,35 @@ function AdminDashboardContent() {
           )}
 
           {activeTab === "messages" && (
-            <ProjectMessagingHub
-              currentUserEmail={user?.email || ""}
-              currentUserRole="admin"
-              threads={messageThreads}
-              initialThreadId={activeThreadId}
-              rulesFallback={rulesFallbackNotice}
-              title="Real-Time Project Message Hub (Admin)"
-              subtitle="Communicate across any client request or portfolio project and review automated delivery messages."
-            />
+            <SectionErrorBoundary sectionName="Real-Time Message Hub">
+              <ProjectMessagingHub
+                currentUserEmail={user?.email || ""}
+                currentUserRole="admin"
+                threads={messageThreads}
+                initialThreadId={activeThreadId}
+                rulesFallback={rulesFallbackNotice}
+                title="Real-Time Project Message Hub (Admin)"
+                subtitle="Communicate across any client request or portfolio project and review automated delivery messages."
+              />
+            </SectionErrorBoundary>
           )}
 
           {activeTab === "feedback" && (
-            <AdminFeedbackAndSettings
-              feedback={feedback}
-              projects={projects}
-              settings={settings}
-              onRefresh={handleRefresh}
-            />
+            <SectionErrorBoundary sectionName="Feedback & Platform Settings">
+              <AdminFeedbackAndSettings
+                feedback={feedback}
+                projects={projects}
+                settings={settings}
+                onRefresh={handleRefresh}
+              />
+            </SectionErrorBoundary>
           )}
 
-          {activeTab === "design" && <AdminDesignStudio />}
+          {activeTab === "design" && (
+            <SectionErrorBoundary sectionName="AI Design Studio">
+              <AdminDesignStudio />
+            </SectionErrorBoundary>
+          )}
 
           <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.06] bg-[#11131A]/60 px-4 py-3 text-xs text-gray-400">
             <span>Showing up to {queryLimit} records per section.</span>

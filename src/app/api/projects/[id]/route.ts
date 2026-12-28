@@ -7,6 +7,12 @@ import {
 } from "@/lib/admin-notifications";
 import { invalidateShowcaseCache } from "@/lib/firestore-data";
 import {
+  attachObservabilityHeaders,
+  getRequestId,
+  safeApiError,
+} from "@/lib/server-logger";
+import {
+  clampString,
   isValidEmailAddress,
   isValidFirestoreId,
   parseJsonObject,
@@ -48,18 +54,28 @@ export async function PATCH(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  const startedAt = Date.now();
+  const reqId = getRequestId(req);
   const authResult = await requireRole(req, ["admin", "member"]);
   if (authResult.errorResponse) return authResult.errorResponse;
 
   const { user } = authResult;
   const { id } = await context.params;
   if (!isValidFirestoreId(id)) {
-    return NextResponse.json({ error: "Invalid project ID." }, { status: 400 });
+    return attachObservabilityHeaders(
+      NextResponse.json({ error: "Invalid project ID." }, { status: 400 }),
+      startedAt,
+      reqId
+    );
   }
 
   const db = getAdminDb();
   if (!db) {
-    return NextResponse.json({ error: "Database unavailable." }, { status: 503 });
+    return attachObservabilityHeaders(
+      NextResponse.json({ error: "Database unavailable." }, { status: 503 }),
+      startedAt,
+      reqId
+    );
   }
 
   const parsed = await parseJsonObject(req);
@@ -72,7 +88,11 @@ export async function PATCH(
     if (user.role === "member") {
       const noteCheck = buildProgressNoteEntry(body, user);
       if (noteCheck.error) {
-        return NextResponse.json({ error: noteCheck.error }, { status: 400 });
+        return attachObservabilityHeaders(
+          NextResponse.json({ error: noteCheck.error }, { status: 400 }),
+          startedAt,
+          reqId
+        );
       }
 
       const validStatus =
@@ -92,9 +112,16 @@ export async function PATCH(
         Array.isArray(body.media);
 
       if (!validStatus && !noteCheck.entry && !wantsCatalogEdit) {
-        return NextResponse.json(
-          { error: "Members may update assigned project progress or edit their own pending submissions." },
-          { status: 400 }
+        return attachObservabilityHeaders(
+          NextResponse.json(
+            {
+              error:
+                "Members may update assigned project progress or edit their own pending submissions.",
+            },
+            { status: 400 }
+          ),
+          startedAt,
+          reqId
         );
       }
 
@@ -107,19 +134,21 @@ export async function PATCH(
         const isOwner =
           normalizeEmail(existing.createdBy || "") === user.email ||
           normalizeEmail(existing.submittedByEmail || "") === user.email;
+        const isPendingOwnSubmission =
+          isOwner && !existing.published && existing.approvalStatus !== "approved";
 
         if (wantsCatalogEdit) {
-          if (!isOwner || existing.published || existing.approvalStatus === "approved") {
+          if (!isPendingOwnSubmission) {
             return {
               status: 403 as const,
               error:
                 "Approved live projects or team-wide projects can only have details edited by an Admin.",
             };
           }
-        } else if (!assigned.includes(user.email) && !isOwner) {
+        } else if (!assigned.includes(user.email) && !isPendingOwnSubmission) {
           return {
             status: 403 as const,
-            error: "Members can only post updates on projects assigned to them.",
+            error: "Members can only post updates on projects currently assigned to them.",
           };
         }
 
@@ -137,16 +166,16 @@ export async function PATCH(
         }
         if (wantsCatalogEdit) {
           if (typeof body.title === "string" && body.title.trim()) {
-            memberUpdates.title = body.title.trim();
+            memberUpdates.title = clampString(body.title, 160);
           }
           if (typeof body.serviceId === "string") {
-            memberUpdates.serviceId = body.serviceId.trim();
+            memberUpdates.serviceId = clampString(body.serviceId, 80);
           }
           if (typeof body.category === "string" && body.category.trim()) {
-            memberUpdates.category = body.category.trim();
+            memberUpdates.category = clampString(body.category, 80);
           }
           if (typeof body.clientName === "string") {
-            memberUpdates.clientName = body.clientName.trim();
+            memberUpdates.clientName = clampString(body.clientName, 120);
           }
           if (typeof body.clientLogoUrl === "string") {
             memberUpdates.clientLogoUrl = sanitizeHttpUrl(body.clientLogoUrl, {
@@ -154,17 +183,18 @@ export async function PATCH(
             });
           }
           if (typeof body.summary === "string" && body.summary.trim()) {
-            memberUpdates.summary = body.summary.trim();
+            memberUpdates.summary = clampString(body.summary, 600);
           }
           if (typeof body.description === "string") {
-            memberUpdates.description = body.description.trim();
+            memberUpdates.description = clampString(body.description, 5000);
           }
           if (typeof body.liveUrl === "string") {
             memberUpdates.liveUrl = sanitizeHttpUrl(body.liveUrl);
           }
           if (Array.isArray(body.tags)) {
             memberUpdates.tags = body.tags
-              .map((t: unknown) => String(t).trim())
+              .slice(0, 20)
+              .map((t: unknown) => clampString(t, 40))
               .filter(Boolean);
           }
           if (Array.isArray(body.media)) {
@@ -172,6 +202,7 @@ export async function PATCH(
               .filter((m: unknown) =>
                 Boolean(m && typeof m === "object" && (m as ProjectMediaItem).url)
               )
+              .slice(0, 20)
               .map((m: ProjectMediaItem) => {
                 const safeUrl = sanitizeHttpUrl(String(m.url));
                 if (!safeUrl) return null;
@@ -179,12 +210,10 @@ export async function PATCH(
                   url: safeUrl,
                   type: m.type === "video" ? "video" : "image",
                 };
-                if (m.publicId && String(m.publicId).trim()) {
-                  item.publicId = String(m.publicId).trim();
-                }
-                if (m.caption && String(m.caption).trim()) {
-                  item.caption = String(m.caption).trim();
-                }
+                const pubId = clampString(m.publicId, 160);
+                if (pubId) item.publicId = pubId;
+                const cap = clampString(m.caption, 200);
+                if (cap) item.caption = cap;
                 return item;
               })
               .filter((m): m is ProjectMediaItem => Boolean(m));
@@ -204,12 +233,17 @@ export async function PATCH(
       });
 
       if (txResult.status === 404) {
-        return NextResponse.json({ error: "Project not found." }, { status: 404 });
+        return attachObservabilityHeaders(
+          NextResponse.json({ error: "Project not found." }, { status: 404 }),
+          startedAt,
+          reqId
+        );
       }
       if (txResult.status === 403) {
-        return NextResponse.json(
-          { error: txResult.error },
-          { status: 403 }
+        return attachObservabilityHeaders(
+          NextResponse.json({ error: txResult.error }, { status: 403 }),
+          startedAt,
+          reqId
         );
       }
 
@@ -223,22 +257,34 @@ export async function PATCH(
           submittedByEmail: user.email,
           submittedByName: user.displayName,
         });
-        return NextResponse.json({
-          ok: true,
-          project: txResult.project,
-          pendingApproval: true,
-          adminAlert,
-        });
+        return attachObservabilityHeaders(
+          NextResponse.json({
+            ok: true,
+            project: txResult.project,
+            pendingApproval: true,
+            adminAlert,
+          }),
+          startedAt,
+          reqId
+        );
       }
 
       invalidateShowcaseCache();
-      return NextResponse.json({ ok: true, project: txResult.project });
+      return attachObservabilityHeaders(
+        NextResponse.json({ ok: true, project: txResult.project }),
+        startedAt,
+        reqId
+      );
     }
 
     // Admin updates (including posting milestone progress notes from Member Workspace preview)
     const noteCheck = buildProgressNoteEntry(body, user);
     if (noteCheck.error) {
-      return NextResponse.json({ error: noteCheck.error }, { status: 400 });
+      return attachObservabilityHeaders(
+        NextResponse.json({ error: noteCheck.error }, { status: 400 }),
+        startedAt,
+        reqId
+      );
     }
 
     const updates: Partial<ProjectItem> = {
@@ -246,44 +292,57 @@ export async function PATCH(
     };
 
     if (typeof body.title === "string") {
-      const cleanTitle = body.title.trim();
+      const cleanTitle = clampString(body.title, 160);
       if (!cleanTitle) {
-        return NextResponse.json(
-          { error: "Project title cannot be empty." },
-          { status: 400 }
+        return attachObservabilityHeaders(
+          NextResponse.json(
+            { error: "Project title cannot be empty." },
+            { status: 400 }
+          ),
+          startedAt,
+          reqId
         );
       }
       updates.title = cleanTitle;
     }
-    if (typeof body.serviceId === "string") updates.serviceId = body.serviceId.trim();
+    if (typeof body.serviceId === "string")
+      updates.serviceId = clampString(body.serviceId, 80);
     if (typeof body.category === "string") {
-      const cleanCat = body.category.trim();
+      const cleanCat = clampString(body.category, 80);
       if (!cleanCat) {
-        return NextResponse.json(
-          { error: "Project category cannot be empty." },
-          { status: 400 }
+        return attachObservabilityHeaders(
+          NextResponse.json(
+            { error: "Project category cannot be empty." },
+            { status: 400 }
+          ),
+          startedAt,
+          reqId
         );
       }
       updates.category = cleanCat;
     }
     if (typeof body.clientName === "string")
-      updates.clientName = body.clientName.trim();
+      updates.clientName = clampString(body.clientName, 120);
     if (typeof body.clientLogoUrl === "string")
       updates.clientLogoUrl = sanitizeHttpUrl(body.clientLogoUrl, {
         allowRelative: true,
       });
     if (typeof body.summary === "string") {
-      const cleanSummary = body.summary.trim();
+      const cleanSummary = clampString(body.summary, 600);
       if (!cleanSummary) {
-        return NextResponse.json(
-          { error: "Project summary cannot be empty." },
-          { status: 400 }
+        return attachObservabilityHeaders(
+          NextResponse.json(
+            { error: "Project summary cannot be empty." },
+            { status: 400 }
+          ),
+          startedAt,
+          reqId
         );
       }
       updates.summary = cleanSummary;
     }
     if (typeof body.description === "string")
-      updates.description = body.description.trim();
+      updates.description = clampString(body.description, 5000);
     if (typeof body.liveUrl === "string")
       updates.liveUrl = sanitizeHttpUrl(body.liveUrl);
     if (typeof body.featured === "boolean") updates.featured = body.featured;
@@ -296,12 +355,16 @@ export async function PATCH(
       updates.status = body.status as ProjectStatus;
     }
     if (Array.isArray(body.tags)) {
-      updates.tags = body.tags.map((t: unknown) => String(t).trim()).filter(Boolean);
+      updates.tags = body.tags
+        .slice(0, 20)
+        .map((t: unknown) => clampString(t, 40))
+        .filter(Boolean);
     }
     if (Array.isArray(body.assignedMemberEmails)) {
       updates.assignedMemberEmails = Array.from(
         new Set(
           body.assignedMemberEmails
+            .slice(0, 30)
             .map((e: unknown) => normalizeEmail(String(e)))
             .filter((e: string) => isValidEmailAddress(e))
         )
@@ -310,6 +373,7 @@ export async function PATCH(
     if (Array.isArray(body.media)) {
       updates.media = body.media
         .filter((m: unknown) => Boolean(m && typeof m === "object" && (m as ProjectMediaItem).url))
+        .slice(0, 20)
         .map((m: ProjectMediaItem) => {
           const safeUrl = sanitizeHttpUrl(String(m.url));
           if (!safeUrl) return null;
@@ -317,12 +381,10 @@ export async function PATCH(
             url: safeUrl,
             type: m.type === "video" ? "video" : "image",
           };
-          if (m.publicId && String(m.publicId).trim()) {
-            item.publicId = String(m.publicId).trim();
-          }
-          if (m.caption && String(m.caption).trim()) {
-            item.caption = String(m.caption).trim();
-          }
+          const pubId = clampString(m.publicId, 160);
+          if (pubId) item.publicId = pubId;
+          const cap = clampString(m.caption, 200);
+          if (cap) item.caption = cap;
           return item;
         })
         .filter((m): m is ProjectMediaItem => Boolean(m));
@@ -356,7 +418,11 @@ export async function PATCH(
     });
 
     if (!adminTx) {
-      return NextResponse.json({ error: "Project not found." }, { status: 404 });
+      return attachObservabilityHeaders(
+        NextResponse.json({ error: "Project not found." }, { status: 404 }),
+        startedAt,
+        reqId
+      );
     }
 
     if (adminTx.resolveStatus) {
@@ -370,10 +436,18 @@ export async function PATCH(
     }
 
     invalidateShowcaseCache();
-    return NextResponse.json({ ok: true, project: adminTx.project });
+    return attachObservabilityHeaders(
+      NextResponse.json({ ok: true, project: adminTx.project }),
+      startedAt,
+      reqId
+    );
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Failed to update project.";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return safeApiError(err, "Failed to update project.", {
+      route: "/api/projects/[id]:PATCH",
+      req,
+      actorUid: user.uid,
+      requestId: reqId,
+    });
   }
 }
 
@@ -381,30 +455,52 @@ export async function DELETE(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  const startedAt = Date.now();
+  const reqId = getRequestId(req);
   const authResult = await requireRole(req, ["admin"]);
   if (authResult.errorResponse) return authResult.errorResponse;
 
   const { id } = await context.params;
   if (!isValidFirestoreId(id)) {
-    return NextResponse.json({ error: "Invalid project ID." }, { status: 400 });
+    return attachObservabilityHeaders(
+      NextResponse.json({ error: "Invalid project ID." }, { status: 400 }),
+      startedAt,
+      reqId
+    );
   }
 
   const db = getAdminDb();
   if (!db) {
-    return NextResponse.json({ error: "Database unavailable." }, { status: 503 });
+    return attachObservabilityHeaders(
+      NextResponse.json({ error: "Database unavailable." }, { status: 503 }),
+      startedAt,
+      reqId
+    );
   }
 
   try {
     const ref = db.collection("projects").doc(id);
     const snap = await ref.get();
     if (!snap.exists) {
-      return NextResponse.json({ error: "Project not found." }, { status: 404 });
+      return attachObservabilityHeaders(
+        NextResponse.json({ error: "Project not found." }, { status: 404 }),
+        startedAt,
+        reqId
+      );
     }
     await ref.delete();
     invalidateShowcaseCache();
-    return NextResponse.json({ ok: true });
+    return attachObservabilityHeaders(
+      NextResponse.json({ ok: true }),
+      startedAt,
+      reqId
+    );
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Failed to delete project.";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return safeApiError(err, "Failed to delete project.", {
+      route: "/api/projects/[id]:DELETE",
+      req,
+      actorUid: authResult.user.uid,
+      requestId: reqId,
+    });
   }
 }

@@ -1,11 +1,15 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { CheckCircle2, Mail, Send } from "lucide-react";
 import { ModalDialog } from "@/components/ModalDialog";
+import { TurnstileWidget } from "@/components/TurnstileWidget";
 import { Button } from "@/components/ui/Button";
 import { useAuth } from "@/context/AuthContext";
+import { useToast } from "@/context/ToastContext";
 import { authFetch } from "@/lib/api-client";
+import { isValidEmailAddress } from "@/lib/validation-core";
 import type { RequestType, ServiceItem } from "@/types/domain";
 
 interface HireUsModalProps {
@@ -45,6 +49,7 @@ export function HireUsModal({
   referenceProjectTitle,
 }: HireUsModalProps) {
   const { user } = useAuth();
+  const toast = useToast();
   const [clientName, setClientName] = useState("");
   const [clientEmail, setClientEmail] = useState("");
   const [clientPhone, setClientPhone] = useState("");
@@ -55,12 +60,23 @@ export function HireUsModal({
   const [timeline, setTimeline] = useState(TIMELINE_OPTIONS[1]);
   const [requirements, setRequirements] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [organizationUrl, setOrganizationUrl] = useState("");
+  const [captchaToken, setCaptchaToken] = useState("");
+  const [captchaReset, setCaptchaReset] = useState(0);
   const [error, setError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<{
+    clientName?: string;
+    clientEmail?: string;
+    clientPhone?: string;
+    requirements?: string;
+  }>({});
   const [successInfo, setSuccessInfo] = useState<{
     emailSent: boolean;
     warning?: string;
   } | null>(null);
   const prevUserEmailRef = useRef<string>("");
+  const submitIdemKeyRef = useRef<string>("");
+  const formStartedAtRef = useRef<number>(Date.now());
 
   useEffect(() => {
     const email = user?.email || "";
@@ -82,10 +98,14 @@ export function HireUsModal({
       setBudget(BUDGET_OPTIONS[1]);
       setTimeline(TIMELINE_OPTIONS[1]);
       setRequirements("");
+      setOrganizationUrl("");
+      setCaptchaToken("");
       setError("");
       setSuccessInfo(null);
+      submitIdemKeyRef.current = "";
       return;
     }
+    formStartedAtRef.current = Date.now();
     setSelectedIds(preselectedServiceId ? [preselectedServiceId] : []);
     if (referenceProjectTitle) {
       setCustomService(referenceProjectTitle);
@@ -113,8 +133,42 @@ export function HireUsModal({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setSubmitting(true);
     setError("");
+
+    const nextFieldErrors: {
+      clientName?: string;
+      clientEmail?: string;
+      clientPhone?: string;
+      requirements?: string;
+    } = {};
+
+    if (!clientName.trim() || clientName.trim().length < 2) {
+      nextFieldErrors.clientName = "Enter your full name (at least 2 characters).";
+    }
+    if (!isValidEmailAddress(clientEmail)) {
+      nextFieldErrors.clientEmail =
+        "Enter a valid email address (for example, name@company.com).";
+    }
+    if (
+      clientPhone.trim() &&
+      !/^[+\d\s().-]{7,24}$/.test(clientPhone.trim())
+    ) {
+      nextFieldErrors.clientPhone =
+        "Use digits with optional +, spaces, or dashes (7–24 characters).";
+    }
+    if (!requirements.trim() || requirements.trim().length < 10) {
+      nextFieldErrors.requirements =
+        "Please share at least 10 characters describing what you want to build.";
+    }
+
+    if (Object.keys(nextFieldErrors).length > 0) {
+      setFieldErrors(nextFieldErrors);
+      setError("Please fix the highlighted fields below before submitting.");
+      return;
+    }
+
+    setFieldErrors({});
+    setSubmitting(true);
 
     try {
       const selectedTitles = services
@@ -125,8 +179,18 @@ export function HireUsModal({
         selectedTitles.push(customService.trim());
       }
 
+      if (!submitIdemKeyRef.current) {
+        submitIdemKeyRef.current =
+          typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+            ? crypto.randomUUID()
+            : `lead-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+      }
+
       const res = await authFetch("/api/leads", {
         method: "POST",
+        headers: {
+          "Idempotency-Key": submitIdemKeyRef.current,
+        },
         body: JSON.stringify({
           requestType: referenceProjectId ? "existing_project" : requestType,
           referenceProjectId,
@@ -140,20 +204,29 @@ export function HireUsModal({
           budget,
           timeline,
           requirements,
+          organizationUrl,
+          formStartedAt: formStartedAtRef.current,
+          ...(captchaToken ? { captchaToken } : {}),
         }),
       });
 
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
+        submitIdemKeyRef.current = "";
+        setCaptchaReset((prev) => prev + 1);
         throw new Error(data.error || "Unable to submit request.");
       }
 
+      submitIdemKeyRef.current = "";
       setSuccessInfo({
         emailSent: Boolean(data.emailNotificationSent),
         warning: data.emailNotificationWarning,
       });
+      toast.success("Project request submitted", "Track updates anytime in your Client Portal.");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to send inquiry.");
+      const msg = err instanceof Error ? err.message : "Failed to send inquiry.";
+      setError(msg);
+      toast.error("Could not send request", msg);
     } finally {
       setSubmitting(false);
     }
@@ -204,7 +277,7 @@ export function HireUsModal({
             </div>
           </div>
       ) : (
-        <form onSubmit={handleSubmit} className="space-y-5">
+        <form onSubmit={handleSubmit} noValidate className="space-y-5">
             <div className="pr-10">
               <span className="inline-flex items-center px-3 py-1 rounded-full bg-violet-600/15 border border-violet-500/30 text-[11px] font-semibold uppercase tracking-wider text-violet-300">
                 {referenceProjectTitle
@@ -237,11 +310,27 @@ export function HireUsModal({
                   id="hire-client-name"
                   type="text"
                   required
+                  aria-invalid={Boolean(fieldErrors.clientName)}
+                  aria-describedby={fieldErrors.clientName ? "hire-client-name-err" : undefined}
                   value={clientName}
-                  onChange={(e) => setClientName(e.target.value)}
+                  onChange={(e) => {
+                    setClientName(e.target.value);
+                    if (fieldErrors.clientName) {
+                      setFieldErrors((p) => ({ ...p, clientName: undefined }));
+                    }
+                  }}
                   placeholder="Alex Rivera"
-                  className="w-full rounded-xl border border-white/10 bg-[#0B0C10] px-3.5 py-2.5 text-sm text-white placeholder:text-gray-500 focus:border-violet-500 focus:outline-none"
+                  className={`w-full rounded-xl border bg-[#0B0C10] px-3.5 py-2.5 text-sm text-white placeholder:text-gray-400 focus:outline-none ${
+                    fieldErrors.clientName
+                      ? "border-rose-500 focus:border-rose-400"
+                      : "border-white/10 focus:border-violet-500"
+                  }`}
                 />
+                {fieldErrors.clientName && (
+                  <p id="hire-client-name-err" className="mt-1 text-[11px] text-rose-300">
+                    {fieldErrors.clientName}
+                  </p>
+                )}
               </div>
               <div>
                 <label htmlFor="hire-client-email" className="block text-xs font-medium text-gray-300 mb-1.5">
@@ -251,11 +340,27 @@ export function HireUsModal({
                   id="hire-client-email"
                   type="email"
                   required
+                  aria-invalid={Boolean(fieldErrors.clientEmail)}
+                  aria-describedby={fieldErrors.clientEmail ? "hire-client-email-err" : undefined}
                   value={clientEmail}
-                  onChange={(e) => setClientEmail(e.target.value)}
+                  onChange={(e) => {
+                    setClientEmail(e.target.value);
+                    if (fieldErrors.clientEmail) {
+                      setFieldErrors((p) => ({ ...p, clientEmail: undefined }));
+                    }
+                  }}
                   placeholder="alex@company.com"
-                  className="w-full rounded-xl border border-white/10 bg-[#0B0C10] px-3.5 py-2.5 text-sm text-white placeholder:text-gray-500 focus:border-violet-500 focus:outline-none"
+                  className={`w-full rounded-xl border bg-[#0B0C10] px-3.5 py-2.5 text-sm text-white placeholder:text-gray-400 focus:outline-none ${
+                    fieldErrors.clientEmail
+                      ? "border-rose-500 focus:border-rose-400"
+                      : "border-white/10 focus:border-violet-500"
+                  }`}
                 />
+                {fieldErrors.clientEmail && (
+                  <p id="hire-client-email-err" className="mt-1 text-[11px] text-rose-300">
+                    {fieldErrors.clientEmail}
+                  </p>
+                )}
               </div>
               <div>
                 <label htmlFor="hire-company" className="block text-xs font-medium text-gray-300 mb-1.5">
@@ -267,7 +372,7 @@ export function HireUsModal({
                   value={company}
                   onChange={(e) => setCompany(e.target.value)}
                   placeholder="Optional"
-                  className="w-full rounded-xl border border-white/10 bg-[#0B0C10] px-3.5 py-2.5 text-sm text-white placeholder:text-gray-500 focus:border-violet-500 focus:outline-none"
+                  className="w-full rounded-xl border border-white/10 bg-[#0B0C10] px-3.5 py-2.5 text-sm text-white placeholder:text-gray-400 focus:border-violet-500 focus:outline-none"
                 />
               </div>
               <div>
@@ -277,11 +382,27 @@ export function HireUsModal({
                 <input
                   id="hire-phone"
                   type="text"
+                  aria-invalid={Boolean(fieldErrors.clientPhone)}
+                  aria-describedby={fieldErrors.clientPhone ? "hire-phone-err" : undefined}
                   value={clientPhone}
-                  onChange={(e) => setClientPhone(e.target.value)}
+                  onChange={(e) => {
+                    setClientPhone(e.target.value);
+                    if (fieldErrors.clientPhone) {
+                      setFieldErrors((p) => ({ ...p, clientPhone: undefined }));
+                    }
+                  }}
                   placeholder="+1 / +91 ..."
-                  className="w-full rounded-xl border border-white/10 bg-[#0B0C10] px-3.5 py-2.5 text-sm text-white placeholder:text-gray-500 focus:border-violet-500 focus:outline-none"
+                  className={`w-full rounded-xl border bg-[#0B0C10] px-3.5 py-2.5 text-sm text-white placeholder:text-gray-400 focus:outline-none ${
+                    fieldErrors.clientPhone
+                      ? "border-rose-500 focus:border-rose-400"
+                      : "border-white/10 focus:border-violet-500"
+                  }`}
                 />
+                {fieldErrors.clientPhone && (
+                  <p id="hire-phone-err" className="mt-1 text-[11px] text-rose-300">
+                    {fieldErrors.clientPhone}
+                  </p>
+                )}
               </div>
             </div>
 
@@ -317,7 +438,7 @@ export function HireUsModal({
                   value={customService}
                   onChange={(e) => setCustomService(e.target.value)}
                   placeholder="e.g., Web Development, IoT Hardware, Video Editing, Room Decoration"
-                  className="w-full rounded-xl border border-white/10 bg-[#0B0C10] px-3.5 py-2.5 text-sm text-white placeholder:text-gray-500 focus:border-violet-500 focus:outline-none"
+                  className="w-full rounded-xl border border-white/10 bg-[#0B0C10] px-3.5 py-2.5 text-sm text-white placeholder:text-gray-400 focus:border-violet-500 focus:outline-none"
                 />
               )}
             </div>
@@ -367,12 +488,55 @@ export function HireUsModal({
                 id="hire-requirements"
                 required
                 rows={4}
+                aria-invalid={Boolean(fieldErrors.requirements)}
+                aria-describedby={fieldErrors.requirements ? "hire-req-err" : undefined}
                 value={requirements}
-                onChange={(e) => setRequirements(e.target.value)}
+                onChange={(e) => {
+                  setRequirements(e.target.value);
+                  if (fieldErrors.requirements) {
+                    setFieldErrors((p) => ({ ...p, requirements: undefined }));
+                  }
+                }}
                 placeholder="Describe your website features, IoT hardware setup, video style, or room transformation dimensions..."
-                className="w-full rounded-xl border border-white/10 bg-[#0B0C10] px-3.5 py-2.5 text-sm text-white placeholder:text-gray-500 focus:border-violet-500 focus:outline-none"
+                className={`w-full rounded-xl border bg-[#0B0C10] px-3.5 py-2.5 text-sm text-white placeholder:text-gray-400 focus:outline-none ${
+                  fieldErrors.requirements
+                    ? "border-rose-500 focus:border-rose-400"
+                    : "border-white/10 focus:border-violet-500"
+                }`}
+              />
+              {fieldErrors.requirements && (
+                <p id="hire-req-err" className="mt-1 text-[11px] text-rose-300">
+                  {fieldErrors.requirements}
+                </p>
+              )}
+            </div>
+
+            <div className="hidden" aria-hidden="true">
+              <label htmlFor="hire-org-url">Organization Website</label>
+              <input
+                id="hire-org-url"
+                name="organizationUrl"
+                type="text"
+                tabIndex={-1}
+                autoComplete="off"
+                value={organizationUrl}
+                onChange={(e) => setOrganizationUrl(e.target.value)}
               />
             </div>
+
+            <TurnstileWidget onToken={setCaptchaToken} resetSignal={captchaReset} />
+
+            <p className="text-[11px] text-gray-400">
+              By submitting this request, you agree to our{" "}
+              <Link href="/privacy" className="text-violet-300 hover:underline">
+                Privacy Policy
+              </Link>{" "}
+              and{" "}
+              <Link href="/terms" className="text-violet-300 hover:underline">
+                Terms of Service
+              </Link>
+              .
+            </p>
 
             <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 sm:gap-3 pt-2">
               <Button

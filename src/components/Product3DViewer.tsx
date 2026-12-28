@@ -319,7 +319,7 @@ export function Product3DViewer({
       >
         {imgFailed || !url ? (
           <div className="flex flex-col items-center gap-2 text-xs text-gray-400">
-            <ImageOff className="w-7 h-7 text-gray-500" aria-hidden="true" />
+            <ImageOff className="w-7 h-7 text-gray-400" aria-hidden="true" />
             <span>3D preview image unavailable</span>
           </div>
         ) : (

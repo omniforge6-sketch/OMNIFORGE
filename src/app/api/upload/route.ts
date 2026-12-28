@@ -1,44 +1,57 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireRole } from "@/lib/firebase/admin";
 import { isCloudinaryConfigured, uploadBufferToCloudinary } from "@/lib/cloudinary";
+import {
+  buildPrivateMediaPreviewPath,
+  createPrivateMediaUploadGrant,
+  isPrivateMediaFolder,
+} from "@/lib/private-media";
+import { buildBackpressureResponse, checkRateLimit } from "@/lib/rate-limit";
+import {
+  BackpressureOverloadError,
+  withBackpressureLimit,
+} from "@/lib/resilience";
+import {
+  attachObservabilityHeaders,
+  getRequestId,
+  safeApiError,
+} from "@/lib/server-logger";
+import { validateUploadedMediaFile } from "@/lib/validation";
 
 const ALLOWED_FOLDERS = new Set([
   "projects",
   "services",
   "products",
+  "products-3d",
   "deliverables",
   "messages",
   "hero",
   "logos",
+  "social-icons",
+  "updates",
   "uploads",
   "misc",
 ]);
 
-const BLOCKED_EXTENSIONS = new Set([
-  ".html",
-  ".htm",
-  ".svg",
-  ".js",
-  ".mjs",
-  ".cjs",
-  ".exe",
-  ".bat",
-  ".cmd",
-  ".sh",
-  ".php",
-]);
-
 export async function POST(req: NextRequest) {
+  const startedAtMs = Date.now();
+  const requestId = getRequestId(req);
+
   const authResult = await requireRole(req, ["admin", "member", "client"]);
   if (authResult.errorResponse) return authResult.errorResponse;
   const { user } = authResult;
 
+  const rateLimit = await checkRateLimit({
+    bucket: "upload_user",
+    identifier: user.uid,
+    limit: 25,
+    windowMs: 10 * 60 * 1000,
+  });
+  if (!rateLimit.allowed) return rateLimit.response;
+
   if (!isCloudinaryConfigured()) {
     return NextResponse.json(
-      {
-        error:
-          "Cloudinary is not configured. Add NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET to .env.local.",
-      },
+      { error: "Media upload service is not configured." },
       { status: 503 }
     );
   }
@@ -72,54 +85,74 @@ export async function POST(req: NextRequest) {
     }
 
     const maxBytes = user.role === "client" ? 25 * 1024 * 1024 : 60 * 1024 * 1024;
-    if (file.size > maxBytes) {
+    if (file.size <= 0 || file.size > maxBytes) {
       return NextResponse.json(
-        { error: `File exceeds maximum size limit (${Math.round(maxBytes / (1024 * 1024))} MB).` },
+        {
+          error: `File size must be between 1 byte and ${Math.round(
+            maxBytes / (1024 * 1024)
+          )} MB.`,
+        },
         { status: 413 }
-      );
-    }
-
-    const lowerName = file.name.toLowerCase();
-    const dotIdx = lowerName.lastIndexOf(".");
-    const ext = dotIdx >= 0 ? lowerName.slice(dotIdx) : "";
-    if (BLOCKED_EXTENSIONS.has(ext) || file.type === "text/html" || file.type === "image/svg+xml") {
-      return NextResponse.json(
-        { error: "Executable or scriptable file types (.html, .svg, scripts) are not permitted." },
-        { status: 400 }
       );
     }
 
     const arrayBuffer = await file.arrayBuffer();
     const buffer = Buffer.from(arrayBuffer);
-    const is3dModel =
-      lowerName.endsWith(".glb") ||
-      lowerName.endsWith(".gltf") ||
-      lowerName.endsWith(".obj") ||
-      lowerName.endsWith(".usdz") ||
-      lowerName.endsWith(".fbx") ||
-      file.type.startsWith("model/");
 
-    const resourceType = is3dModel
-      ? "raw"
-      : file.type.startsWith("video/")
-        ? "video"
-        : file.type.startsWith("image/")
-          ? "image"
-          : "auto";
-
-    const result = await uploadBufferToCloudinary(buffer, {
-      folder,
-      resourceType,
+    const verification = validateUploadedMediaFile({
+      buffer,
+      fileName: file.name,
+      mimeType: file.type,
+      allowModels: user.role === "admin" || user.role === "member",
     });
 
-    return NextResponse.json({
-      ok: true,
-      url: result.url,
-      publicId: result.publicId,
-      resourceType: result.resourceType,
-    });
+    if (!verification.ok) {
+      return NextResponse.json({ error: verification.error }, { status: 400 });
+    }
+
+    const result = await withBackpressureLimit("cloudinary-upload", 6, () =>
+      uploadBufferToCloudinary(buffer, {
+        folder,
+        resourceType: verification.resourceType,
+      })
+    );
+
+    const responseUrl =
+      result.deliveryType === "authenticated" || isPrivateMediaFolder(folder)
+        ? buildPrivateMediaPreviewPath(
+            result.publicId,
+            result.resourceType,
+            createPrivateMediaUploadGrant({
+              uid: user.uid,
+              folder: result.publicId.split("/").slice(0, 2).join("/"),
+            })
+          )
+        : result.url;
+
+    return attachObservabilityHeaders(
+      NextResponse.json({
+        ok: true,
+        url: responseUrl,
+        publicId: result.publicId,
+        resourceType: result.resourceType,
+        deliveryType: result.deliveryType,
+      }),
+      startedAtMs,
+      requestId
+    );
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Cloudinary upload failed.";
-    return NextResponse.json({ error: message }, { status: 500 });
+    if (err instanceof BackpressureOverloadError) {
+      return attachObservabilityHeaders(
+        buildBackpressureResponse(err),
+        startedAtMs,
+        requestId
+      );
+    }
+    return safeApiError(err, "Media upload failed.", {
+      route: "/api/upload",
+      req,
+      requestId,
+      actorUid: user.uid,
+    });
   }
 }

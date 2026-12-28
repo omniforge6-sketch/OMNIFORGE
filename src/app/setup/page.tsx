@@ -18,6 +18,7 @@ interface SystemStatusState {
   cloudinaryConfigured: boolean;
   mailerConfigured: boolean;
   hasAdmins: boolean;
+  requiresSetupToken?: boolean;
 }
 
 export default function SetupPage() {
@@ -26,6 +27,7 @@ export default function SetupPage() {
   const [status, setStatus] = useState<SystemStatusState | null>(null);
   const [loading, setLoading] = useState(true);
   const [seedStarter, setSeedStarter] = useState(true);
+  const [setupToken, setSetupToken] = useState("");
   const [claiming, setClaiming] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -77,7 +79,11 @@ export default function SetupPage() {
       const res = await fetch("/api/setup/status", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ idToken, seedStarter }),
+        body: JSON.stringify({
+          idToken,
+          seedStarter,
+          ...(setupToken.trim() ? { setupToken: setupToken.trim() } : {}),
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -256,6 +262,25 @@ export default function SetupPage() {
                     Also write editable starter services (IoT, Web Dev, Video Editing,
                     Room Decoration) & sample showcase into Firestore
                   </label>
+
+                  {status.requiresSetupToken && (
+                    <div>
+                      <label
+                        htmlFor="setup-token-input"
+                        className="block text-xs text-gray-300 mb-1"
+                      >
+                        Setup Authorization Token *
+                      </label>
+                      <input
+                        id="setup-token-input"
+                        type="password"
+                        value={setupToken}
+                        onChange={(e) => setSetupToken(e.target.value)}
+                        placeholder="Enter configured SETUP_TOKEN"
+                        className="w-full max-w-sm rounded-xl border border-white/10 bg-[#0B0C10] px-3.5 py-2 text-xs text-white focus:border-violet-500 focus:outline-none"
+                      />
+                    </div>
+                  )}
 
                   {user ? (
                     <div className="flex flex-wrap items-center justify-between gap-3 pt-1">

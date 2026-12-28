@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { AutoResizeImage } from "@/components/AutoResizeImage";
 import { CloudinaryUploadButton } from "@/components/CloudinaryUploadButton";
 import { AVAILABLE_SERVICE_ICONS, ServiceIcon } from "@/components/ServiceIcon";
+import { useToast } from "@/context/ToastContext";
 import { isImageMediaUrl } from "@/lib/image-resize";
 import { authFetch } from "@/lib/api-client";
 import type {
@@ -65,6 +66,7 @@ export function AdminServicesManager({
   onRefresh,
   onNotifyForService,
 }: AdminServicesManagerProps) {
+  const toast = useToast();
   const formRef = useRef<HTMLFormElement>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
@@ -76,6 +78,7 @@ export function AdminServicesManager({
   const [launchNotice, setLaunchNotice] = useState("");
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [approvingId, setApprovingId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [selectedCategoryTab, setSelectedCategoryTab] = useState<string>("All");
   const [newCategoryName, setNewCategoryName] = useState("");
@@ -274,6 +277,49 @@ export function AdminServicesManager({
       setError(err instanceof Error ? err.message : "Failed to delete service.");
     } finally {
       setDeletingId(null);
+    }
+  }
+
+  async function handleQuickApprove(svc: ServiceItem) {
+    setApprovingId(svc.id);
+    setError("");
+    setLaunchNotice("");
+    try {
+      const res = await authFetch(`/api/services/${svc.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ approvalAction: "approve" }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to approve service.");
+      }
+      setLaunchNotice(`Approved "${svc.title}" and published live.`);
+      toast.success(
+        `Service "${svc.title}" is now live`,
+        undefined,
+        {
+          label: "Undo (Unpublish)",
+          onClick: async () => {
+            const revertRes = await authFetch(`/api/services/${svc.id}`, {
+              method: "PATCH",
+              body: JSON.stringify({ published: false }),
+            });
+            const revertData = await revertRes.json().catch(() => ({}));
+            if (!revertRes.ok) {
+              throw new Error(revertData.error || "Unable to unpublish service.");
+            }
+            await onRefresh();
+            toast.info("Service hidden from public showcase");
+          },
+        }
+      );
+      await onRefresh();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Failed to approve service.";
+      setError(msg);
+      toast.error("Approval failed", msg);
+    } finally {
+      setApprovingId(null);
     }
   }
 
@@ -818,13 +864,9 @@ export function AdminServicesManager({
                             <Button
                               variant="success"
                               size="xs"
-                              onClick={async () => {
-                                await authFetch(`/api/services/${svc.id}`, {
-                                  method: "PATCH",
-                                  body: JSON.stringify({ approvalAction: "approve" }),
-                                });
-                                await onRefresh();
-                              }}
+                              loading={approvingId === svc.id}
+                              disabled={approvingId === svc.id || deletingId === svc.id}
+                              onClick={() => void handleQuickApprove(svc)}
                               title="Approve and publish live to website"
                             >
                               <CheckCircle2 className="w-3 h-3" aria-hidden="true" />

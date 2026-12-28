@@ -11,7 +11,9 @@ import {
   Maximize2,
   MessageSquarePlus,
   Play,
+  Search,
   Star,
+  X,
 } from "lucide-react";
 import { AutoResizeImage } from "@/components/AutoResizeImage";
 import { ModalDialog } from "@/components/ModalDialog";
@@ -20,6 +22,7 @@ import SpotlightCard from "@/components/react-bits/SpotlightCard";
 import { useAuth } from "@/context/AuthContext";
 import { useImageLightbox } from "@/context/ImageLightboxContext";
 import { getAutoResizedImageUrl, isImageMediaUrl } from "@/lib/image-resize";
+import { useDebouncedValue } from "@/lib/use-debounce";
 import type { FeedbackItem, ProjectItem, ServiceItem } from "@/types/domain";
 
 interface PortfolioShowcaseProps {
@@ -40,9 +43,12 @@ export function PortfolioShowcase({
   const { user } = useAuth();
   const { openGallery } = useImageLightbox();
   const [selectedCategory, setSelectedCategory] = useState("All");
+  const [searchQuery, setSearchQuery] = useState("");
+  const debouncedQuery = useDebouncedValue(searchQuery, 200);
   const [activeProject, setActiveProject] = useState<ProjectItem | null>(null);
   const [activeMediaIndex, setActiveMediaIndex] = useState(0);
   const [brokenMediaUrls, setBrokenMediaUrls] = useState<Record<string, boolean>>({});
+  const [brokenLogoUrls, setBrokenLogoUrls] = useState<Record<string, boolean>>({});
 
   const categories = useMemo(() => {
     const set = new Set<string>(["All"]);
@@ -56,11 +62,22 @@ export function PortfolioShowcase({
   }, [projects, services]);
 
   const filteredProjects = useMemo(() => {
-    if (selectedCategory === "All") return projects;
-    return projects.filter(
-      (p) => (p.category || "").toLowerCase() === selectedCategory.toLowerCase()
-    );
-  }, [projects, selectedCategory]);
+    const q = debouncedQuery.trim().toLowerCase();
+    return projects.filter((p) => {
+      const catMatch =
+        selectedCategory === "All" ||
+        (p.category || "").toLowerCase() === selectedCategory.toLowerCase();
+      if (!catMatch) return false;
+      if (!q) return true;
+      return (
+        (p.title || "").toLowerCase().includes(q) ||
+        (p.summary || "").toLowerCase().includes(q) ||
+        (p.category || "").toLowerCase().includes(q) ||
+        (p.clientName || "").toLowerCase().includes(q) ||
+        (p.tags || []).some((t) => t.toLowerCase().includes(q))
+      );
+    });
+  }, [projects, selectedCategory, debouncedQuery]);
 
   function getProjectFeedback(projectId: string) {
     return feedback.filter((f) => f.projectId === projectId);
@@ -96,26 +113,54 @@ export function PortfolioShowcase({
           )}
         </div>
 
-        {/* Category Filter Pills */}
-        <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar sm:flex-wrap -mx-3 px-3 sm:mx-0 sm:px-0 pb-1 mb-4 sm:mb-8">
-          {categories.map((category) => {
-            const active = selectedCategory === category;
-            return (
-              <button
-                key={category}
-                type="button"
-                aria-pressed={active}
-                onClick={() => setSelectedCategory(category)}
-                className={`shrink-0 min-h-[38px] px-3 py-1.5 sm:px-4 sm:py-2 rounded-full text-[11px] sm:text-xs font-semibold border transition cursor-pointer ${
-                  active
-                    ? "border-violet-500 bg-violet-600 text-white shadow-[0_0_20px_rgba(124,58,237,0.35)]"
-                    : "border-white/10 bg-[#11131A] text-gray-400 hover:text-white hover:border-white/25"
-                }`}
-              >
-                {category}
-              </button>
-            );
-          })}
+        {/* Category Filter Pills + Debounced Search */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-4 mb-4 sm:mb-8">
+          <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar sm:flex-wrap -mx-3 px-3 sm:mx-0 sm:px-0 pb-1">
+            {categories.map((category) => {
+              const active = selectedCategory === category;
+              return (
+                <button
+                  key={category}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setSelectedCategory(category)}
+                  className={`shrink-0 min-h-[38px] px-3 py-1.5 sm:px-4 sm:py-2 rounded-full text-[11px] sm:text-xs font-semibold border transition cursor-pointer ${
+                    active
+                      ? "border-violet-500 bg-violet-600 text-white shadow-[0_0_20px_rgba(124,58,237,0.35)]"
+                      : "border-white/10 bg-[#11131A] text-gray-300 hover:text-white hover:border-white/25"
+                  }`}
+                >
+                  {category}
+                </button>
+              );
+            })}
+          </div>
+          {projects.length > 0 && (
+            <div className="relative w-full sm:w-64 shrink-0">
+              <Search
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400"
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                aria-label="Search projects"
+                placeholder="Search projects, tags, clients..."
+                className="w-full rounded-xl border border-white/10 bg-[#11131A] pl-8 pr-8 py-2 text-xs text-white placeholder:text-gray-400 focus:border-violet-500 focus:outline-none"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  aria-label="Clear project search"
+                  onClick={() => setSearchQuery("")}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
         {filteredProjects.length === 0 ? (
@@ -124,12 +169,29 @@ export function PortfolioShowcase({
             <h3 className="font-display text-base sm:text-xl font-semibold text-white">
               {projects.length === 0
                 ? "Featured Projects Coming Soon"
-                : `No Projects in "${selectedCategory}" Yet`}
+                : debouncedQuery.trim()
+                  ? `No Projects Matching "${debouncedQuery.trim()}"`
+                  : `No Projects in "${selectedCategory}" Yet`}
             </h3>
             <p className="text-xs sm:text-sm text-gray-400 max-w-md mx-auto">
-              New case studies across smart devices, websites, video production, and
-              interior spaces are added regularly.
+              {projects.length === 0
+                ? "New case studies across smart devices, websites, video production, and interior spaces are added regularly."
+                : "Try clearing the search query or selecting a different project category."}
             </p>
+            {(selectedCategory !== "All" || searchQuery.trim()) && (
+              <div className="pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedCategory("All");
+                    setSearchQuery("");
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.05] hover:bg-white/[0.1] px-4 py-2 text-xs font-medium text-white cursor-pointer"
+                >
+                  Reset Filters
+                </button>
+              </div>
+            )}
           </div>
         ) : (
           <div className="grid grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-6">
@@ -221,7 +283,7 @@ export function PortfolioShowcase({
                         )}
                       </button>
 
-                      <span className="pointer-events-none absolute left-2 top-2 sm:left-3 sm:top-3 rounded-full bg-[#0B0C10]/85 backdrop-blur-md border border-white/10 px-2 py-0.5 sm:px-3 sm:py-1 text-[9px] sm:text-[11px] font-medium text-violet-300 truncate max-w-[100px] sm:max-w-none">
+                      <span className="pointer-events-none absolute left-2 top-2 sm:left-3 sm:top-3 rounded-full bg-[#0B0C10]/85 backdrop-blur-md border border-white/10 px-2 py-0.5 sm:px-3 sm:py-1 text-[9px] sm:text-[11px] font-medium text-violet-300 truncate max-w-[calc(100%-3.5rem)] sm:max-w-[65%]">
                         {project.category}
                       </span>
 
@@ -250,15 +312,22 @@ export function PortfolioShowcase({
                       <div className="w-full p-2.5 sm:p-6 space-y-1.5 sm:space-y-3">
                         <div className="flex items-center justify-between gap-1.5 sm:gap-2">
                           <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-                            {project.clientLogoUrl && (
-                              <img
-                                src={project.clientLogoUrl}
-                                alt={project.clientName || "Client logo"}
-                                loading="lazy"
-                                decoding="async"
-                                className="w-4 h-4 sm:w-6 sm:h-6 rounded object-contain bg-white/5 p-0.5 shrink-0"
-                              />
-                            )}
+                            {project.clientLogoUrl &&
+                              !brokenLogoUrls[project.clientLogoUrl] && (
+                                <img
+                                  src={project.clientLogoUrl}
+                                  alt={project.clientName || "Client logo"}
+                                  loading="lazy"
+                                  decoding="async"
+                                  onError={() =>
+                                    setBrokenLogoUrls((prev) => ({
+                                      ...prev,
+                                      [project.clientLogoUrl]: true,
+                                    }))
+                                  }
+                                  className="w-4 h-4 sm:w-6 sm:h-6 rounded object-contain bg-white/5 p-0.5 shrink-0"
+                                />
+                              )}
                             <span className="text-[10px] sm:text-xs text-gray-400 truncate">
                               {project.clientName || "Case Study"}
                             </span>
@@ -327,14 +396,21 @@ export function PortfolioShowcase({
                   </span>
                   {activeProject.clientName && (
                     <span className="inline-flex items-center gap-2 text-xs text-gray-300">
-                      {activeProject.clientLogoUrl && (
-                        <img
-                          src={activeProject.clientLogoUrl}
-                          alt={activeProject.clientName}
-                          decoding="async"
-                          className="w-5 h-5 rounded object-contain"
-                        />
-                      )}
+                      {activeProject.clientLogoUrl &&
+                        !brokenLogoUrls[activeProject.clientLogoUrl] && (
+                          <img
+                            src={activeProject.clientLogoUrl}
+                            alt={activeProject.clientName}
+                            decoding="async"
+                            onError={() =>
+                              setBrokenLogoUrls((prev) => ({
+                                ...prev,
+                                [activeProject.clientLogoUrl]: true,
+                              }))
+                            }
+                            className="w-5 h-5 rounded object-contain"
+                          />
+                        )}
                       Client: {activeProject.clientName}
                     </span>
                   )}
@@ -432,9 +508,9 @@ export function PortfolioShowcase({
                   </p>
                   {activeProject.tags?.length > 0 && (
                     <div className="flex flex-wrap gap-2">
-                      {activeProject.tags.map((tag) => (
+                      {activeProject.tags.map((tag, tagIdx) => (
                         <span
-                          key={tag}
+                          key={`${tag}-${tagIdx}`}
                           className="text-xs px-2.5 py-1 rounded-lg border border-white/10 bg-[#0B0C10] text-gray-300"
                         >
                           {tag}
@@ -504,17 +580,32 @@ export function PortfolioShowcase({
 
               <div className="pt-4 border-t border-white/[0.08] flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center justify-between gap-3">
                 <div className="flex flex-wrap gap-3">
-                  {activeProject.liveUrl && (
-                    <a
-                      href={activeProject.liveUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl border border-white/15 text-xs font-medium text-gray-200 hover:bg-white/[0.06] transition"
-                    >
-                      View Live Deployment
-                      <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-                    </a>
-                  )}
+                  {(() => {
+                    const safeLiveUrl = (() => {
+                      if (!activeProject.liveUrl) return null;
+                      try {
+                        const parsed = new URL(activeProject.liveUrl);
+                        return parsed.protocol === "http:" ||
+                          parsed.protocol === "https:"
+                          ? parsed.toString()
+                          : null;
+                      } catch {
+                        return null;
+                      }
+                    })();
+                    if (!safeLiveUrl) return null;
+                    return (
+                      <a
+                        href={safeLiveUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl border border-white/15 text-xs font-medium text-gray-200 hover:bg-white/[0.06] transition"
+                      >
+                        View Live Deployment
+                        <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                      </a>
+                    );
+                  })()}
                 </div>
                 <Button
                   variant="primary"

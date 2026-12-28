@@ -6,6 +6,23 @@ import {
   requireRole,
 } from "@/lib/firebase/admin";
 import {
+  claimIdempotencyKey,
+  completeIdempotencyKey,
+  readIdempotencyKey,
+  releaseIdempotencyKey,
+} from "@/lib/idempotency";
+import {
+  normalizeStoredMediaUrl,
+  PRIVATE_MEDIA_ROUTE_PREFIX,
+} from "@/lib/private-media";
+import { checkRateLimit } from "@/lib/rate-limit";
+import {
+  attachObservabilityHeaders,
+  getRequestId,
+  safeApiError,
+} from "@/lib/server-logger";
+import {
+  clampString,
   isValidEmailAddress,
   isValidFirestoreId,
   parseBoundedLimit,
@@ -19,21 +36,33 @@ import type {
   ProjectItem,
 } from "@/types/domain";
 
+const VALID_DELIVERABLE_STATUSES = new Set([
+  "pending_verification",
+  "verified",
+  "revision_requested",
+  "sent_to_client",
+]);
+
 function parseArtifacts(raw: unknown): DeliverableArtifact[] {
   if (!Array.isArray(raw)) return [];
   return raw
     .filter((item) => Boolean(item && typeof item === "object" && (item as DeliverableArtifact).url))
+    .slice(0, 20)
     .map((item) => {
       const a = item as DeliverableArtifact;
-      const safeUrl = sanitizeHttpUrl(String(a.url || ""));
+      const rawUrl = String(a.url || "").trim();
+      const safeUrl = rawUrl.startsWith(`${PRIVATE_MEDIA_ROUTE_PREFIX}?`)
+        ? normalizeStoredMediaUrl(rawUrl)
+        : sanitizeHttpUrl(rawUrl);
       if (!safeUrl) return null;
       const type: DeliverableArtifact["type"] =
         a.type === "video" || a.type === "link" || a.type === "file"
           ? a.type
           : "image";
+      const label = clampString(a.label, 120);
       return {
         url: safeUrl,
-        ...(a.label ? { label: String(a.label).trim() } : {}),
+        ...(label ? { label } : {}),
         type,
       };
     })
@@ -41,13 +70,19 @@ function parseArtifacts(raw: unknown): DeliverableArtifact[] {
 }
 
 export async function GET(req: NextRequest) {
+  const startedAt = Date.now();
+  const reqId = getRequestId(req);
   const authResult = await requireRole(req, ["admin", "member", "client"]);
   if (authResult.errorResponse) return authResult.errorResponse;
 
   const { user } = authResult;
   const db = getAdminDb();
   if (!db) {
-    return NextResponse.json({ error: "Database unavailable." }, { status: 503 });
+    return attachObservabilityHeaders(
+      NextResponse.json({ error: "Database unavailable." }, { status: 503 }),
+      startedAt,
+      reqId
+    );
   }
 
   try {
@@ -56,7 +91,14 @@ export async function GET(req: NextRequest) {
       50,
       100
     );
-    const statusFilter = req.nextUrl.searchParams.get("status");
+    const statusFilter = String(req.nextUrl.searchParams.get("status") || "").trim();
+    if (statusFilter && !VALID_DELIVERABLE_STATUSES.has(statusFilter)) {
+      return attachObservabilityHeaders(
+        NextResponse.json({ error: "Invalid deliverable status filter." }, { status: 400 }),
+        startedAt,
+        reqId
+      );
+    }
 
     let deliverables: DeliverableSubmission[] = [];
     if (user.role === "admin") {
@@ -85,15 +127,17 @@ export async function GET(req: NextRequest) {
         .sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""))
         .slice(0, maxDocs);
     } else if (user.role === "member") {
+      const assignedBase = db
+        .collection("deliverables")
+        .where("assignedMemberEmails", "array-contains", user.email);
       const bySubmitterBase = db
         .collection("deliverables")
         .where("submittedByEmail", "==", user.email);
       const [assignedSnap, bySubmitterSnap] = await Promise.all([
-        db
-          .collection("deliverables")
-          .where("assignedMemberEmails", "array-contains", user.email)
-          .limit(Math.max(maxDocs, 150))
-          .get(),
+        getQueryWithIndexFallback(
+          assignedBase.orderBy("createdAt", "desc").limit(maxDocs),
+          assignedBase.limit(Math.max(maxDocs, 150))
+        ),
         getQueryWithIndexFallback(
           bySubmitterBase.orderBy("createdAt", "desc").limit(maxDocs),
           bySubmitterBase.limit(Math.max(maxDocs, 150))
@@ -127,148 +171,229 @@ export async function GET(req: NextRequest) {
         .slice(0, maxDocs);
     }
 
-    return NextResponse.json({ deliverables });
+    return attachObservabilityHeaders(
+      NextResponse.json({ deliverables }),
+      startedAt,
+      reqId
+    );
   } catch (err) {
-    const message =
-      err instanceof Error ? err.message : "Failed to load deliverables.";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return safeApiError(err, "Failed to load deliverables.", {
+      route: "/api/deliverables:GET",
+      req,
+      actorUid: user.uid,
+      requestId: reqId,
+    });
   }
 }
 
 export async function POST(req: NextRequest) {
+  const startedAt = Date.now();
+  const reqId = getRequestId(req);
   const authResult = await requireRole(req, ["admin", "member"]);
   if (authResult.errorResponse) return authResult.errorResponse;
 
   const { user } = authResult;
   const db = getAdminDb();
   if (!db) {
-    return NextResponse.json({ error: "Database unavailable." }, { status: 503 });
+    return attachObservabilityHeaders(
+      NextResponse.json({ error: "Database unavailable." }, { status: 503 }),
+      startedAt,
+      reqId
+    );
+  }
+
+  const rl = await checkRateLimit({
+    bucket: "deliverables-create",
+    identifier: user.uid,
+    limit: 20,
+    windowMs: 5 * 60_000,
+  });
+  if (!rl.allowed) {
+    return attachObservabilityHeaders(rl.response, startedAt, reqId);
   }
 
   const parsed = await parseJsonObject(req);
   if (parsed.errorResponse) return parsed.errorResponse;
   const body = parsed.data;
 
+  const claim = await claimIdempotencyKey({
+    scope: `deliverables:create:${user.uid}`,
+    key: readIdempotencyKey(req),
+  });
+  if (!claim.proceed) {
+    return attachObservabilityHeaders(claim.replayResponse, startedAt, reqId);
+  }
+  const idemDocId = claim.docId;
+
   try {
     const rawTargetType = String(body.targetType || "").trim();
     if (rawTargetType !== "project" && rawTargetType !== "lead") {
-      return NextResponse.json(
-        { error: "targetType must be either 'lead' or 'project'." },
-        { status: 400 }
+      await releaseIdempotencyKey(idemDocId);
+      return attachObservabilityHeaders(
+        NextResponse.json(
+          { error: "targetType must be either 'lead' or 'project'." },
+          { status: 400 }
+        ),
+        startedAt,
+        reqId
       );
     }
     const targetType = rawTargetType;
     const targetId = String(body.targetId || "").trim();
-    const summary = String(body.summary || "").trim();
+    const summary = clampString(body.summary, 4000);
     const rawLiveUrl = String(body.liveUrl || "").trim();
     const liveUrl = rawLiveUrl ? sanitizeHttpUrl(rawLiveUrl) : "";
 
     if (rawLiveUrl && !liveUrl) {
-      return NextResponse.json(
-        { error: "Live output URL must be a valid http(s) URL." },
-        { status: 400 }
+      await releaseIdempotencyKey(idemDocId);
+      return attachObservabilityHeaders(
+        NextResponse.json(
+          { error: "Live output URL must be a valid http(s) URL." },
+          { status: 400 }
+        ),
+        startedAt,
+        reqId
       );
     }
 
     const artifactUrls = parseArtifacts(body.artifactUrls);
 
     if (!isValidFirestoreId(targetId) || !summary) {
-      return NextResponse.json(
-        { error: "Valid target task/project and output summary are required." },
-        { status: 400 }
+      await releaseIdempotencyKey(idemDocId);
+      return attachObservabilityHeaders(
+        NextResponse.json(
+          { error: "Valid target task/project and output summary are required." },
+          { status: 400 }
+        ),
+        startedAt,
+        reqId
       );
     }
 
     const colName = targetType === "project" ? "projects" : "leads";
-    const targetSnap = await db.collection(colName).doc(targetId).get();
-    if (!targetSnap.exists) {
-      return NextResponse.json(
-        { error: `Referenced ${targetType} was not found.` },
-        { status: 404 }
+    const targetRef = db.collection(colName).doc(targetId);
+
+    const txOutcome = await db.runTransaction(async (tx) => {
+      const targetSnap = await tx.get(targetRef);
+      if (!targetSnap.exists) {
+        return { kind: "not_found" as const };
+      }
+
+      const targetData = targetSnap.data() as Partial<LeadItem & ProjectItem>;
+      const assignedMembers = Array.isArray(targetData.assignedMemberEmails)
+        ? targetData.assignedMemberEmails.map(normalizeEmail).filter(Boolean)
+        : [];
+
+      if (user.role === "member" && !assignedMembers.includes(user.email)) {
+        return { kind: "forbidden" as const };
+      }
+
+      // Leads carry authoritative clientEmail; only Admin may specify override email for project deliverables
+      const requestedClientEmail =
+        user.role === "admin" && isValidEmailAddress(String(body.clientEmail || ""))
+          ? normalizeEmail(String(body.clientEmail))
+          : "";
+      const clientEmail =
+        targetType === "lead"
+          ? normalizeEmail(String(targetData.clientEmail || ""))
+          : requestedClientEmail || normalizeEmail(String(targetData.clientEmail || ""));
+
+      const clientName = clampString(targetData.clientName, 120);
+      const targetTitle = clampString(
+        targetType === "project"
+          ? String(targetData.title || targetId)
+          : targetData.referenceProjectTitle ||
+              targetData.serviceTitles?.join(", ") ||
+              `${clientName || "Client"} Request`,
+        160
       );
-    }
 
-    const targetData = targetSnap.data() as Partial<LeadItem & ProjectItem>;
-    const assignedMembers = Array.isArray(targetData.assignedMemberEmails)
-      ? targetData.assignedMemberEmails.map(normalizeEmail).filter(Boolean)
-      : [];
+      const now = new Date().toISOString();
+      const ref = db.collection("deliverables").doc();
 
-    if (user.role === "member" && !assignedMembers.includes(user.email)) {
-      return NextResponse.json(
-        { error: "Members can only submit outputs for assigned tasks or projects." },
-        { status: 403 }
-      );
-    }
+      const submission: DeliverableSubmission = {
+        id: ref.id,
+        targetType,
+        targetId,
+        targetTitle,
+        clientEmail,
+        clientName,
+        assignedMemberEmails: assignedMembers,
+        submittedByEmail: user.email,
+        submittedByName: user.displayName,
+        submittedByRole: user.role,
+        summary,
+        artifactUrls,
+        ...(liveUrl ? { liveUrl } : {}),
+        status: "pending_verification",
+        createdAt: now,
+        updatedAt: now,
+      };
 
-    // Leads carry authoritative clientEmail; only Admin may specify override email for project deliverables
-    const requestedClientEmail =
-      user.role === "admin" && isValidEmailAddress(String(body.clientEmail || ""))
-        ? normalizeEmail(String(body.clientEmail))
-        : "";
-    const clientEmail =
-      targetType === "lead"
-        ? normalizeEmail(String(targetData.clientEmail || ""))
-        : requestedClientEmail || normalizeEmail(String(targetData.clientEmail || ""));
+      const msgRef = db.collection("project_messages").doc();
+      tx.set(ref, submission);
+      tx.set(msgRef, {
+        id: msgRef.id,
+        threadId: `${targetType}:${targetId}`,
+        targetType,
+        targetId,
+        targetTitle,
+        clientEmail,
+        assignedAdminEmails: Array.isArray(targetData.assignedAdminEmails)
+          ? targetData.assignedAdminEmails.map(normalizeEmail).filter(Boolean)
+          : [],
+        assignedMemberEmails: assignedMembers,
+        senderUid: user.uid,
+        senderEmail: user.email,
+        senderName: user.displayName,
+        senderRole: user.role,
+        kind: "system",
+        text: `${user.displayName} submitted a deliverable for Admin verification: "${summary.slice(0, 140)}"`,
+        deliverableId: ref.id,
+        createdAt: now,
+      });
 
-    const clientName = String(targetData.clientName || "").trim();
-    const targetTitle =
-      targetType === "project"
-        ? String(targetData.title || targetId)
-        : targetData.referenceProjectTitle ||
-          targetData.serviceTitles?.join(", ") ||
-          `${clientName || "Client"} Request`;
-
-    const now = new Date().toISOString();
-    const ref = db.collection("deliverables").doc();
-
-    const submission: DeliverableSubmission = {
-      id: ref.id,
-      targetType,
-      targetId,
-      targetTitle,
-      clientEmail,
-      clientName,
-      assignedMemberEmails: assignedMembers,
-      submittedByEmail: user.email,
-      submittedByName: user.displayName,
-      submittedByRole: user.role,
-      summary,
-      artifactUrls,
-      ...(liveUrl ? { liveUrl } : {}),
-      status: "pending_verification",
-      createdAt: now,
-      updatedAt: now,
-    };
-
-    await ref.set(submission);
-
-    // Notify Admins in the project message thread cleanly
-    const msgRef = db.collection("project_messages").doc();
-    await msgRef.set({
-      id: msgRef.id,
-      threadId: `${targetType}:${targetId}`,
-      targetType,
-      targetId,
-      targetTitle,
-      clientEmail,
-      assignedAdminEmails: Array.isArray(targetData.assignedAdminEmails)
-        ? targetData.assignedAdminEmails.map(normalizeEmail).filter(Boolean)
-        : [],
-      assignedMemberEmails: assignedMembers,
-      senderUid: user.uid,
-      senderEmail: user.email,
-      senderName: user.displayName,
-      senderRole: user.role,
-      kind: "system",
-      text: `${user.displayName} submitted a deliverable for Admin verification: "${summary.slice(0, 140)}"`,
-      deliverableId: ref.id,
-      createdAt: now,
+      return { kind: "ok" as const, submission };
     });
 
-    return NextResponse.json({ ok: true, deliverable: submission }, { status: 201 });
+    if (txOutcome.kind === "not_found") {
+      await releaseIdempotencyKey(idemDocId);
+      return attachObservabilityHeaders(
+        NextResponse.json(
+          { error: `Referenced ${targetType} was not found.` },
+          { status: 404 }
+        ),
+        startedAt,
+        reqId
+      );
+    }
+
+    if (txOutcome.kind === "forbidden") {
+      await releaseIdempotencyKey(idemDocId);
+      return attachObservabilityHeaders(
+        NextResponse.json(
+          { error: "Members can only submit outputs for assigned tasks or projects." },
+          { status: 403 }
+        ),
+        startedAt,
+        reqId
+      );
+    }
+
+    const responseBody = { ok: true, deliverable: txOutcome.submission };
+    await completeIdempotencyKey(idemDocId, 201, responseBody);
+    return attachObservabilityHeaders(
+      NextResponse.json(responseBody, { status: 201 }),
+      startedAt,
+      reqId
+    );
   } catch (err) {
-    const message =
-      err instanceof Error ? err.message : "Failed to submit deliverable.";
-    return NextResponse.json({ error: message }, { status: 500 });
+    await releaseIdempotencyKey(idemDocId);
+    return safeApiError(err, "Failed to submit deliverable.", {
+      route: "/api/deliverables:POST",
+      req,
+      actorUid: user.uid,
+      requestId: reqId,
+    });
   }
 }

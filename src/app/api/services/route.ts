@@ -12,8 +12,16 @@ import {
   notifyAdminsOfMemberSubmission,
 } from "@/lib/admin-notifications";
 import { triggerOptionalServiceLaunchNotification } from "@/lib/broadcast-service";
-import { invalidateShowcaseCache } from "@/lib/firestore-data";
+import { resolveFeatureFlags } from "@/lib/feature-flags";
+import { getSiteSettings, invalidateShowcaseCache } from "@/lib/firestore-data";
+import { checkRateLimit } from "@/lib/rate-limit";
 import {
+  attachObservabilityHeaders,
+  getRequestId,
+  safeApiError,
+} from "@/lib/server-logger";
+import {
+  clampString,
   parseBoundedLimit,
   parseJsonObject,
   parseStrictOrder,
@@ -30,12 +38,24 @@ function toSlug(text: string): string {
 }
 
 export async function GET(req: NextRequest) {
+  const startedAt = Date.now();
+  const reqId = getRequestId(req);
   if (!isFirebaseAdminConfigured()) {
-    return NextResponse.json({ services: [] });
+    return attachObservabilityHeaders(
+      NextResponse.json({ services: [] }),
+      startedAt,
+      reqId
+    );
   }
 
   const db = getAdminDb();
-  if (!db) return NextResponse.json({ services: [] });
+  if (!db) {
+    return attachObservabilityHeaders(
+      NextResponse.json({ services: [] }),
+      startedAt,
+      reqId
+    );
+  }
 
   const includeAll = req.nextUrl.searchParams.get("all") === "true";
   let requestUserRole: string | null = null;
@@ -44,10 +64,18 @@ export async function GET(req: NextRequest) {
   if (includeAll) {
     const user = await verifyAuthFromRequest(req);
     if (!user) {
-      return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+      return attachObservabilityHeaders(
+        NextResponse.json({ error: "Authentication required." }, { status: 401 }),
+        startedAt,
+        reqId
+      );
     }
     if (user.role !== "admin" && user.role !== "member") {
-      return NextResponse.json({ error: "Forbidden." }, { status: 403 });
+      return attachObservabilityHeaders(
+        NextResponse.json({ error: "Forbidden." }, { status: 403 }),
+        startedAt,
+        reqId
+      );
     }
     requestUserRole = user.role;
     requestUserEmail = user.email;
@@ -131,37 +159,76 @@ export async function GET(req: NextRequest) {
       .sort((a, b) => (a.order ?? 999) - (b.order ?? 999))
       .slice(0, maxDocs);
 
-    return NextResponse.json({ services });
+    return attachObservabilityHeaders(
+      NextResponse.json({ services }),
+      startedAt,
+      reqId
+    );
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Failed to load services.";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return safeApiError(err, "Failed to load services.", {
+      route: "/api/services:GET",
+      req,
+      requestId: reqId,
+    });
   }
 }
 
 export async function POST(req: NextRequest) {
+  const startedAt = Date.now();
+  const reqId = getRequestId(req);
   const authResult = await requireRole(req, ["admin", "member"]);
   if (authResult.errorResponse) return authResult.errorResponse;
 
   const { user } = authResult;
   const db = getAdminDb();
   if (!db) {
-    return NextResponse.json({ error: "Database unavailable." }, { status: 503 });
+    return attachObservabilityHeaders(
+      NextResponse.json({ error: "Database unavailable." }, { status: 503 }),
+      startedAt,
+      reqId
+    );
   }
+
+  const rl = await checkRateLimit({
+    bucket: "catalog-create-service",
+    identifier: user.uid,
+    limit: 20,
+    windowMs: 10 * 60_000,
+  });
+  if (!rl.allowed) return attachObservabilityHeaders(rl.response, startedAt, reqId);
 
   const parsed = await parseJsonObject(req);
   if (parsed.errorResponse) return parsed.errorResponse;
   const body = parsed.data;
 
   try {
-    const title = String(body.title || "").trim();
-    const category = String(body.category || title).trim() || title;
-    const tagline = String(body.tagline || "").trim();
-    const description = String(body.description || "").trim();
+    if (user.role === "member") {
+      const settings = await getSiteSettings();
+      const flags = resolveFeatureFlags(settings.featureFlags);
+      if (!flags.enableMemberSelfSubmissions) {
+        return attachObservabilityHeaders(
+          NextResponse.json(
+            { error: "Member catalog submissions are currently disabled by Admin." },
+            { status: 403 }
+          ),
+          startedAt,
+          reqId
+        );
+      }
+    }
+    const title = clampString(body.title, 140);
+    const category = clampString(body.category || title, 80) || title;
+    const tagline = clampString(body.tagline, 260);
+    const description = clampString(body.description, 4000);
 
     if (!title || !tagline) {
-      return NextResponse.json(
-        { error: "Service title and tagline are required." },
-        { status: 400 }
+      return attachObservabilityHeaders(
+        NextResponse.json(
+          { error: "Service title and tagline are required." },
+          { status: 400 }
+        ),
+        startedAt,
+        reqId
       );
     }
 
@@ -170,9 +237,13 @@ export async function POST(req: NextRequest) {
       ? sanitizeHttpUrl(rawMediaUrl, { allowRelative: true })
       : "";
     if (rawMediaUrl && !mediaUrl) {
-      return NextResponse.json(
-        { error: "Media URL must be a valid http(s) URL." },
-        { status: 400 }
+      return attachObservabilityHeaders(
+        NextResponse.json(
+          { error: "Media URL must be a valid http(s) URL." },
+          { status: 400 }
+        ),
+        startedAt,
+        reqId
       );
     }
 
@@ -182,7 +253,10 @@ export async function POST(req: NextRequest) {
         : "standard";
 
     const deliverables = Array.isArray(body.deliverables)
-      ? body.deliverables.map((d: unknown) => String(d).trim()).filter(Boolean)
+      ? body.deliverables
+          .slice(0, 25)
+          .map((d: unknown) => clampString(d, 160))
+          .filter(Boolean)
       : [];
 
     const now = new Date().toISOString();
@@ -197,11 +271,11 @@ export async function POST(req: NextRequest) {
       category,
       tagline,
       description: description || tagline,
-      icon: String(body.icon || "Layers").trim(),
+      icon: clampString(body.icon || "Layers", 40) || "Layers",
       bentoSpan,
       deliverables,
-      startingPrice: String(body.startingPrice || "Custom Quote").trim(),
-      turnaround: String(body.turnaround || "2–4 weeks").trim(),
+      startingPrice: clampString(body.startingPrice || "Custom Quote", 80),
+      turnaround: clampString(body.turnaround || "2–4 weeks", 80),
       mediaUrl,
       mediaType: body.mediaType === "video" ? "video" : "image",
       order: parseStrictOrder(body.order, 10),
@@ -236,14 +310,18 @@ export async function POST(req: NextRequest) {
         submittedByName: user.displayName,
       });
 
-      return NextResponse.json(
-        {
-          ok: true,
-          service,
-          pendingApproval: true,
-          adminAlert,
-        },
-        { status: 201 }
+      return attachObservabilityHeaders(
+        NextResponse.json(
+          {
+            ok: true,
+            service,
+            pendingApproval: true,
+            adminAlert,
+          },
+          { status: 201 }
+        ),
+        startedAt,
+        reqId
       );
     }
 
@@ -256,12 +334,20 @@ export async function POST(req: NextRequest) {
       user.email
     );
 
-    return NextResponse.json(
-      { ok: true, service, notificationResult },
-      { status: 201 }
+    return attachObservabilityHeaders(
+      NextResponse.json(
+        { ok: true, service, notificationResult },
+        { status: 201 }
+      ),
+      startedAt,
+      reqId
     );
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Failed to create service.";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return safeApiError(err, "Failed to create service.", {
+      route: "/api/services:POST",
+      req,
+      actorUid: user.uid,
+      requestId: reqId,
+    });
   }
 }

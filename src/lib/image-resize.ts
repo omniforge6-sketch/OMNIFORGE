@@ -24,6 +24,10 @@ export function isImageMediaUrl(
   if (trimmed.includes("res.cloudinary.com") && trimmed.includes("/image/upload/")) {
     return true;
   }
+  if (trimmed.startsWith("/api/media/private?")) {
+    if (trimmed.includes("rt=video") || trimmed.includes("rt=raw")) return false;
+    if (trimmed.includes("rt=image")) return true;
+  }
   if (trimmed.startsWith("data:image/")) return true;
   return IMAGE_EXT_REGEX.test(trimmed);
 }
@@ -63,4 +67,30 @@ export function getAutoResizedImageUrl(
   const transform =
     maxWidth > 0 ? `f_auto,q_auto,c_limit,w_${maxWidth}` : "f_auto,q_auto";
   return `${prefix}${transform}/${rest}`;
+}
+
+/**
+ * Generates responsive Cloudinary `srcSet` candidates so browsers automatically
+ * select optimal WebP/AVIF bandwidth at each viewport width without cropping.
+ */
+export function getAutoResizedSrcSet(rawUrl: string): string | undefined {
+  const url = (rawUrl || "").trim();
+  if (
+    !url ||
+    !url.includes("res.cloudinary.com/") ||
+    !url.includes("/image/upload/") ||
+    /\.svg(?:[?#].*)?$/i.test(url)
+  ) {
+    return undefined;
+  }
+
+  const widths = [480, 800, 1200, 1600];
+  const candidates = widths
+    .map((w) => {
+      const sized = getAutoResizedImageUrl(url, w);
+      return sized ? `${sized} ${w}w` : "";
+    })
+    .filter(Boolean);
+
+  return candidates.length > 0 ? candidates.join(", ") : undefined;
 }

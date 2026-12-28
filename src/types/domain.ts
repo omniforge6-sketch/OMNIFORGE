@@ -252,6 +252,16 @@ export interface SocialLinkItem {
 
 export type ThemeRadiusScale = "sharp" | "rounded" | "pill";
 
+export interface FeatureFlagsConfig {
+  enableProductsShowcase: boolean;
+  enablePortfolioShowcase: boolean;
+  enableClientFeedbackSubmission: boolean;
+  enableHireUsRequests: boolean;
+  enableMemberSelfSubmissions: boolean;
+  maintenanceBannerEnabled: boolean;
+  maintenanceBannerMessage: string;
+}
+
 export interface SiteThemeConfig {
   presetId: string;
   canvasBg: string;
@@ -280,6 +290,7 @@ export interface SiteSettings {
   socialSectionTitle?: string;
   socialLinks?: SocialLinkItem[];
   theme?: SiteThemeConfig;
+  featureFlags?: FeatureFlagsConfig;
   updatedAt: string;
 }
 

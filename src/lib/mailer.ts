@@ -1,10 +1,25 @@
-import nodemailer from "nodemailer";
+import nodemailer, { type SendMailOptions } from "nodemailer";
+import { createUnsubscribeToken } from "@/lib/marketing-optout";
+import { retryWithBackoff } from "@/lib/resilience";
 import {
   isValidEmailAddress,
   sanitizeHttpUrl,
   stripHeaderControlChars,
 } from "@/lib/validation";
 import type { LeadItem, UserRole } from "@/types/domain";
+
+async function sendMailWithRetry(
+  transporter: ReturnType<typeof nodemailer.createTransport>,
+  mailOptions: SendMailOptions,
+  options?: { maxAttempts?: number; deadlineMs?: number }
+) {
+  return retryWithBackoff(() => transporter.sendMail(mailOptions), {
+    maxAttempts: options?.maxAttempts ?? 3,
+    baseDelayMs: 300,
+    maxDelayMs: 2500,
+    deadlineMs: options?.deadlineMs ?? 9000,
+  });
+}
 
 function cleanCredential(raw?: string | null): string {
   return (raw || "").trim().replace(/^["']|["']$/g, "");
@@ -31,7 +46,36 @@ export function createGmailTransporter() {
   return nodemailer.createTransport({
     service: "gmail",
     auth: { user, pass },
+    connectionTimeout: 10000,
+    greetingTimeout: 10000,
+    socketTimeout: 15000,
   });
+}
+
+export async function verifyMailerConnection(): Promise<{
+  ok: boolean;
+  error?: string;
+}> {
+  if (!isMailerConfigured()) {
+    return { ok: false, error: "Mailer credentials not configured." };
+  }
+  const transporter = createGmailTransporter();
+  try {
+    await Promise.race([
+      transporter.verify(),
+      new Promise<never>((_, reject) => {
+        setTimeout(() => reject(new Error("SMTP verify timeout")), 5000);
+      }),
+    ]);
+    return { ok: true };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "SMTP verify failed",
+    };
+  } finally {
+    transporter.close();
+  }
 }
 
 function escapeHtml(text: string): string {
@@ -151,7 +195,7 @@ export async function sendWelcomeEmail(
   appBaseUrl?: string
 ): Promise<{ sent: boolean; error?: string }> {
   const to = recipient.email.trim().toLowerCase();
-  if (!to || !to.includes("@")) {
+  if (!isValidEmailAddress(to)) {
     return { sent: false, error: "Invalid recipient email." };
   }
 
@@ -205,7 +249,7 @@ export async function sendWelcomeEmail(
 
   const safeBrand = stripHeaderControlChars(brandName) || "OMNIFORGE";
   try {
-    await transporter.sendMail({
+    await sendMailWithRetry(transporter, {
       from: `"${safeBrand}" <${senderEmail}>`,
       to,
       subject: `Welcome to ${safeBrand} — Thank you for joining us!`,
@@ -294,7 +338,7 @@ export async function sendLeadNotificationEmail(
   const safeClient = stripHeaderControlChars(lead.clientName) || "Client";
   const safeServices = stripHeaderControlChars(servicesList) || "Inquiry";
   try {
-    await transporter.sendMail({
+    await sendMailWithRetry(transporter, {
       from: `"${safeBrand} Leads" <${senderEmail}>`,
       to: recipients.join(", "),
       replyTo: isValidEmailAddress(lead.clientEmail) ? lead.clientEmail : undefined,
@@ -364,7 +408,9 @@ export async function sendClientAnnouncementEmail(
 
   const rawPath = (options.ctaPath || "/#services").trim();
   const safeCtaPath =
-    rawPath.startsWith("/") && !rawPath.startsWith("//") ? rawPath : "/#services";
+    rawPath.startsWith("/") && !rawPath.startsWith("//") && !rawPath.startsWith("/\\")
+      ? rawPath
+      : "/#services";
   const ctaHref = `${appUrl}${safeCtaPath}`;
   const ctaLabel = (options.ctaLabel || "Explore Services →").trim();
   const badgeText = (
@@ -373,7 +419,7 @@ export async function sendClientAnnouncementEmail(
   ).trim();
   const formattedMessage = escapeHtml(options.message).replace(/\r?\n/g, "<br />");
 
-  const html = `
+  const renderHtml = (unsubscribeUrl: string) => `
     <div style="background:#0B0C10;color:#E5E7EB;font-family:Inter,Arial,sans-serif;padding:32px;border-radius:16px;border:1px solid #1F2430;max-width:640px;margin:0 auto;">
       <div style="display:inline-block;padding:6px 12px;background:#7C3AED22;border:1px solid #7C3AED66;color:#C4B5FD;border-radius:999px;font-size:12px;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;">
         ${escapeHtml(badgeText)}
@@ -399,13 +445,15 @@ export async function sendClientAnnouncementEmail(
           Client Portal &amp; Track
         </a>
       </div>
-      <p style="color:#6B7280;font-size:12px;margin:0;border-top:1px solid #1F2430;padding-top:16px;">
-        Sent from ${escapeHtml(brandName)} (${escapeHtml(senderEmail)}). Visit anytime at ${escapeHtml(appUrl)}.
+      <p style="color:#6B7280;font-size:12px;margin:0;border-top:1px solid #1F2430;padding-top:16px;line-height:1.6;">
+        Sent from ${escapeHtml(brandName)} (${escapeHtml(senderEmail)}). Visit anytime at ${escapeHtml(appUrl)}.<br />
+        Prefer not to receive promotional updates? <a href="${escapeHtml(unsubscribeUrl)}" style="color:#A78BFA;text-decoration:underline;">Unsubscribe</a> · <a href="${escapeHtml(appUrl)}/privacy" style="color:#9CA3AF;text-decoration:underline;">Privacy Policy</a>
       </p>
     </div>
   `;
 
-  // Send individually if 1 recipient; use BCC batches of 40 for privacy across multiple clients.
+  // Use personalized one-click unsubscribe emails for small broadcasts (<=12 recipients);
+  // fall back to BCC privacy batches of 40 for larger audiences within serverless timeouts.
   const BATCH_SIZE = 40;
   let sentCount = 0;
   let failedCount = 0;
@@ -414,20 +462,55 @@ export async function sendClientAnnouncementEmail(
   const safeBrand = stripHeaderControlChars(brandName) || "OMNIFORGE";
   const safeSubject = stripHeaderControlChars(options.subject) || `${safeBrand} Update`;
   try {
-    for (let i = 0; i < uniqueRecipients.length; i += BATCH_SIZE) {
-      const batch = uniqueRecipients.slice(i, i + BATCH_SIZE);
-      try {
-        await transporter.sendMail({
-          from: `"${safeBrand}" <${senderEmail}>`,
-          to: batch.length === 1 ? batch[0] : senderEmail,
-          bcc: batch.length > 1 ? batch.join(", ") : undefined,
-          subject: safeSubject,
-          html,
-        });
-        sentCount += batch.length;
-      } catch (err) {
-        failedCount += batch.length;
-        lastError = err instanceof Error ? err.message : "Failed to send batch notification.";
+    if (uniqueRecipients.length <= 12) {
+      for (let i = 0; i < uniqueRecipients.length; i++) {
+        const recipient = uniqueRecipients[i];
+        if (i > 0) {
+          await new Promise((resolve) => setTimeout(resolve, 120));
+        }
+        const token = createUnsubscribeToken(recipient);
+        const unsubUrl = `${appUrl}/unsubscribe?token=${encodeURIComponent(token)}`;
+        try {
+          await sendMailWithRetry(transporter, {
+            from: `"${safeBrand}" <${senderEmail}>`,
+            to: recipient,
+            subject: safeSubject,
+            headers: {
+              "List-Unsubscribe": `<${unsubUrl}>`,
+              "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+            },
+            html: renderHtml(unsubUrl),
+          });
+          sentCount += 1;
+        } catch (err) {
+          failedCount += 1;
+          lastError = err instanceof Error ? err.message : "Failed to send notification.";
+        }
+      }
+    } else {
+      const settingsUnsubUrl = `${appUrl}/client?tab=settings`;
+      const sharedHtml = renderHtml(settingsUnsubUrl);
+      for (let i = 0; i < uniqueRecipients.length; i += BATCH_SIZE) {
+        const batch = uniqueRecipients.slice(i, i + BATCH_SIZE);
+        if (i > 0) {
+          await new Promise((resolve) => setTimeout(resolve, 250));
+        }
+        try {
+          await sendMailWithRetry(transporter, {
+            from: `"${safeBrand}" <${senderEmail}>`,
+            to: batch.length === 1 ? batch[0] : senderEmail,
+            bcc: batch.length > 1 ? batch.join(", ") : undefined,
+            subject: safeSubject,
+            headers: {
+              "List-Unsubscribe": `<${settingsUnsubUrl}>`,
+            },
+            html: sharedHtml,
+          });
+          sentCount += batch.length;
+        } catch (err) {
+          failedCount += batch.length;
+          lastError = err instanceof Error ? err.message : "Failed to send batch notification.";
+        }
       }
     }
   } finally {
@@ -485,7 +568,7 @@ export async function sendVerifiedDeliveryEmail(params: {
   `;
 
   try {
-    await transporter.sendMail({
+    await sendMailWithRetry(transporter, {
       from: `"${brandName}" <${senderEmail}>`,
       to: params.clientEmail.trim().toLowerCase(),
       subject: `[${brandName}] Verified Result Delivered: ${stripHeaderControlChars(params.projectTitle)}`,
@@ -550,13 +633,17 @@ export async function sendEmailOtpMail(params: {
   `;
 
   try {
-    await transporter.sendMail({
-      from: `"${brandName}" <${senderEmail}>`,
-      to,
-      subject: `${params.code} is your ${brandName} login verification code`,
-      text: `Your ${brandName} login verification code is ${params.code}. It is valid for only ${expirySeconds} seconds.`,
-      html,
-    });
+    await sendMailWithRetry(
+      transporter,
+      {
+        from: `"${brandName}" <${senderEmail}>`,
+        to,
+        subject: `${params.code} is your ${brandName} login verification code`,
+        text: `Your ${brandName} login verification code is ${params.code}. It is valid for only ${expirySeconds} seconds.`,
+        html,
+      },
+      { maxAttempts: 2, deadlineMs: 4500 }
+    );
     return { sent: true };
   } catch (err) {
     return {
@@ -644,7 +731,7 @@ export async function sendMemberSubmissionNotificationEmail(params: {
 
   const safeTitle = stripHeaderControlChars(params.itemTitle) || typeLabel;
   try {
-    await transporter.sendMail({
+    await sendMailWithRetry(transporter, {
       from: `"${brandName} Approvals" <${senderEmail}>`,
       to: recipients.join(", "),
       replyTo: isValidEmailAddress(params.submittedByEmail)
@@ -662,6 +749,56 @@ export async function sendMemberSubmissionNotificationEmail(params: {
         err instanceof Error
           ? err.message
           : "Failed to send admin approval email.",
+    };
+  } finally {
+    transporter.close();
+  }
+}
+
+export async function sendAdminSecurityAlertEmail(params: {
+  email: string;
+  eventTitle: string;
+  summary: string;
+  brandName?: string;
+}): Promise<{ sent: boolean; error?: string }> {
+  const to = params.email.trim().toLowerCase();
+  if (!isMailerConfigured() || !isValidEmailAddress(to)) {
+    return { sent: false, error: "Mailer unavailable or invalid email." };
+  }
+
+  const { user: senderEmail } = getGmailCredentials();
+  const brandName = stripHeaderControlChars(params.brandName || "") || "OMNIFORGE";
+  const transporter = createGmailTransporter();
+
+  const html = `
+    <div style="background:#0B0C10;color:#E5E7EB;font-family:Inter,Arial,sans-serif;padding:28px;border-radius:16px;border:1px solid #1F2430;max-width:600px;margin:0 auto;">
+      <div style="display:inline-block;padding:6px 12px;background:#7C3AED22;border:1px solid #7C3AED66;color:#C4B5FD;border-radius:999px;font-size:12px;font-weight:600;text-transform:uppercase;">
+        ${escapeHtml(brandName)} · Security Alert
+      </div>
+      <h1 style="color:#FFFFFF;font-size:20px;margin:16px 0 8px;">
+        ${escapeHtml(params.eventTitle)}
+      </h1>
+      <p style="color:#D1D5DB;font-size:14px;line-height:1.6;margin:0 0 18px;">
+        ${escapeHtml(params.summary)}
+      </p>
+      <p style="color:#9CA3AF;font-size:12px;margin:0;border-top:1px solid #1F2430;padding-top:14px;">
+        If you did not authorize this security change, immediately review your Admin role list and revoke active sessions.
+      </p>
+    </div>
+  `;
+
+  try {
+    await sendMailWithRetry(transporter, {
+      from: `"${brandName} Security" <${senderEmail}>`,
+      to,
+      subject: `[${brandName} Security] ${stripHeaderControlChars(params.eventTitle)}`,
+      html,
+    });
+    return { sent: true };
+  } catch (err) {
+    return {
+      sent: false,
+      error: err instanceof Error ? err.message : "Failed to send security notice.",
     };
   } finally {
     transporter.close();

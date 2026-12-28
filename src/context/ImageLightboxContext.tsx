@@ -162,6 +162,29 @@ export function ImageLightboxProvider({
         e.preventDefault();
         setFitMode("display");
         setZoom(1);
+      } else if (e.key === "Tab" && panelRef.current) {
+        const focusable = Array.from(
+          panelRef.current.querySelectorAll<HTMLElement>(
+            'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])'
+          )
+        ).filter((el) => el.offsetParent !== null);
+        if (focusable.length === 0) {
+          e.preventDefault();
+          panelRef.current.focus();
+          return;
+        }
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        } else if (!panelRef.current.contains(document.activeElement)) {
+          e.preventDefault();
+          first.focus();
+        }
       }
     };
 
@@ -199,7 +222,7 @@ export function ImageLightboxProvider({
               closeLightbox();
             }
           }}
-          className="fixed inset-0 z-[80] bg-black/95 backdrop-blur-xl flex flex-col focus:outline-none overscroll-contain"
+          className="fixed inset-0 z-[var(--of-z-lightbox,80)] bg-black/95 backdrop-blur-xl flex flex-col focus:outline-none overscroll-contain"
         >
           {/* Top Control Bar */}
           <div className="flex flex-wrap items-center justify-between gap-2 px-3 sm:px-6 py-2.5 sm:py-3.5 border-b border-white/10 bg-[#08090C]/90 shrink-0">

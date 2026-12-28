@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import {
   CheckCircle2,
@@ -8,7 +9,6 @@ import {
   FolderKanban,
   Inbox,
   Layers,
-  Loader2,
   MessageSquare,
   Package,
   Paperclip,
@@ -25,15 +25,24 @@ import {
 import { collection, limit, query, where } from "firebase/firestore";
 import { RoleGuard } from "@/components/RoleGuard";
 import { DashboardShell, type DashboardTabItem } from "@/components/DashboardShell";
+import { SectionErrorBoundary } from "@/components/SectionErrorBoundary";
+import { DashboardCardsSkeleton } from "@/components/Skeletons";
 import { Button, buttonClasses } from "@/components/ui/Button";
 import { AutoResizeImage } from "@/components/AutoResizeImage";
 import { CloudinaryUploadButton } from "@/components/CloudinaryUploadButton";
 import { isImageMediaUrl } from "@/lib/image-resize";
-import { MemberCatalogCreator } from "@/components/member/MemberCatalogCreator";
-import {
-  ProjectMessagingHub,
-  type ThreadSummaryItem,
-} from "@/components/messaging/ProjectMessagingHub";
+import type { ThreadSummaryItem } from "@/components/messaging/ProjectMessagingHub";
+
+const TabFallback = () => <DashboardCardsSkeleton cards={3} />;
+
+const MemberCatalogCreator = dynamic(
+  () => import("@/components/member/MemberCatalogCreator").then((m) => m.MemberCatalogCreator),
+  { loading: TabFallback }
+);
+const ProjectMessagingHub = dynamic(
+  () => import("@/components/messaging/ProjectMessagingHub").then((m) => m.ProjectMessagingHub),
+  { loading: TabFallback }
+);
 import { useAuth } from "@/context/AuthContext";
 import { authFetch } from "@/lib/api-client";
 import { isApprovedPublishedItem } from "@/lib/catalog-approval";
@@ -807,16 +816,28 @@ function MemberAreaContent() {
         <div
           role="alert"
           aria-live="assertive"
-          className="mb-5 rounded-2xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs text-rose-300 flex items-center justify-between gap-3"
+          className="mb-5 rounded-2xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs text-rose-300 flex flex-wrap items-center justify-between gap-3"
         >
           <span>{actionError}</span>
-          <button
-            type="button"
-            onClick={() => setActionError("")}
-            className="text-gray-400 hover:text-white cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <Button
+              variant="secondary"
+              size="xs"
+              loading={refreshing}
+              onClick={() => void handleRefreshMemberData()}
+            >
+              <RefreshCw className="w-3 h-3" aria-hidden="true" />
+              Retry
+            </Button>
+            <button
+              type="button"
+              onClick={() => setActionError("")}
+              className="text-gray-300 hover:text-white cursor-pointer"
+              aria-label="Dismiss error"
+            >
+              <X className="w-4 h-4" aria-hidden="true" />
+            </button>
+          </div>
         </div>
       )}
 
@@ -841,10 +862,7 @@ function MemberAreaContent() {
       )}
 
       {loading ? (
-        <div className="py-20 flex flex-col items-center justify-center gap-3 text-gray-400">
-          <Loader2 className="w-7 h-7 animate-spin text-violet-400" />
-          <p className="text-sm">Connecting Member Workspace...</p>
-        </div>
+        <DashboardCardsSkeleton cards={4} />
       ) : (
         <>
           {/* 1. ASSIGNED CLIENT TASKS / BRIEFS */}
@@ -1132,7 +1150,7 @@ function MemberAreaContent() {
 
                         {proj.progressNotes?.length > 0 && (
                           <div className="space-y-2 pt-2">
-                            <p className="text-xs font-mono uppercase tracking-wider text-gray-500">
+                            <p className="text-xs font-mono uppercase tracking-wider text-gray-400">
                               Recent Updates
                             </p>
                             {proj.progressNotes.map((note) => (
@@ -1276,36 +1294,40 @@ function MemberAreaContent() {
 
           {/* 3. MEMBER CATALOG SUBMISSIONS (SERVICES, PRODUCTS & PROJECTS) */}
           {activeTab === "submit_catalog" && (
-            <MemberCatalogCreator
-              userEmail={user?.email || ""}
-              services={services}
-              products={products}
-              projects={projects}
-              onSubmitted={async () => {
-                clearLocalCacheKeys([
-                  "member_services",
-                  "member_products",
-                  `member_projects_${userEmail}_${queryLimit}`,
-                ]);
-                await Promise.all([
-                  loadCatalog(true),
-                  rulesFallbackRef.current ? loadFallbackFromApi() : Promise.resolve(),
-                ]);
-              }}
-            />
+            <SectionErrorBoundary sectionName="Catalog Submission Form">
+              <MemberCatalogCreator
+                userEmail={user?.email || ""}
+                services={services}
+                products={products}
+                projects={projects}
+                onSubmitted={async () => {
+                  clearLocalCacheKeys([
+                    "member_services",
+                    "member_products",
+                    `member_projects_${userEmail}_${queryLimit}`,
+                  ]);
+                  await Promise.all([
+                    loadCatalog(true),
+                    rulesFallbackRef.current ? loadFallbackFromApi() : Promise.resolve(),
+                  ]);
+                }}
+              />
+            </SectionErrorBoundary>
           )}
 
           {/* 4. REAL-TIME PROJECT CHAT */}
           {activeTab === "messages" && (
-            <ProjectMessagingHub
-              currentUserEmail={user?.email || ""}
-              currentUserRole={user?.role === "admin" ? "admin" : "member"}
-              threads={messageThreads}
-              initialThreadId={activeThreadId}
-              rulesFallback={rulesFallbackNotice}
-              title="Team & Client Project Chat"
-              subtitle="Real-time messaging strictly scoped to your assigned tasks and projects."
-            />
+            <SectionErrorBoundary sectionName="Team & Client Chat">
+              <ProjectMessagingHub
+                currentUserEmail={user?.email || ""}
+                currentUserRole={user?.role === "admin" ? "admin" : "member"}
+                threads={messageThreads}
+                initialThreadId={activeThreadId}
+                rulesFallback={rulesFallbackNotice}
+                title="Team & Client Project Chat"
+                subtitle="Real-time messaging strictly scoped to your assigned tasks and projects."
+              />
+            </SectionErrorBoundary>
           )}
 
           {/* 5. STUDIO CATALOG */}

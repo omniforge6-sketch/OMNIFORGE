@@ -1,4 +1,8 @@
 import { v2 as cloudinary } from "cloudinary";
+import {
+  isPrivateMediaFolder,
+  type PrivateMediaResourceType,
+} from "@/lib/private-media";
 
 function cleanEnv(raw?: string): string {
   return (raw || "").trim().replace(/^["']|["']$/g, "");
@@ -55,6 +59,7 @@ export interface CloudinaryUploadResult {
   url: string;
   publicId: string;
   resourceType: "image" | "video" | "raw";
+  deliveryType: "upload" | "authenticated";
   width?: number;
   height?: number;
   duration?: number;
@@ -81,12 +86,17 @@ export async function uploadBufferToCloudinary(
     ? `${defaultFolder}/${safeSubfolder}`
     : defaultFolder;
   const resourceType = options?.resourceType || "auto";
+  const deliveryType: "upload" | "authenticated" = isPrivateMediaFolder(safeSubfolder)
+    ? "authenticated"
+    : "upload";
 
   return new Promise((resolve, reject) => {
     const stream = cloudinary.uploader.upload_stream(
       {
         folder: targetFolder,
         resource_type: resourceType,
+        type: deliveryType,
+        timeout: 30000,
       },
       (error, result) => {
         if (error || !result) {
@@ -103,6 +113,7 @@ export async function uploadBufferToCloudinary(
           url: result.secure_url,
           publicId: result.public_id,
           resourceType: mappedType,
+          deliveryType,
           width: result.width,
           height: result.height,
           duration: result.duration,
@@ -115,9 +126,16 @@ export async function uploadBufferToCloudinary(
   });
 }
 
-export function createCloudinarySignature(folderSubpath = "uploads") {
+const SIGNED_MEDIA_ALLOWED_FORMATS =
+  "jpg,jpeg,png,webp,gif,avif,mp4,webm,mov";
+const SIGNED_MODEL_ALLOWED_FORMATS = "glb,gltf,obj,usdz,fbx";
+
+export function createCloudinarySignature(
+  folderSubpath = "uploads",
+  uploadKind: "media" | "model3d" = "media"
+) {
   if (!isCloudinaryConfigured()) {
-    throw new Error("Cloudinary credentials are not configured.");
+    throw new Error("Media storage is not configured.");
   }
   configureCloudinary();
   const { cloudName, apiKey, apiSecret, defaultFolder } =
@@ -126,15 +144,43 @@ export function createCloudinarySignature(folderSubpath = "uploads") {
   const safeSubfolder =
     folderSubpath.replace(/[^a-zA-Z0-9_-]/g, "").trim() || "uploads";
   const folder = `${defaultFolder}/${safeSubfolder}`;
-  const signature = cloudinary.utils.api_sign_request(
-    { timestamp, folder },
-    apiSecret
-  );
+  const allowedFormats =
+    uploadKind === "model3d"
+      ? SIGNED_MODEL_ALLOWED_FORMATS
+      : SIGNED_MEDIA_ALLOWED_FORMATS;
+  const deliveryType: "upload" | "authenticated" = isPrivateMediaFolder(safeSubfolder)
+    ? "authenticated"
+    : "upload";
+  const paramsToSign: Record<string, string | number> = {
+    allowed_formats: allowedFormats,
+    folder,
+    timestamp,
+    ...(deliveryType === "authenticated" ? { type: "authenticated" } : {}),
+  };
+  const signature = cloudinary.utils.api_sign_request(paramsToSign, apiSecret);
   return {
     timestamp,
     signature,
     folder,
+    allowedFormats,
+    deliveryType,
     cloudName,
     apiKey,
   };
+}
+
+export function createSignedPrivateDeliveryUrl(
+  publicId: string,
+  resourceType: PrivateMediaResourceType
+): string {
+  if (!isCloudinaryConfigured()) {
+    throw new Error("Media storage is not configured.");
+  }
+  configureCloudinary();
+  return cloudinary.url(publicId, {
+    resource_type: resourceType,
+    type: "authenticated",
+    sign_url: true,
+    secure: true,
+  });
 }

@@ -1,14 +1,28 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Check, Loader2, Plus, Save, Star, Trash2, X } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import {
+  Check,
+  DatabaseBackup,
+  Download,
+  Loader2,
+  Plus,
+  Save,
+  ShieldCheck,
+  Star,
+  Trash2,
+  X,
+} from "lucide-react";
 import { AdminSaveBar } from "@/components/admin/AdminSaveBar";
 import { AutoResizeImage } from "@/components/AutoResizeImage";
 import { CloudinaryUploadButton } from "@/components/CloudinaryUploadButton";
+import { useToast } from "@/context/ToastContext";
 import { authFetch } from "@/lib/api-client";
+import { DEFAULT_FEATURE_FLAGS } from "@/lib/feature-flags";
 import { isImageMediaUrl } from "@/lib/image-resize";
 import type {
   ClientLogoItem,
+  FeatureFlagsConfig,
   FeedbackItem,
   FeedbackStatus,
   ProjectItem,
@@ -28,6 +42,7 @@ export function AdminFeedbackAndSettings({
   settings,
   onRefresh,
 }: AdminFeedbackAndSettingsProps) {
+  const toast = useToast();
   const [fbFilter, setFbFilter] = useState<"all" | FeedbackStatus>("all");
   const [form, setForm] = useState({
     brandName: settings.brandName,
@@ -40,6 +55,10 @@ export function AdminFeedbackAndSettings({
     requireFeedbackModeration: settings.requireFeedbackModeration !== false,
     notificationEmailsText: (settings.notificationEmails || []).join(", "),
     clientLogos: settings.clientLogos || ([] as ClientLogoItem[]),
+    featureFlags: {
+      ...DEFAULT_FEATURE_FLAGS,
+      ...(settings.featureFlags || {}),
+    } as FeatureFlagsConfig,
   });
   const [newLogoName, setNewLogoName] = useState("");
   const [newLogoUrl, setNewLogoUrl] = useState("");
@@ -50,6 +69,106 @@ export function AdminFeedbackAndSettings({
   const [fbBusyId, setFbBusyId] = useState<string | null>(null);
   const [fbError, setFbError] = useState("");
   const [brokenLogoIds, setBrokenLogoIds] = useState<Record<string, boolean>>({});
+  const [backupManifests, setBackupManifests] = useState<
+    Array<{
+      id: string;
+      createdAt: string;
+      createdBy: string;
+      type: string;
+      totalDocuments: number;
+      sha256: string;
+    }>
+  >([]);
+  const [backupBusy, setBackupBusy] = useState(false);
+  const [backupMessage, setBackupMessage] = useState("");
+  const [backupError, setBackupError] = useState("");
+
+  const loadBackupManifests = useCallback(async () => {
+    try {
+      const res = await authFetch("/api/admin/backup");
+      if (!res.ok) return;
+      const data = await res.json().catch(() => ({}));
+      if (Array.isArray(data.manifests)) {
+        setBackupManifests(data.manifests);
+      }
+    } catch {
+      // Ignore background manifest fetch error
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadBackupManifests();
+  }, [loadBackupManifests]);
+
+  async function handleExportBackup() {
+    setBackupBusy(true);
+    setBackupError("");
+    setBackupMessage("");
+    try {
+      const res = await authFetch("/api/admin/backup?mode=export");
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || "Failed to export Firestore backup.");
+      }
+      const text = await res.text();
+      const parsed = JSON.parse(text) as { totalDocuments?: number; sha256?: string };
+      const blob = new Blob([text], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `omniforge-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      setBackupMessage(
+        `Downloaded backup (${parsed.totalDocuments ?? 0} docs · SHA-256 ${String(parsed.sha256 || "").slice(0, 12)}...).`
+      );
+      toast.success("Firestore backup downloaded", `${parsed.totalDocuments ?? 0} documents verified with SHA-256.`);
+      await loadBackupManifests();
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : "Failed to download backup.";
+      setBackupError(msg);
+      toast.error("Backup export failed", msg);
+    } finally {
+      setBackupBusy(false);
+    }
+  }
+
+  async function handleVerifyBackupFile(file: File | undefined) {
+    if (!file) return;
+    setBackupBusy(true);
+    setBackupError("");
+    setBackupMessage("");
+    try {
+      const text = await file.text();
+      const snapshot = JSON.parse(text) as unknown;
+      const res = await authFetch("/api/admin/backup", {
+        method: "POST",
+        body: JSON.stringify({ action: "verify_checksum", snapshot }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || "Backup verification failed.");
+      }
+      if (data.valid) {
+        setBackupMessage(
+          `Integrity verified! SHA-256 checksum matches (${String(data.computedSha256 || "").slice(0, 16)}...).`
+        );
+        toast.success("Backup checksum verified", "SHA-256 matches original archive.");
+      } else {
+        setBackupError("Checksum mismatch! This backup file appears modified or corrupted.");
+        toast.error("Backup integrity check failed", "Checksum does not match.");
+      }
+    } catch (err) {
+      setBackupError(
+        err instanceof Error ? err.message : "Unable to parse or verify backup JSON."
+      );
+    } finally {
+      setBackupBusy(false);
+    }
+  }
 
   useEffect(() => {
     if (dirty) return;
@@ -64,6 +183,10 @@ export function AdminFeedbackAndSettings({
       requireFeedbackModeration: settings.requireFeedbackModeration !== false,
       notificationEmailsText: (settings.notificationEmails || []).join(", "),
       clientLogos: settings.clientLogos || ([] as ClientLogoItem[]),
+      featureFlags: {
+        ...DEFAULT_FEATURE_FLAGS,
+        ...(settings.featureFlags || {}),
+      } as FeatureFlagsConfig,
     });
   }, [settings, dirty]);
 
@@ -102,6 +225,8 @@ export function AdminFeedbackAndSettings({
   }
 
   async function moderateFeedback(id: string, status: FeedbackStatus) {
+    const targetItem = feedback.find((item) => item.id === id);
+    const previousStatus = targetItem?.status;
     setFbBusyId(id);
     setFbError("");
     try {
@@ -112,8 +237,31 @@ export function AdminFeedbackAndSettings({
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "Failed to update feedback status.");
       await onRefresh();
+      toast.success(
+        status === "approved" ? "Review approved" : "Review hidden",
+        targetItem?.clientName ? `Updated review by ${targetItem.clientName}.` : undefined,
+        previousStatus && previousStatus !== status
+          ? {
+              label: "Undo",
+              onClick: async () => {
+                const revertRes = await authFetch(`/api/feedback/${id}`, {
+                  method: "PATCH",
+                  body: JSON.stringify({ status: previousStatus }),
+                });
+                const revertData = await revertRes.json().catch(() => ({}));
+                if (!revertRes.ok) {
+                  throw new Error(revertData.error || "Could not restore review status.");
+                }
+                await onRefresh();
+                toast.info("Review status restored", `Restored to "${previousStatus}".`);
+              },
+            }
+          : undefined
+      );
     } catch (err) {
-      setFbError(err instanceof Error ? err.message : "Failed to update feedback status.");
+      const msg = err instanceof Error ? err.message : "Failed to update feedback status.";
+      setFbError(msg);
+      toast.error("Moderation update failed", msg);
     } finally {
       setFbBusyId(null);
     }
@@ -230,6 +378,7 @@ export function AdminFeedbackAndSettings({
           requireFeedbackModeration: form.requireFeedbackModeration,
           notificationEmails,
           clientLogos: nextLogos,
+          featureFlags: form.featureFlags,
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -244,11 +393,13 @@ export function AdminFeedbackAndSettings({
       }
       setDirty(false);
       setSavedBanner("Site settings & client logos saved to Firestore (all existing data preserved).");
+      toast.success("Website settings saved", "Changes synced to Firestore.");
       await onRefresh();
     } catch (err) {
-      setSettingsError(
-        err instanceof Error ? err.message : "Failed to save site settings."
-      );
+      const msg =
+        err instanceof Error ? err.message : "Failed to save site settings.";
+      setSettingsError(msg);
+      toast.error("Settings update failed", msg);
     } finally {
       setSavingSettings(false);
     }
@@ -722,6 +873,94 @@ export function AdminFeedbackAndSettings({
           )}
         </div>
 
+        {/* Lightweight Feature Flags & Rollout Controls */}
+        <div className="rounded-2xl border border-white/10 bg-[#0B0C10] p-4 space-y-3">
+          <div>
+            <p className="text-xs font-semibold text-white">
+              Feature Flags &amp; Module Toggles
+            </p>
+            <p className="text-[11px] text-gray-400 mt-0.5">
+              Enable or temporarily pause public showcase sections or submissions without redeploying code.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs text-gray-200">
+            {[
+              {
+                key: "enablePortfolioShowcase" as const,
+                label: "Show Portfolio Projects Showcase",
+              },
+              {
+                key: "enableProductsShowcase" as const,
+                label: "Show Enterprise Products & 3D Showcase",
+              },
+              {
+                key: "enableHireUsRequests" as const,
+                label: "Accept New Hire Us / Build Requests",
+              },
+              {
+                key: "enableClientFeedbackSubmission" as const,
+                label: "Allow Client Feedback Submissions",
+              },
+              {
+                key: "enableMemberSelfSubmissions" as const,
+                label: "Allow Member Service/Product Submissions",
+              },
+              {
+                key: "maintenanceBannerEnabled" as const,
+                label: "Display Maintenance Notice Banner",
+              },
+            ].map((item) => (
+              <label
+                key={item.key}
+                className="inline-flex items-center gap-2.5 rounded-xl border border-white/[0.06] bg-[#11131A] px-3 py-2 cursor-pointer hover:border-white/15"
+              >
+                <input
+                  type="checkbox"
+                  checked={Boolean(form.featureFlags[item.key])}
+                  onChange={(e) =>
+                    updateFormFields({
+                      featureFlags: {
+                        ...form.featureFlags,
+                        [item.key]: e.target.checked,
+                      },
+                    })
+                  }
+                  className="rounded border-white/20 bg-[#0B0C10] text-violet-600"
+                />
+                <span>{item.label}</span>
+              </label>
+            ))}
+          </div>
+
+          {form.featureFlags.maintenanceBannerEnabled && (
+            <div>
+              <label
+                htmlFor="maintenance-banner-msg"
+                className="block text-[11px] text-gray-400 mb-1"
+              >
+                Maintenance Banner Message
+              </label>
+              <input
+                id="maintenance-banner-msg"
+                type="text"
+                maxLength={240}
+                value={form.featureFlags.maintenanceBannerMessage || ""}
+                onChange={(e) =>
+                  updateFormFields({
+                    featureFlags: {
+                      ...form.featureFlags,
+                      maintenanceBannerMessage: e.target.value,
+                    },
+                  })
+                }
+                placeholder="Scheduled maintenance window in progress..."
+                className="w-full rounded-xl border border-white/10 bg-[#11131A] px-3 py-2 text-xs text-white"
+              />
+            </div>
+          )}
+        </div>
+
         <AdminSaveBar
           type="submit"
           dirty={dirty || Boolean(newLogoName.trim())}
@@ -733,6 +972,98 @@ export function AdminFeedbackAndSettings({
           errorMessage={settingsError}
         />
       </form>
+
+      {/* Automated Data Backups & Checksum Integrity */}
+      <div className="rounded-2xl sm:rounded-3xl border border-white/10 bg-[#11131A] p-4 sm:p-6 space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h3 className="font-display text-lg sm:text-xl font-bold text-white flex items-center gap-2">
+              <DatabaseBackup className="w-5 h-5 text-violet-400" aria-hidden="true" />
+              Database Backup &amp; Integrity Verification
+            </h3>
+            <p className="text-xs sm:text-sm text-gray-400 mt-1">
+              Export all Firestore collections into a SHA-256 checksummed JSON archive or verify an existing snapshot before restoration.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={backupBusy}
+              onClick={handleExportBackup}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-xs font-semibold text-white disabled:opacity-50 cursor-pointer"
+            >
+              {backupBusy ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+              ) : (
+                <Download className="w-3.5 h-3.5" aria-hidden="true" />
+              )}
+              Export Full JSON Backup
+            </button>
+            <label className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-xs font-medium text-gray-200 cursor-pointer">
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
+              Verify Backup File
+              <input
+                type="file"
+                accept="application/json,.json"
+                disabled={backupBusy}
+                className="sr-only"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = "";
+                  void handleVerifyBackupFile(f);
+                }}
+              />
+            </label>
+          </div>
+        </div>
+
+        {backupMessage && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-xs text-emerald-200"
+          >
+            {backupMessage}
+          </div>
+        )}
+        {backupError && (
+          <div
+            role="alert"
+            aria-live="assertive"
+            className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-200"
+          >
+            {backupError}
+          </div>
+        )}
+
+        {backupManifests.length > 0 && (
+          <div className="space-y-2 pt-1">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-gray-400">
+              Recent Recorded Backup Manifests
+            </p>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              {backupManifests.slice(0, 6).map((m) => (
+                <div
+                  key={m.id}
+                  className="rounded-xl border border-white/[0.08] bg-[#0B0C10] px-3.5 py-2.5 text-xs flex items-center justify-between gap-2 min-w-0"
+                >
+                  <div className="min-w-0">
+                    <p className="text-white font-medium truncate">
+                      {new Date(m.createdAt).toLocaleString()}
+                    </p>
+                    <p className="text-[11px] text-gray-400 truncate">
+                      {m.totalDocuments} docs · {m.type} · {m.createdBy}
+                    </p>
+                  </div>
+                  <span className="shrink-0 font-mono text-[10px] px-2 py-0.5 rounded-md bg-white/[0.05] border border-white/10 text-violet-300">
+                    {String(m.sha256 || "").slice(0, 10)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

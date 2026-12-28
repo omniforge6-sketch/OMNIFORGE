@@ -10,13 +10,32 @@ export default function GlobalError({
   reset: () => void;
 }) {
   useEffect(() => {
-    console.error("Root layout error boundary triggered:", error);
+    const errObj = error instanceof Error ? error : null;
+    const digest =
+      error && typeof error === "object" && "digest" in error
+        ? String((error as { digest?: unknown }).digest || "")
+        : "";
+    const route =
+      typeof window !== "undefined" ? window.location.pathname : "/";
+
+    fetch("/api/telemetry/error", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      keepalive: true,
+      body: JSON.stringify({
+        source: "global_boundary",
+        name: errObj?.name || "GlobalError",
+        message: errObj?.message || "Critical application error",
+        route,
+        ...(digest ? { digest } : {}),
+      }),
+    }).catch(() => {});
   }, [error]);
 
   const message =
-    error instanceof Error && error.message
+    process.env.NODE_ENV === "development" && error instanceof Error && error.message
       ? error.message
-      : "A critical application error occurred.";
+      : "An unexpected application error occurred. Please reload to continue.";
 
   return (
     <html lang="en" className="dark">

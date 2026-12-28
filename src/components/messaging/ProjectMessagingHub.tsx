@@ -69,8 +69,13 @@ const ROLE_BADGE: Record<UserRole, string> = {
 
 function safeExternalUrl(raw?: string): string | null {
   if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith("/api/media/private?")) {
+    return trimmed;
+  }
   try {
-    const parsed = new URL(raw);
+    const parsed = new URL(trimmed);
     return parsed.protocol === "http:" || parsed.protocol === "https:"
       ? parsed.toString()
       : null;
@@ -114,6 +119,7 @@ export function ProjectMessagingHub({
   const [apiFallback, setApiFallback] = useState(rulesFallback);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const prevThreadRef = useRef<string>("");
+  const msgIdemKeyRef = useRef<string>("");
 
   useEffect(() => {
     if (rulesFallback) setApiFallback(true);
@@ -141,10 +147,13 @@ export function ProjectMessagingHub({
     setDraftText("");
     setAttachment(null);
     setError("");
+    msgIdemKeyRef.current = "";
   }, [activeThread?.threadId]);
 
+  const normalizedUserEmail = currentUserEmail.trim().toLowerCase() || "anon";
+
   const loadViaApi = useCallback(
-    async (threadId: string, isCancelled?: () => boolean) => {
+    async (threadId: string, cacheKey?: string, isCancelled?: () => boolean) => {
       if (!threadId) return;
       try {
         const res = await authFetch(
@@ -160,7 +169,9 @@ export function ProjectMessagingHub({
             (data.messages as ProjectMessageItem[]).map(normalizeProjectMessage)
           );
           setMessages(sorted);
-          writeLocalCache(`msgs_${threadId}`, sorted);
+          if (cacheKey) {
+            writeLocalCache(cacheKey, sorted);
+          }
         }
       } catch (err) {
         if (!isCancelled?.()) {
@@ -181,7 +192,8 @@ export function ProjectMessagingHub({
       return;
     }
 
-    const cached = readLocalCache<ProjectMessageItem[]>(`msgs_${threadId}`, 90_000);
+    const cacheKey = `msgs_${currentUserRole}_${normalizedUserEmail}_${threadId}`;
+    const cached = readLocalCache<ProjectMessageItem[]>(cacheKey, 90_000);
     if (cached) {
       setMessages(cached);
       setLoadingMessages(false);
@@ -198,18 +210,32 @@ export function ProjectMessagingHub({
 
     if (apiFallback) {
       let cancelled = false;
-      void loadViaApi(threadId, () => cancelled);
-      const timer = window.setInterval(() => {
-        void loadViaApi(threadId, () => cancelled);
-      }, 6000);
+      const runPoll = () => {
+        if (
+          typeof document !== "undefined" &&
+          document.visibilityState === "hidden"
+        ) {
+          return;
+        }
+        void loadViaApi(threadId, cacheKey, () => cancelled);
+      };
+      runPoll();
+      const timer = window.setInterval(runPoll, 6000);
+      const handleVisibility = () => {
+        if (document.visibilityState === "visible") {
+          runPoll();
+        }
+      };
+      document.addEventListener("visibilitychange", handleVisibility);
       return () => {
         cancelled = true;
         window.clearInterval(timer);
+        document.removeEventListener("visibilitychange", handleVisibility);
       };
     }
 
     let cancelled = false;
-    const normalizedEmail = currentUserEmail.trim().toLowerCase();
+    const normalizedEmail = normalizedUserEmail;
 
     // Query constraints aligned strictly with firestore.rules + firestore.indexes.json
     const streamQuery =
@@ -230,6 +256,7 @@ export function ProjectMessagingHub({
           : query(
               collection(db, "project_messages"),
               where("clientEmail", "==", normalizedEmail),
+              where("kind", "in", ["chat", "verified_delivery"]),
               orderBy("createdAt", "desc"),
               limit(120)
             );
@@ -243,10 +270,14 @@ export function ProjectMessagingHub({
         const filtered =
           currentUserRole === "admin"
             ? items
-            : items.filter((m) => m.threadId === threadId);
+            : items.filter(
+                (m) =>
+                  m.threadId === threadId &&
+                  !(currentUserRole === "client" && m.kind === "system")
+              );
         const sorted = sortByCreatedAsc(filtered.map(normalizeProjectMessage));
         setMessages(sorted);
-        writeLocalCache(`msgs_${threadId}`, sorted);
+        writeLocalCache(cacheKey, sorted);
         setLoadingMessages(false);
       },
       (err) => {
@@ -282,7 +313,8 @@ export function ProjectMessagingHub({
     if (!activeThread?.threadId) return;
     setRefreshing(true);
     setError("");
-    await loadViaApi(activeThread.threadId);
+    const cacheKey = `msgs_${currentUserRole}_${normalizedUserEmail}_${activeThread.threadId}`;
+    await loadViaApi(activeThread.threadId, cacheKey);
     setRefreshing(false);
   }
 
@@ -293,8 +325,17 @@ export function ProjectMessagingHub({
     setError("");
 
     try {
+      if (!msgIdemKeyRef.current) {
+        msgIdemKeyRef.current =
+          typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+            ? crypto.randomUUID()
+            : `msg-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+      }
       const res = await authFetch("/api/messages", {
         method: "POST",
+        headers: {
+          "Idempotency-Key": msgIdemKeyRef.current,
+        },
         body: JSON.stringify({
           targetType: activeThread.targetType,
           targetId: activeThread.targetId,
@@ -309,16 +350,23 @@ export function ProjectMessagingHub({
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
+        if (res.status < 500) {
+          msgIdemKeyRef.current = "";
+        }
         throw new Error(data.error || "Unable to send message.");
       }
 
+      msgIdemKeyRef.current = "";
       setDraftText("");
       setAttachment(null);
       if (data.message && (apiFallback || !getFirebaseDb())) {
         const appended = normalizeProjectMessage(data.message);
         setMessages((prev) => {
           const next = sortByCreatedAsc([...prev, appended]);
-          writeLocalCache(`msgs_${activeThread.threadId}`, next);
+          writeLocalCache(
+            `msgs_${currentUserRole}_${normalizedUserEmail}_${activeThread.threadId}`,
+            next
+          );
           return next;
         });
       }

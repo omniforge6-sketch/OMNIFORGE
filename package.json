@@ -11,10 +11,13 @@
     "build": "next build",
     "start": "next start",
     "lint": "tsc --noEmit",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node --test --experimental-strip-types tests/*.test.ts",
+    "test:load": "node scripts/load-test.mjs",
+    "backup:export": "node scripts/backup-firestore.mjs export",
+    "backup:verify": "node scripts/backup-firestore.mjs verify"
   },
   "dependencies": {
-    "@types/three": "^0.187.0",
     "cloudinary": "^2.11.0",
     "firebase": "^13.5.0",
     "firebase-admin": "^13.10.0",
@@ -32,6 +35,7 @@
     "@types/nodemailer": "^6.4.17",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
+    "@types/three": "^0.187.0",
     "tailwindcss": "^4.3.5",
     "typescript": "^5.8.2"
   }

@@ -1,7 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import {
   ArrowUpRight,
   CheckCircle2,
@@ -10,7 +12,6 @@ import {
   Inbox,
   Layers,
   Link2,
-  Loader2,
   MessageSquare,
   MessageSquarePlus,
   Package,
@@ -25,18 +26,34 @@ import {
 import { collection, limit, query, where } from "firebase/firestore";
 import { RoleGuard } from "@/components/RoleGuard";
 import { DashboardShell, type DashboardTabItem } from "@/components/DashboardShell";
+import { SectionErrorBoundary } from "@/components/SectionErrorBoundary";
+import { DashboardCardsSkeleton } from "@/components/Skeletons";
 import { Button, buttonClasses } from "@/components/ui/Button";
-import { HireUsModal } from "@/components/HireUsModal";
-import { FeedbackModal } from "@/components/FeedbackModal";
 import { AutoResizeImage } from "@/components/AutoResizeImage";
-import { ProductsShowcase } from "@/components/ProductsShowcase";
 import { ServiceIcon } from "@/components/ServiceIcon";
 import { isImageMediaUrl } from "@/lib/image-resize";
-import {
-  ProjectMessagingHub,
-  type ThreadSummaryItem,
-} from "@/components/messaging/ProjectMessagingHub";
+import type { ThreadSummaryItem } from "@/components/messaging/ProjectMessagingHub";
+
+const TabFallback = () => <DashboardCardsSkeleton cards={3} />;
+
+const HireUsModal = dynamic(
+  () => import("@/components/HireUsModal").then((m) => m.HireUsModal),
+  { ssr: false }
+);
+const FeedbackModal = dynamic(
+  () => import("@/components/FeedbackModal").then((m) => m.FeedbackModal),
+  { ssr: false }
+);
+const ProductsShowcase = dynamic(
+  () => import("@/components/ProductsShowcase").then((m) => m.ProductsShowcase),
+  { loading: TabFallback }
+);
+const ProjectMessagingHub = dynamic(
+  () => import("@/components/messaging/ProjectMessagingHub").then((m) => m.ProjectMessagingHub),
+  { loading: TabFallback }
+);
 import { useAuth } from "@/context/AuthContext";
+import { useToast } from "@/context/ToastContext";
 import { authFetch } from "@/lib/api-client";
 import { isApprovedPublishedItem } from "@/lib/catalog-approval";
 import { getFirebaseDb } from "@/lib/firebase/client";
@@ -68,6 +85,15 @@ import type {
 } from "@/types/domain";
 
 const CLIENT_ALLOWED_ROLES: UserRole[] = ["client", "member", "admin"];
+const VALID_CLIENT_TABS = new Set([
+  "services",
+  "portfolio",
+  "products",
+  "inquiries",
+  "messages",
+  "reviews",
+  "settings",
+]);
 
 function ClientPortalContent() {
   const {
@@ -76,16 +102,39 @@ function ClientPortalContent() {
     signOut,
     linkGoogleToCurrentUser,
   } = useAuth();
-  const [activeTab, setActiveTab] = useState("services");
+  const searchParams = useSearchParams();
+  const rawTabParam = searchParams.get("tab") || "services";
+  const initialClientTab = VALID_CLIENT_TABS.has(rawTabParam)
+    ? rawTabParam
+    : rawTabParam === "requests"
+      ? "inquiries"
+      : rawTabParam === "feedback"
+        ? "reviews"
+        : "services";
+  const [activeTab, setActiveTab] = useState(initialClientTab);
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
+
+  useEffect(() => {
+    const paramTab = searchParams.get("tab");
+    if (paramTab && VALID_CLIENT_TABS.has(paramTab)) {
+      setActiveTab(paramTab);
+    }
+  }, [searchParams]);
   const [portfolioCategory, setPortfolioCategory] = useState("All");
   const [queryLimit, setQueryLimit] = useState(15);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [feedbackLoaded, setFeedbackLoaded] = useState(false);
+  const [deletingFeedbackId, setDeletingFeedbackId] = useState<string | null>(null);
+  const toast = useToast();
   const [linkingProvider, setLinkingProvider] = useState(false);
   const [linkMessage, setLinkMessage] = useState("");
   const [linkError, setLinkError] = useState("");
+  const [marketingOptOut, setMarketingOptOut] = useState(false);
+  const [savingEmailPref, setSavingEmailPref] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState("");
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
   const [leads, setLeads] = useState<LeadItem[]>([]);
   const [deliverables, setDeliverables] = useState<DeliverableSubmission[]>([]);
   const [myFeedback, setMyFeedback] = useState<FeedbackItem[]>([]);
@@ -449,10 +498,25 @@ function ClientPortalContent() {
 
   async function deleteMyFeedback(id: string) {
     if (!confirm("Delete your submitted review?")) return;
-    const res = await authFetch(`/api/feedback/${id}`, { method: "DELETE" });
-    if (res.ok && user) {
-      clearLocalCacheKeys([`client_feedback_${user.email}_${queryLimit}`]);
-      await loadMyFeedback(true);
+    setDeletingFeedbackId(id);
+    try {
+      const res = await authFetch(`/api/feedback/${id}`, { method: "DELETE" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || "Unable to delete review.");
+      }
+      if (user) {
+        clearLocalCacheKeys([`client_feedback_${user.email}_${queryLimit}`]);
+        await loadMyFeedback(true);
+      }
+      toast.success("Review deleted");
+    } catch (err) {
+      toast.error(
+        "Delete failed",
+        err instanceof Error ? err.message : "Could not delete review."
+      );
+    } finally {
+      setDeletingFeedbackId(null);
     }
   }
 
@@ -471,6 +535,70 @@ function ClientPortalContent() {
       );
     } finally {
       setLinkingProvider(false);
+    }
+  }
+
+  useEffect(() => {
+    if (activeTab !== "settings" || !user?.email) return;
+    let cancelled = false;
+    authFetch("/api/auth/account")
+      .then(async (res) => {
+        const json = await res.json().catch(() => ({}));
+        if (!cancelled && res.ok) {
+          setMarketingOptOut(Boolean(json.marketingOptOut));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, user?.email]);
+
+  async function handleToggleMarketingOptOut(nextOptOut: boolean) {
+    setSavingEmailPref(true);
+    try {
+      const res = await authFetch("/api/auth/account", {
+        method: "PATCH",
+        body: JSON.stringify({ marketingOptOut: nextOptOut }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || "Unable to save preference.");
+      setMarketingOptOut(Boolean(json.marketingOptOut));
+      toast.success(
+        nextOptOut ? "Unsubscribed from studio announcements" : "Subscribed to studio announcements"
+      );
+    } catch (err) {
+      toast.error(
+        "Could not update preference",
+        err instanceof Error ? err.message : "Please retry."
+      );
+    } finally {
+      setSavingEmailPref(false);
+    }
+  }
+
+  async function handleDeleteMyAccount(e: React.FormEvent) {
+    e.preventDefault();
+    setDeleteError("");
+    if (deleteConfirmText.trim().toUpperCase() !== "DELETE MY ACCOUNT") {
+      setDeleteError('Type "DELETE MY ACCOUNT" cleanly to confirm permanent account removal.');
+      return;
+    }
+    setDeletingAccount(true);
+    try {
+      const res = await authFetch("/api/auth/account", {
+        method: "DELETE",
+        body: JSON.stringify({ confirmText: "DELETE MY ACCOUNT" }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(json.error || "Unable to delete account.");
+      }
+      await signOut();
+      window.location.href = "/";
+    } catch (err) {
+      setDeleteError(err instanceof Error ? err.message : "Account deletion failed.");
+      setDeletingAccount(false);
     }
   }
 
@@ -592,7 +720,7 @@ function ClientPortalContent() {
             <span className="hidden sm:inline">Refresh</span>
           </Button>
           <span className="hidden md:inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-[11px] font-mono text-emerald-300">
-            <Radio className="w-3 h-3 animate-pulse" aria-hidden="true" />
+            <Radio className="w-3 h-3 animate-pulse motion-reduce:animate-none" aria-hidden="true" />
             Live Sync
           </span>
           <Button
@@ -610,9 +738,19 @@ function ClientPortalContent() {
       {portalError && (
         <div
           role="alert"
-          className="mb-5 rounded-2xl border border-rose-500/35 bg-rose-500/10 px-4 py-3 text-xs text-rose-200"
+          aria-live="assertive"
+          className="mb-5 rounded-2xl border border-rose-500/35 bg-rose-500/10 px-4 py-3 text-xs text-rose-200 flex flex-wrap items-center justify-between gap-3"
         >
-          {portalError}
+          <span>{portalError}</span>
+          <Button
+            variant="secondary"
+            size="xs"
+            loading={refreshing}
+            onClick={() => void handleRefreshData()}
+          >
+            <RefreshCw className="w-3 h-3" aria-hidden="true" />
+            Retry
+          </Button>
         </div>
       )}
 
@@ -623,10 +761,7 @@ function ClientPortalContent() {
       )}
 
       {loading ? (
-        <div className="py-20 flex flex-col items-center justify-center gap-3 text-gray-400">
-          <Loader2 className="w-7 h-7 animate-spin text-violet-400" />
-          <p className="text-sm">Connecting your Client Portal...</p>
-        </div>
+        <DashboardCardsSkeleton cards={4} />
       ) : (
         <>
           {/* 1. CATEGORIZED SERVICES UNDER DISTINCT SEPARATED SECTIONS */}
@@ -732,9 +867,9 @@ function ClientPortalContent() {
                                 </p>
                                 {svc.deliverables?.length > 0 && (
                                   <ul className="space-y-1 pt-1">
-                                    {svc.deliverables.slice(0, 4).map((item) => (
+                                    {svc.deliverables.slice(0, 4).map((item, idx) => (
                                       <li
-                                        key={item}
+                                        key={`${svc.id}-deliv-${idx}`}
                                         className="flex items-start gap-1.5 text-[11px] text-gray-400"
                                       >
                                         <CheckCircle2
@@ -858,7 +993,7 @@ function ClientPortalContent() {
                                 />
                               )
                             ) : (
-                              <ImageIcon className="w-7 h-7 text-gray-600" aria-hidden="true" />
+                              <ImageIcon className="w-7 h-7 text-gray-400" aria-hidden="true" />
                             )}
                             <span className="pointer-events-none absolute left-3 top-3 rounded-full bg-[#0B0C10]/85 border border-white/10 px-2.5 py-0.5 text-[10px] font-semibold text-violet-300">
                               {proj.category}
@@ -981,9 +1116,9 @@ function ClientPortalContent() {
                                 ? "Build Request"
                                 : "Custom Request"}
                             </span>
-                            {lead.serviceTitles?.map((title) => (
+                            {lead.serviceTitles?.map((title, idx) => (
                               <span
-                                key={title}
+                                key={`${lead.id}-svc-${idx}`}
                                 className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-xs font-medium text-gray-200"
                               >
                                 {title}
@@ -1037,16 +1172,18 @@ function ClientPortalContent() {
 
           {/* 4. REAL-TIME MESSAGE BOX & VERIFIED DELIVERABLES INBOX */}
           {activeTab === "messages" && (
-            <ProjectMessagingHub
-              currentUserEmail={user?.email || ""}
-              currentUserRole="client"
-              threads={messageThreads}
-              deliverables={deliverables}
-              initialThreadId={activeThreadId}
-              rulesFallback={rulesFallbackNotice}
-              title="Client Message Box & Project Chat"
-              subtitle="View Admin-verified project deliverables and chat directly with Admins and assigned Team Members."
-            />
+            <SectionErrorBoundary sectionName="Client Message Box">
+              <ProjectMessagingHub
+                currentUserEmail={user?.email || ""}
+                currentUserRole="client"
+                threads={messageThreads}
+                deliverables={deliverables}
+                initialThreadId={activeThreadId}
+                rulesFallback={rulesFallbackNotice}
+                title="Client Message Box & Project Chat"
+                subtitle="View Admin-verified project deliverables and chat directly with Admins and assigned Team Members."
+              />
+            </SectionErrorBoundary>
           )}
 
           {/* 5. MY REVIEWS */}
@@ -1106,11 +1243,14 @@ function ClientPortalContent() {
                         <Button
                           variant="destructive"
                           size="xs"
+                          loading={deletingFeedbackId === fb.id}
                           onClick={() => deleteMyFeedback(fb.id)}
                           aria-label={`Delete review for ${fb.projectTitle}`}
                           title="Delete review"
                         >
-                          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                          {deletingFeedbackId !== fb.id && (
+                            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                          )}
                         </Button>
                       </div>
                       <div className="flex items-center gap-1">
@@ -1145,7 +1285,7 @@ function ClientPortalContent() {
               <div className="rounded-2xl sm:rounded-3xl border border-white/[0.08] bg-[#11131A] p-4 sm:p-6 space-y-5">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                   <div className="rounded-2xl border border-white/[0.06] bg-[#0B0C10] p-4 min-w-0">
-                    <p className="text-[11px] uppercase tracking-wider text-gray-500">
+                    <p className="text-[11px] uppercase tracking-wider text-gray-400">
                       Signed-in Name
                     </p>
                     <p className="text-sm font-semibold text-white mt-1 truncate">
@@ -1153,7 +1293,7 @@ function ClientPortalContent() {
                     </p>
                   </div>
                   <div className="rounded-2xl border border-white/[0.06] bg-[#0B0C10] p-4 min-w-0">
-                    <p className="text-[11px] uppercase tracking-wider text-gray-500">
+                    <p className="text-[11px] uppercase tracking-wider text-gray-400">
                       Email Address
                     </p>
                     <p className="text-sm font-semibold text-violet-300 mt-1 break-all">
@@ -1161,7 +1301,7 @@ function ClientPortalContent() {
                     </p>
                   </div>
                   <div className="rounded-2xl border border-white/[0.06] bg-[#0B0C10] p-4">
-                    <p className="text-[11px] uppercase tracking-wider text-gray-500">
+                    <p className="text-[11px] uppercase tracking-wider text-gray-400">
                       Account Role
                     </p>
                     <p className="text-sm font-semibold text-emerald-300 uppercase mt-1">
@@ -1169,7 +1309,7 @@ function ClientPortalContent() {
                     </p>
                   </div>
                   <div className="rounded-2xl border border-white/[0.06] bg-[#0B0C10] p-4">
-                    <p className="text-[11px] uppercase tracking-wider text-gray-500">
+                    <p className="text-[11px] uppercase tracking-wider text-gray-400">
                       Verified Deliveries &amp; Requests
                     </p>
                     <p className="text-sm font-semibold text-white mt-1">
@@ -1234,6 +1374,85 @@ function ClientPortalContent() {
                       </Button>
                     </div>
                   )}
+                </div>
+
+                {/* Email Preferences & Self-Service Privacy Controls */}
+                <div className="rounded-2xl border border-white/[0.08] bg-[#0B0C10] p-4 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <p className="text-xs font-semibold text-white">
+                        Promotional Email Preferences
+                      </p>
+                      <p className="text-[11px] text-gray-400 mt-0.5">
+                        Essential OTPs and verified deliverable notices are always delivered.
+                      </p>
+                    </div>
+                    <Button
+                      variant={marketingOptOut ? "primary" : "secondary"}
+                      size="xs"
+                      loading={savingEmailPref}
+                      onClick={() => handleToggleMarketingOptOut(!marketingOptOut)}
+                    >
+                      {marketingOptOut
+                        ? "Opt Back In to Announcements"
+                        : "Unsubscribe from Announcements"}
+                    </Button>
+                  </div>
+
+                  <div className="border-t border-white/[0.06] pt-3 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-xs font-semibold text-rose-200">
+                        Delete Account &amp; Personal Data
+                      </p>
+                      <div className="flex items-center gap-3 text-[11px]">
+                        <Link href="/privacy" className="text-violet-300 hover:underline">
+                          Privacy Policy
+                        </Link>
+                        <Link href="/terms" className="text-violet-300 hover:underline">
+                          Terms
+                        </Link>
+                      </div>
+                    </div>
+                    {user?.role === "admin" ? (
+                      <p className="text-[11px] text-gray-400">
+                        Active Admin accounts cannot self-delete directly. Demote your Admin role first via the Admin Panel before removing an account.
+                      </p>
+                    ) : (
+                      <form onSubmit={handleDeleteMyAccount} className="space-y-2.5">
+                        <p className="text-[11px] text-gray-400">
+                          Permanently deletes your OMNIFORGE user profile, login access, and reviews, and anonymizes contact details on past project records. Type{" "}
+                          <code className="text-rose-300">DELETE MY ACCOUNT</code> to confirm:
+                        </p>
+                        {deleteError && (
+                          <div
+                            role="alert"
+                            className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-[11px] text-rose-300"
+                          >
+                            {deleteError}
+                          </div>
+                        )}
+                        <div className="flex flex-col sm:flex-row gap-2">
+                          <input
+                            type="text"
+                            aria-label="Type DELETE MY ACCOUNT to confirm"
+                            value={deleteConfirmText}
+                            onChange={(e) => setDeleteConfirmText(e.target.value)}
+                            placeholder="DELETE MY ACCOUNT"
+                            className="flex-1 rounded-xl border border-rose-500/25 bg-[#11131A] px-3 py-2 text-xs text-white placeholder:text-gray-500 focus:border-rose-400 focus:outline-none"
+                          />
+                          <Button
+                            type="submit"
+                            variant="destructive"
+                            size="sm"
+                            loading={deletingAccount}
+                            disabled={deleteConfirmText.trim().toUpperCase() !== "DELETE MY ACCOUNT"}
+                          >
+                            Delete My Account
+                          </Button>
+                        </div>
+                      </form>
+                    )}
+                  </div>
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-white/[0.06]">
@@ -1302,7 +1521,9 @@ function ClientPortalContent() {
 export default function ClientPage() {
   return (
     <RoleGuard allowedRoles={CLIENT_ALLOWED_ROLES}>
-      <ClientPortalContent />
+      <Suspense fallback={null}>
+        <ClientPortalContent />
+      </Suspense>
     </RoleGuard>
   );
 }

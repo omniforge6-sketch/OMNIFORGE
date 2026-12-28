@@ -4,7 +4,6 @@ import Link from "next/link";
 import { ArrowRight, ArrowUpRight, Layers, Shield, Sparkles, Star } from "lucide-react";
 import { ServiceIcon } from "@/components/ServiceIcon";
 import { AutoResizeImage } from "@/components/AutoResizeImage";
-import BlurText from "@/components/react-bits/BlurText";
 import ShinyText from "@/components/react-bits/ShinyText";
 import Magnet from "@/components/react-bits/Magnet";
 import type { ProjectItem, ServiceItem, SiteSettings } from "@/types/domain";
@@ -77,17 +76,7 @@ export function HeroSection({
             </div>
 
             <h1 className="font-display text-2xl sm:text-5xl lg:text-6xl font-bold tracking-[-0.03em] text-[var(--of-ink-primary)] leading-[1.08] sm:leading-[1.05] text-balance">
-              <BlurText
-                text={settings.heroHeadline}
-                trigger="load"
-                animateBy="words"
-                direction="top"
-                blur={8}
-                distance={18}
-                stepDuration={0.3}
-                delay={65}
-                className="gap-y-1"
-              />
+              {settings.heroHeadline}
             </h1>
 
             <p className="max-w-2xl text-xs sm:text-lg text-[#d0d6e0]/80 leading-relaxed">

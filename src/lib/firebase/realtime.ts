@@ -409,6 +409,22 @@ export function writeLocalCache<T>(key: string, data: T): void {
   }
 }
 
+export function clearAllLocalCaches(): void {
+  if (typeof window === "undefined") return;
+  try {
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < window.sessionStorage.length; i++) {
+      const key = window.sessionStorage.key(i);
+      if (key && key.startsWith(CACHE_PREFIX)) {
+        keysToRemove.push(key);
+      }
+    }
+    keysToRemove.forEach((k) => window.sessionStorage.removeItem(k));
+  } catch {
+    // Ignore storage access errors
+  }
+}
+
 export function normalizeFeedback(raw: FeedbackItem): FeedbackItem {
   const num = Number(raw.rating);
   const rating = Number.isFinite(num) ? Math.min(5, Math.max(1, Math.round(num))) : 5;

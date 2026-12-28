@@ -7,6 +7,7 @@ import {
   MailWarning,
   MessageSquare,
   Save,
+  Search,
   Shield,
   Trash2,
   UserCheck,
@@ -14,7 +15,9 @@ import {
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { useToast } from "@/context/ToastContext";
 import { authFetch } from "@/lib/api-client";
+import { useDebouncedValue } from "@/lib/use-debounce";
 import type {
   LeadItem,
   LeadStatus,
@@ -55,7 +58,10 @@ export function AdminLeadsManager({
   onManageRoles,
   onOpenThread,
 }: AdminLeadsManagerProps) {
+  const toast = useToast();
   const [filterStatus, setFilterStatus] = useState<string>("all");
+  const [searchQuery, setSearchQuery] = useState("");
+  const debouncedQuery = useDebouncedValue(searchQuery, 200);
   const [notesDraft, setNotesDraft] = useState<Record<string, string>>({});
   const [savingId, setSavingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -63,9 +69,20 @@ export function AdminLeadsManager({
   const [error, setError] = useState("");
 
   const filteredLeads = useMemo(() => {
-    if (filterStatus === "all") return leads;
-    return leads.filter((l) => l.status === filterStatus);
-  }, [leads, filterStatus]);
+    const q = debouncedQuery.trim().toLowerCase();
+    return leads.filter((l) => {
+      if (filterStatus !== "all" && l.status !== filterStatus) return false;
+      if (!q) return true;
+      return (
+        (l.clientName || "").toLowerCase().includes(q) ||
+        (l.clientEmail || "").toLowerCase().includes(q) ||
+        (l.company || "").toLowerCase().includes(q) ||
+        (l.requirements || "").toLowerCase().includes(q) ||
+        (l.referenceProjectTitle || "").toLowerCase().includes(q) ||
+        (l.serviceTitles || []).some((t) => t.toLowerCase().includes(q))
+      );
+    });
+  }, [leads, filterStatus, debouncedQuery]);
 
   async function updateLead(
     id: string,
@@ -77,6 +94,8 @@ export function AdminLeadsManager({
       internalNotes?: string;
     }
   ) {
+    const targetLead = leads.find((l) => l.id === id);
+    const previousStatus = targetLead?.status;
     setSavingId(id);
     setError("");
     if (payload.internalNotes !== undefined) {
@@ -98,10 +117,36 @@ export function AdminLeadsManager({
           delete next[id];
           return next;
         });
+        toast.success("Internal lead notes saved");
+      } else if (payload.status && previousStatus && payload.status !== previousStatus) {
+        const nextStatusLabel = payload.status.replace("_", " ");
+        toast.success(
+          `Lead marked as ${nextStatusLabel}`,
+          targetLead?.clientName ? `Request from ${targetLead.clientName}` : undefined,
+          {
+            label: "Undo",
+            onClick: async () => {
+              const undoRes = await authFetch(`/api/leads/${id}`, {
+                method: "PATCH",
+                body: JSON.stringify({ status: previousStatus }),
+              });
+              const undoData = await undoRes.json().catch(() => ({}));
+              if (!undoRes.ok) {
+                throw new Error(undoData.error || "Unable to restore previous lead status.");
+              }
+              await onRefresh();
+              toast.info("Lead status restored", `Reverted to "${previousStatus.replace("_", " ")}".`);
+            },
+          }
+        );
+      } else {
+        toast.success("Lead assignment updated");
       }
       await onRefresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to update lead.");
+      const msg = err instanceof Error ? err.message : "Failed to update lead.";
+      setError(msg);
+      toast.error("Failed to update lead", msg);
     } finally {
       setSavingId(null);
     }
@@ -138,18 +183,44 @@ export function AdminLeadsManager({
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-1.5">
-          {["all", ...LEAD_STATUSES].map((st) => (
-            <Button
-              key={st}
-              variant={filterStatus === st ? "primary" : "secondary"}
-              size="xs"
-              onClick={() => setFilterStatus(st)}
-              className="capitalize"
-            >
-              {st.replace("_", " ")}
-            </Button>
-          ))}
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
+          <div className="relative w-full sm:w-56">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              aria-label="Search client leads"
+              placeholder="Search name, email, brief..."
+              className="w-full rounded-xl border border-white/10 bg-[#0B0C10] pl-8 pr-8 py-1.5 text-xs text-white placeholder:text-gray-400 focus:border-violet-500 focus:outline-none"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                aria-label="Clear lead search"
+                onClick={() => setSearchQuery("")}
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {["all", ...LEAD_STATUSES].map((st) => (
+              <Button
+                key={st}
+                variant={filterStatus === st ? "primary" : "secondary"}
+                size="xs"
+                onClick={() => setFilterStatus(st)}
+                className="capitalize"
+              >
+                {st.replace("_", " ")}
+              </Button>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -172,8 +243,24 @@ export function AdminLeadsManager({
       )}
 
       {filteredLeads.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-white/15 bg-[#11131A] p-8 text-center text-sm text-gray-400">
-          No client messages match this filter.
+        <div className="rounded-2xl border border-dashed border-white/15 bg-[#11131A] p-8 text-center space-y-2.5 text-sm text-gray-400">
+          <p>
+            {debouncedQuery.trim()
+              ? `No client messages match "${debouncedQuery.trim()}".`
+              : "No client messages match this filter."}
+          </p>
+          {(filterStatus !== "all" || searchQuery.trim()) && (
+            <Button
+              variant="secondary"
+              size="xs"
+              onClick={() => {
+                setFilterStatus("all");
+                setSearchQuery("");
+              }}
+            >
+              Reset Filters
+            </Button>
+          )}
         </div>
       ) : (
         <div className="space-y-4">
