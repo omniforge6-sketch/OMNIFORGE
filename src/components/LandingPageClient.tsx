@@ -29,6 +29,10 @@ const FeedbackModal = dynamic(
   () => import("@/components/FeedbackModal").then((mod) => mod.FeedbackModal),
   { ssr: false }
 );
+const PublicChatWidget = dynamic(
+  () => import("@/components/PublicChatWidget").then((mod) => mod.PublicChatWidget),
+  { ssr: false }
+);
 import { getDashboardPathForRole, useAuth } from "@/context/AuthContext";
 import { applyThemeToDocument } from "@/lib/design-studio/theme-presets";
 import type {
@@ -251,37 +255,37 @@ export function LandingPageClient({
         />
 
         {/* High-Impact Bottom Hire Us CTA */}
-        <section className="py-7 sm:py-16 lg:py-20">
-          <div className="mx-auto max-w-7xl px-3 sm:px-6 lg:px-8">
+        <section className="py-5 sm:py-9 lg:py-11">
+          <div className="mx-auto max-w-6xl px-2.5 sm:px-5 lg:px-6">
             <div
-              className="relative overflow-hidden border border-violet-500/30 bg-[var(--of-surface-1)] p-4 sm:p-14 text-center"
+              className="relative overflow-hidden border border-violet-500/30 bg-[var(--of-surface-1)] p-4 sm:p-8 lg:p-9 text-center"
               style={{ borderRadius: "var(--of-card-radius)" }}
             >
-              <div className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 h-64 w-64 rounded-full bg-violet-600/25 blur-[90px]" />
-              <div className="relative max-w-2xl mx-auto space-y-3 sm:space-y-5">
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-violet-400/30 bg-violet-500/15 px-3 py-0.5 sm:px-3.5 sm:py-1 text-[10px] sm:text-xs font-semibold text-violet-200">
-                  <Sparkles className="w-3 h-3 sm:w-3.5 sm:h-3.5" aria-hidden="true" />
+              <div className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 h-56 w-56 rounded-full bg-violet-600/25 blur-[80px]" />
+              <div className="relative max-w-xl mx-auto space-y-2.5 sm:space-y-3.5">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-violet-400/30 bg-violet-500/15 px-2.5 py-0.5 text-[10px] sm:text-[11px] font-semibold text-violet-200">
+                  <Sparkles className="w-3 h-3" aria-hidden="true" />
                   Ready to Launch?
                 </span>
-                <h2 className="font-display text-lg sm:text-4xl font-bold text-white leading-tight text-balance">
+                <h2 className="font-display text-base sm:text-xl lg:text-2xl font-bold text-white leading-tight text-balance">
                   Turn your next hardware, web, video, or spatial project into reality.
                 </h2>
-                <p className="text-xs sm:text-base text-gray-300">
+                <p className="text-[11px] sm:text-sm text-gray-300">
                   Tell us what you want to build in 60 seconds. Our team will review
                   your project brief and follow up promptly.
                 </p>
-                <div className="pt-1 grid grid-cols-2 sm:flex sm:flex-wrap justify-center gap-2 sm:gap-4">
+                <div className="pt-0.5 grid grid-cols-2 sm:flex sm:flex-wrap justify-center gap-2 sm:gap-2.5">
                   <button
                     type="button"
                     onClick={() => openHireModal()}
-                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 sm:px-7 sm:py-3.5 rounded-xl sm:rounded-2xl bg-violet-600 hover:bg-violet-500 text-xs sm:text-base font-semibold text-white shadow-[0_0_24px_rgba(124,58,237,0.45)] transition cursor-pointer"
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:px-4 sm:py-2 rounded-lg sm:rounded-xl bg-violet-600 hover:bg-violet-500 text-[11px] sm:text-xs font-semibold text-white shadow-[0_0_20px_rgba(124,58,237,0.4)] transition cursor-pointer"
                   >
                     Hire Us Now
-                    <ArrowUpRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
+                    <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
                   </button>
                   <Link
                     href={user ? getDashboardPathForRole(user.role) : "/login"}
-                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 sm:px-6 sm:py-3.5 rounded-xl sm:rounded-2xl border border-white/15 bg-white/[0.04] hover:bg-white/[0.08] text-xs sm:text-sm font-medium text-gray-200 transition"
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:px-4 sm:py-2 rounded-lg sm:rounded-xl border border-white/15 bg-white/[0.04] hover:bg-white/[0.08] text-[11px] sm:text-xs font-medium text-gray-200 transition"
                   >
                     <ShieldCheck className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-violet-400 shrink-0" aria-hidden="true" />
                     <span className="truncate">
@@ -301,18 +305,18 @@ export function LandingPageClient({
         </section>
       </main>
 
-      <footer className="border-t border-white/[0.06] py-6 sm:py-10 pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-10 text-[11px] sm:text-xs text-gray-400">
-        <div className="mx-auto max-w-7xl px-3 sm:px-6 lg:px-8 space-y-5 sm:space-y-6">
+      <footer className="border-t border-white/[0.06] py-4 sm:py-6 pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-6 text-[11px] sm:text-xs text-gray-400">
+        <div className="mx-auto max-w-6xl px-2.5 sm:px-5 lg:px-6 space-y-4 sm:space-y-5">
           {/* Dynamic Social Media Channels Strip */}
           {(settings.socialLinks || []).filter(
             (s) => s.active !== false && s.url && !s.isPlaceholder
           ).length > 0 && (
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 sm:pb-5 border-b border-white/[0.06]">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-3.5 sm:pb-4 border-b border-white/[0.06]">
               <p className="text-[10px] sm:text-xs font-semibold uppercase tracking-[0.16em] text-gray-400 text-center sm:text-left">
                 {settings.socialSectionTitle?.trim() ||
                   `Connect with ${settings.brandName}`}
               </p>
-              <div className="flex flex-wrap items-center justify-center sm:justify-end gap-1.5 sm:gap-2">
+              <div className="flex flex-wrap items-center justify-center sm:justify-end gap-1.5">
                 {(settings.socialLinks || [])
                   .filter((s) => s.active !== false && s.url && !s.isPlaceholder)
                   .map((social) => (
@@ -322,7 +326,7 @@ export function LandingPageClient({
                       target="_blank"
                       rel="noopener noreferrer"
                       title={social.label}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-lg sm:rounded-xl border border-white/10 bg-[#11131A] hover:border-violet-500/50 hover:text-white text-[11px] sm:text-xs font-medium text-gray-200 transition"
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 sm:px-2.5 sm:py-1.5 rounded-lg border border-white/10 bg-[#11131A] hover:border-violet-500/50 hover:text-white text-[11px] font-medium text-gray-200 transition"
                     >
                       <SocialIcon
                         platform={social.platform}
@@ -460,6 +464,11 @@ export function LandingPageClient({
           onSubmitted={handleFeedbackSubmitted}
         />
       )}
+
+      <PublicChatWidget
+        brandName={settings.brandName}
+        onOpenHireUs={() => openHireModal()}
+      />
     </div>
   );
 }

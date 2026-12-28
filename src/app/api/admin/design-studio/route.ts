@@ -14,12 +14,12 @@ import {
   DESIGN_THEME_PRESETS,
   sanitizeSiteTheme,
 } from "@/lib/design-studio/theme-presets";
-import { buildBackpressureResponse, checkRateLimit } from "@/lib/rate-limit";
 import {
   BackpressureOverloadError,
-  retryWithBackoff,
-  withBackpressureLimit,
-} from "@/lib/resilience";
+  getCleanGeminiKey,
+  invokeGeminiInteraction,
+} from "@/lib/gemini";
+import { buildBackpressureResponse, checkRateLimit } from "@/lib/rate-limit";
 import {
   attachObservabilityHeaders,
   getRequestId,
@@ -135,35 +135,6 @@ function makeLog(
     detail,
     actor,
   };
-}
-
-function getCleanGeminiKey(): string {
-  const raw = (process.env.GEMINI_API_KEY || "").trim().replace(/^["']|["']$/g, "");
-  return raw && !raw.toLowerCase().includes("your_") ? raw : "";
-}
-
-function extractInteractionText(payload: unknown): string {
-  if (!payload || typeof payload !== "object") return "";
-  const steps = (
-    payload as {
-      steps?: Array<{
-        type?: string;
-        content?: Array<{ type?: string; text?: string }>;
-      }>;
-    }
-  ).steps;
-  if (!Array.isArray(steps)) return "";
-  const chunks: string[] = [];
-  for (const step of steps) {
-    if (step?.type === "model_output" && Array.isArray(step.content)) {
-      for (const c of step.content) {
-        if (typeof c?.text === "string" && c.text.trim()) {
-          chunks.push(c.text);
-        }
-      }
-    }
-  }
-  return chunks.join("\n").trim();
 }
 
 function parseJsonFromLlmText(rawText: string): Record<string, unknown> | null {
@@ -494,78 +465,19 @@ export async function POST(req: NextRequest) {
       let lastStatus = 502;
 
       try {
-        await withBackpressureLimit("gemini-studio", 4, async () => {
-          for (const model of candidates) {
-            try {
-              const extracted = await retryWithBackoff(
-                async () => {
-                  const controller = new AbortController();
-                  const timer = setTimeout(() => controller.abort(), 18_000);
-                  try {
-                    const res = await fetch(
-                      "https://generativelanguage.googleapis.com/v1beta/interactions",
-                      {
-                        method: "POST",
-                        headers: {
-                          "Content-Type": "application/json",
-                          "x-goog-api-key": geminiKey,
-                        },
-                        body: JSON.stringify({
-                          model,
-                          input: instruction,
-                          generation_config: {
-                            max_output_tokens: 900,
-                            temperature: 0.4,
-                          },
-                        }),
-                        signal: controller.signal,
-                      }
-                    );
-                    const json = (await res.json().catch(() => null)) as {
-                      error?: { message?: string };
-                    } | null;
-
-                    if (!res.ok) {
-                      lastStatus = res.status;
-                      const err = new Error(
-                        json?.error?.message || `Gemini status ${res.status}`
-                      ) as Error & { status?: number; retryAfterMs?: number };
-                      err.status = res.status;
-                      const retryHdr = Number(res.headers.get("retry-after"));
-                      if (Number.isFinite(retryHdr) && retryHdr > 0) {
-                        err.retryAfterMs = Math.min(3000, retryHdr * 1000);
-                      }
-                      throw err;
-                    }
-                    return extractInteractionText(json);
-                  } finally {
-                    clearTimeout(timer);
-                  }
-                },
-                {
-                  maxAttempts: 2,
-                  baseDelayMs: 400,
-                  maxDelayMs: 2000,
-                  deadlineMs: 22_000,
-                  shouldRetry: (err) => {
-                    const st = (err as { status?: number })?.status;
-                    return st === 429 || st === 503 || st === 502 || !st;
-                  },
-                  getRetryAfterMs: (err) =>
-                    (err as { retryAfterMs?: number })?.retryAfterMs,
-                }
-              );
-
-              if (extracted) {
-                modelUsed = model;
-                rawText = extracted;
-                break;
-              }
-            } catch {
-              // Continue to next fallback model candidate
-            }
-          }
+        const result = await invokeGeminiInteraction({
+          models: candidates,
+          input: instruction,
+          maxOutputTokens: 900,
+          temperature: 0.4,
+          timeoutMs: 18_000,
+          deadlineMs: 22_000,
+          backpressureKey: "gemini-studio",
+          concurrencyLimit: 4,
         });
+        rawText = result.text;
+        modelUsed = result.modelUsed;
+        lastStatus = result.lastStatus;
       } catch (err) {
         if (err instanceof BackpressureOverloadError) {
           return attachObservabilityHeaders(

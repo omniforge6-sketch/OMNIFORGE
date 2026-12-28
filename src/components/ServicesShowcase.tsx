@@ -45,15 +45,15 @@ export function ServicesShowcase({
       {/* 1. BENTO-GRID OVERVIEW */}
       <section
         id="services"
-        className="scroll-mt-14 sm:scroll-mt-20 py-7 sm:py-16 lg:py-20 border-b border-white/[0.06]"
+        className="scroll-mt-12 sm:scroll-mt-14 py-5 sm:py-9 lg:py-11 border-b border-white/[0.06]"
       >
-        <div className="mx-auto max-w-7xl px-3 sm:px-6 lg:px-8">
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-2 sm:gap-4 mb-4 sm:mb-12">
+        <div className="mx-auto max-w-6xl px-2.5 sm:px-5 lg:px-6">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-2 sm:gap-3 mb-3.5 sm:mb-6">
             <div>
               <span className="text-[10px] sm:text-xs font-semibold uppercase tracking-[0.16em] text-violet-400">
                 Our Services
               </span>
-              <h2 className="mt-1 sm:mt-2 font-display text-lg sm:text-4xl font-bold text-white text-balance">
+              <h2 className="mt-1 sm:mt-1.5 font-display text-base sm:text-xl lg:text-2xl font-bold text-white text-balance">
                 Everything We Build Under One Roof
               </h2>
               <p className="mt-1 sm:mt-2 max-w-2xl text-[11px] sm:text-base text-gray-300">
@@ -83,7 +83,7 @@ export function ServicesShowcase({
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-2 lg:grid-cols-6 auto-rows-[minmax(130px,auto)] sm:auto-rows-[minmax(190px,auto)] gap-2.5 sm:gap-4">
+            <div className="grid grid-cols-2 lg:grid-cols-6 auto-rows-[minmax(108px,auto)] sm:auto-rows-[minmax(136px,auto)] gap-2 sm:gap-3">
               {services.map((svc) => {
                 const spanClass =
                   svc.bentoSpan === "wide"
@@ -105,7 +105,7 @@ export function ServicesShowcase({
                     type="button"
                     aria-pressed={isSelected}
                     onClick={() => handleBentoClick(svc.id)}
-                    className={`${spanClass} group relative overflow-hidden rounded-xl sm:rounded-3xl border text-left p-3 sm:p-6 flex flex-col justify-between transition duration-200 motion-reduce:transition-none cursor-pointer shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] ${
+                    className={`${spanClass} group relative overflow-hidden rounded-xl sm:rounded-2xl border text-left p-2.5 sm:p-4 flex flex-col justify-between transition duration-200 motion-reduce:transition-none cursor-pointer shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] ${
                       isSelected
                         ? "border-violet-500/70 bg-[var(--of-surface-2)] shadow-[0_0_24px_rgba(124,58,237,0.18)]"
                         : "border-[var(--of-hairline)] bg-[var(--of-surface-1)] hover:border-white/25 hover:bg-[var(--of-surface-2)] hover:shadow-[0_14px_38px_rgba(0,0,0,0.45)]"
@@ -114,19 +114,19 @@ export function ServicesShowcase({
                     <div className="pointer-events-none absolute -right-12 -top-12 h-36 w-36 rounded-full bg-violet-600/10 blur-2xl group-hover:bg-violet-600/20 transition" />
 
                     <div className="relative flex items-start justify-between gap-2 sm:gap-4">
-                      <div className="w-8 h-8 sm:w-11 sm:h-11 rounded-lg sm:rounded-2xl bg-violet-600/15 border border-violet-500/30 flex items-center justify-center text-violet-300 group-hover:bg-violet-600 group-hover:text-white transition shrink-0">
-                        <ServiceIcon name={svc.icon} className="w-4 h-4 sm:w-5 sm:h-5" />
+                      <div className="w-7 h-7 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl bg-violet-600/15 border border-violet-500/30 flex items-center justify-center text-violet-300 group-hover:bg-violet-600 group-hover:text-white transition shrink-0">
+                        <ServiceIcon name={svc.icon} className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                       </div>
                       <span className="rounded-full border border-white/10 bg-white/[0.03] px-2 py-0.5 sm:px-3 sm:py-1 text-[9px] sm:text-[11px] font-mono text-gray-300 truncate max-w-[90px] sm:max-w-none">
                         {svc.category}
                       </span>
                     </div>
 
-                    <div className="relative mt-2.5 sm:mt-6 space-y-1 sm:space-y-2">
-                      <h3 className="font-display text-xs sm:text-xl font-bold text-white group-hover:text-violet-200 transition line-clamp-2">
+                    <div className="relative mt-2 sm:mt-3.5 space-y-0.5 sm:space-y-1">
+                      <h3 className="font-display text-[11px] sm:text-sm lg:text-base font-bold text-white group-hover:text-violet-200 transition line-clamp-2">
                         {svc.title}
                       </h3>
-                      <p className="text-[10px] sm:text-sm text-gray-400 leading-snug sm:leading-relaxed line-clamp-2 sm:line-clamp-3">
+                      <p className="text-[10px] sm:text-xs text-gray-400 leading-snug sm:leading-relaxed line-clamp-2">
                         {svc.tagline}
                       </p>
                     </div>
@@ -157,14 +157,14 @@ export function ServicesShowcase({
       {services.length > 0 && activeService && (
         <section
           id="service-tabs"
-          className="scroll-mt-14 sm:scroll-mt-20 py-7 sm:py-16 lg:py-20 border-b border-[var(--of-hairline)] bg-[var(--of-surface-1)]/60"
+          className="scroll-mt-12 sm:scroll-mt-14 py-5 sm:py-9 lg:py-11 border-b border-[var(--of-hairline)] bg-[var(--of-surface-1)]/60"
         >
-          <div className="mx-auto max-w-7xl px-3 sm:px-6 lg:px-8">
+          <div className="mx-auto max-w-6xl px-2.5 sm:px-5 lg:px-6">
             <div className="mb-3 sm:mb-8">
               <span className="text-[10px] sm:text-xs font-semibold uppercase tracking-[0.16em] text-violet-400">
                 Service Details
               </span>
-              <h2 className="mt-1 sm:mt-2 font-display text-lg sm:text-4xl font-bold text-white text-balance">
+              <h2 className="mt-1 sm:mt-1.5 font-display text-base sm:text-xl lg:text-2xl font-bold text-white text-balance">
                 Explore Each Service in Detail
               </h2>
             </div>
@@ -211,7 +211,7 @@ export function ServicesShowcase({
                         });
                       }
                     }}
-                    className={`inline-flex items-center gap-1.5 sm:gap-2 whitespace-nowrap shrink-0 snap-start min-h-[38px] px-3 py-1.5 sm:px-4 sm:py-2.5 rounded-xl sm:rounded-2xl text-[11px] sm:text-sm font-semibold border transition cursor-pointer ${
+                    className={`inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 snap-start min-h-[32px] sm:min-h-[34px] px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-lg sm:rounded-xl text-[11px] sm:text-xs font-semibold border transition cursor-pointer ${
                       active
                         ? "border-violet-500 bg-violet-600 text-white shadow-[0_0_20px_rgba(124,58,237,0.4)]"
                         : "border-white/10 bg-[#11131A] text-gray-400 hover:text-white hover:border-white/25"
@@ -229,7 +229,7 @@ export function ServicesShowcase({
               id="service-tabpanel"
               role="tabpanel"
               aria-labelledby={`service-tab-${activeService.id}`}
-              className="rounded-xl sm:rounded-3xl border border-white/10 bg-[#11131A] p-3.5 sm:p-8 lg:p-10 grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 lg:gap-8 items-center"
+              className="rounded-xl sm:rounded-2xl border border-white/10 bg-[#11131A] p-3 sm:p-5 lg:p-6 grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-5 items-center"
             >
               <div className="lg:col-span-7 space-y-3.5 sm:space-y-6">
                 <div className="flex flex-wrap items-center gap-1.5 sm:gap-3">
@@ -252,10 +252,10 @@ export function ServicesShowcase({
                 </div>
 
                 <div>
-                  <h3 className="font-display text-lg sm:text-3xl font-bold text-white">
+                  <h3 className="font-display text-sm sm:text-xl font-bold text-white">
                     {activeService.title}
                   </h3>
-                  <p className="mt-1.5 sm:mt-3 text-xs sm:text-base text-gray-300 leading-relaxed whitespace-pre-line">
+                  <p className="mt-1 sm:mt-2 text-[11px] sm:text-sm text-gray-300 leading-relaxed whitespace-pre-line">
                     {activeService.description}
                   </p>
                 </div>

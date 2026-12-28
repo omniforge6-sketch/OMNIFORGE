@@ -39,7 +39,7 @@ export function HeroSection({
       <div className="pointer-events-none absolute bottom-0 right-10 h-[360px] w-[360px] rounded-full bg-fuchsia-600/10 blur-[120px]" />
       <div className="obsidian-grid pointer-events-none absolute inset-0 opacity-60" />
 
-      <div className="relative mx-auto max-w-7xl px-3 sm:px-6 lg:px-8 pt-4 pb-7 sm:pt-14 sm:pb-20 lg:pt-24 lg:pb-28">
+      <div className="relative mx-auto max-w-6xl px-2.5 sm:px-5 lg:px-6 pt-3 pb-5 sm:pt-7 sm:pb-10 lg:pt-9 lg:pb-12">
         {needsSetup && (
           <div className="mb-4 sm:mb-10 rounded-xl sm:rounded-2xl border border-violet-500/30 bg-violet-600/10 px-3 py-2 sm:px-4 sm:py-3 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
             <div className="flex items-center gap-2 text-[11px] sm:text-sm text-violet-200">
@@ -58,9 +58,9 @@ export function HeroSection({
           </div>
         )}
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-8 lg:gap-12 items-center">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 lg:gap-8 items-center">
           {/* Asymmetric Left Column (7 cols) */}
-          <div className="lg:col-span-7 space-y-3 sm:space-y-7">
+          <div className="lg:col-span-7 space-y-2.5 sm:space-y-4">
             <div className="inline-flex items-center gap-1.5 sm:gap-2 rounded-full border border-[var(--of-hairline)] bg-[var(--of-surface-1)]/90 px-2.5 sm:px-4 py-1 sm:py-1.5 text-[9px] sm:text-[11px] font-semibold uppercase tracking-[0.12em] sm:tracking-[0.14em] text-violet-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]">
               <span
                 className="h-1.5 w-1.5 sm:h-2 sm:w-2 rounded-full bg-violet-400 animate-pulse motion-reduce:animate-none shrink-0"
@@ -75,20 +75,20 @@ export function HeroSection({
               />
             </div>
 
-            <h1 className="font-display text-2xl sm:text-5xl lg:text-6xl font-bold tracking-[-0.03em] text-[var(--of-ink-primary)] leading-[1.08] sm:leading-[1.05] text-balance">
+            <h1 className="font-display text-xl sm:text-3xl lg:text-4xl font-bold tracking-[-0.03em] text-[var(--of-ink-primary)] leading-[1.1] text-balance">
               {settings.heroHeadline}
             </h1>
 
-            <p className="max-w-2xl text-xs sm:text-lg text-[#d0d6e0]/80 leading-relaxed">
+            <p className="max-w-xl text-[11px] sm:text-sm lg:text-[15px] text-[#d0d6e0]/80 leading-relaxed">
               {settings.heroSubheadline}
             </p>
 
-            <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 sm:gap-4 pt-0.5 sm:pt-1">
+            <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 sm:gap-2.5 pt-0.5">
               <Magnet padding={48} magnetStrength={5} maxOffset={6} wrapperClassName="w-full sm:w-auto" innerClassName="w-full sm:w-auto">
                 <button
                   type="button"
                   onClick={onOpenHireUs}
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 py-2.5 sm:px-6 sm:py-3.5 rounded-xl sm:rounded-2xl bg-violet-600 hover:bg-violet-500 text-xs sm:text-base font-semibold text-white shadow-[0_0_28px_rgba(124,58,237,0.45),inset_0_1px_0_rgba(255,255,255,0.2)] transition cursor-pointer"
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-2.5 py-2 sm:px-4 sm:py-2 rounded-lg sm:rounded-xl bg-violet-600 hover:bg-violet-500 text-[11px] sm:text-xs font-semibold text-white shadow-[0_0_20px_rgba(124,58,237,0.4),inset_0_1px_0_rgba(255,255,255,0.2)] transition cursor-pointer"
                 >
                   <span>Hire Us</span>
                   <span className="hidden sm:inline">— Start a Project</span>
@@ -97,7 +97,7 @@ export function HeroSection({
               </Magnet>
               <a
                 href={services.length > 0 ? "#service-tabs" : "#services"}
-                className="inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 py-2.5 sm:px-6 sm:py-3.5 rounded-xl sm:rounded-2xl border border-[var(--of-hairline)] bg-[var(--of-surface-1)] hover:border-white/25 hover:bg-[var(--of-surface-2)] text-xs sm:text-base font-medium text-[var(--of-ink-primary)] transition"
+                className="inline-flex items-center justify-center gap-1.5 px-2.5 py-2 sm:px-4 sm:py-2 rounded-lg sm:rounded-xl border border-[var(--of-hairline)] bg-[var(--of-surface-1)] hover:border-white/25 hover:bg-[var(--of-surface-2)] text-[11px] sm:text-xs font-medium text-[var(--of-ink-primary)] transition"
               >
                 Explore Services
                 <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
@@ -105,9 +105,9 @@ export function HeroSection({
             </div>
 
             {/* Live Dynamic Telemetry Strip */}
-            <div className="grid grid-cols-3 gap-2 sm:gap-4 pt-2.5 sm:pt-4 border-t border-white/[0.08] max-w-xl">
+            <div className="grid grid-cols-3 gap-2 sm:gap-3 pt-2 sm:pt-3 border-t border-white/[0.08] max-w-md">
               <div>
-                <p className="font-display text-lg sm:text-3xl font-bold text-white tabular-nums">
+                <p className="font-display text-base sm:text-xl lg:text-2xl font-bold text-white tabular-nums">
                   {stats.activeServices}
                 </p>
                 <p className="text-[10px] sm:text-xs text-gray-400 mt-0.5 leading-tight">
@@ -115,7 +115,7 @@ export function HeroSection({
                 </p>
               </div>
               <div>
-                <p className="font-display text-lg sm:text-3xl font-bold text-white tabular-nums">
+                <p className="font-display text-base sm:text-xl lg:text-2xl font-bold text-white tabular-nums">
                   {stats.projectsDelivered}
                 </p>
                 <p className="text-[10px] sm:text-xs text-gray-400 mt-0.5 leading-tight">
@@ -123,7 +123,7 @@ export function HeroSection({
                 </p>
               </div>
               <div>
-                <p className="font-display text-lg sm:text-3xl font-bold text-white tabular-nums flex items-center gap-1 sm:gap-1.5">
+                <p className="font-display text-base sm:text-xl lg:text-2xl font-bold text-white tabular-nums flex items-center gap-1 sm:gap-1.5">
                   {stats.reviewCount > 0 ? stats.averageRating : "—"}
                   <Star
                     className="w-3 h-3 sm:w-4 sm:h-4 text-amber-400 fill-amber-400"
@@ -141,8 +141,8 @@ export function HeroSection({
 
           {/* Asymmetric Right Column (5 cols) */}
           <div className="lg:col-span-5">
-            <div className="linear-panel relative rounded-xl sm:rounded-3xl p-3 sm:p-6">
-              <div className="flex items-center justify-between border-b border-white/[0.07] pb-2.5 sm:pb-4 mb-2.5 sm:mb-4">
+            <div className="linear-panel relative rounded-xl sm:rounded-2xl p-2.5 sm:p-4">
+              <div className="flex items-center justify-between border-b border-white/[0.07] pb-2 sm:pb-2.5 mb-2 sm:mb-3">
                 <div className="flex items-center gap-1.5 sm:gap-2">
                   <Sparkles className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-violet-400" aria-hidden="true" />
                   <span className="text-[10px] sm:text-xs font-medium uppercase tracking-wider text-gray-300">
@@ -167,7 +167,7 @@ export function HeroSection({
                       muted
                       loop
                       playsInline
-                      className="w-full h-auto max-h-[280px] sm:max-h-[420px] object-contain"
+                      className="w-full h-auto max-h-[200px] sm:max-h-[260px] object-contain"
                     />
                   ) : (
                     <AutoResizeImage
@@ -177,7 +177,7 @@ export function HeroSection({
                       priority
                       fitMode="fluid"
                       containerClassName="w-full"
-                      imgClassName="max-h-[280px] sm:max-h-[420px]"
+                      imgClassName="max-h-[200px] sm:max-h-[260px]"
                       expandButtonPosition="top-right"
                     />
                   )}
@@ -192,7 +192,7 @@ export function HeroSection({
                         muted
                         loop
                         playsInline
-                        className="w-full h-auto max-h-[260px] sm:max-h-[380px] object-contain"
+                        className="w-full h-auto max-h-[190px] sm:max-h-[240px] object-contain"
                       />
                     ) : (
                       <AutoResizeImage

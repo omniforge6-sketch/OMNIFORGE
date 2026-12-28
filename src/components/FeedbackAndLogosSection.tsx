@@ -41,9 +41,9 @@ export function FeedbackAndLogosSection({
   return (
     <section
       id="feedback"
-      className="scroll-mt-14 sm:scroll-mt-20 py-7 sm:py-16 lg:py-20 border-b border-[var(--of-hairline)] bg-[var(--of-surface-1)]/60"
+      className="scroll-mt-14 sm:scroll-mt-20 py-5 sm:py-9 lg:py-11 border-b border-[var(--of-hairline)] bg-[var(--of-surface-1)]/60"
     >
-      <div className="mx-auto max-w-7xl px-3 sm:px-6 lg:px-8 space-y-7 sm:space-y-16">
+      <div className="mx-auto max-w-6xl px-2.5 sm:px-5 lg:px-6 space-y-5 sm:space-y-9">
         {/* Client Logos Strip */}
         {combinedLogos.length > 0 && (
           <div className="space-y-3 sm:space-y-6">
@@ -91,7 +91,7 @@ export function FeedbackAndLogosSection({
               <span className="text-[10px] sm:text-xs font-semibold uppercase tracking-[0.16em] text-violet-400">
                 Client Reviews
               </span>
-              <h2 className="mt-1 sm:mt-2 font-display text-lg sm:text-4xl font-bold text-white text-balance">
+              <h2 className="mt-1 sm:mt-2 font-display text-base sm:text-xl lg:text-2xl font-bold text-white text-balance">
                 What Our Clients Say
               </h2>
               <p className="mt-1 sm:mt-2 max-w-xl text-[11px] sm:text-base text-gray-300">
@@ -119,13 +119,13 @@ export function FeedbackAndLogosSection({
               </p>
             </div>
           ) : (
-            <div className="flex overflow-x-auto no-scrollbar snap-x gap-2.5 -mx-3 px-3 pb-1 sm:mx-0 sm:px-0 sm:pb-0 sm:grid sm:grid-cols-2 lg:grid-cols-3 sm:gap-6">
+            <div className="flex overflow-x-auto no-scrollbar snap-x gap-2 -mx-2.5 px-2.5 pb-1 sm:mx-0 sm:px-0 sm:pb-0 sm:grid sm:grid-cols-2 lg:grid-cols-4 sm:gap-3.5">
               {feedback.map((item) => (
                 <div
                   key={item.id}
-                  className="w-[78vw] max-w-[290px] sm:w-auto sm:max-w-none shrink-0 snap-start rounded-xl sm:rounded-3xl border border-white/[0.08] bg-[#11131A] p-3.5 sm:p-6 flex flex-col justify-between gap-3 sm:gap-5 hover:border-violet-500/35 transition"
+                  className="w-[70vw] max-w-[235px] sm:w-auto sm:max-w-none shrink-0 snap-start rounded-xl sm:rounded-2xl border border-white/[0.08] bg-[#11131A] p-3 sm:p-4 flex flex-col justify-between gap-2.5 sm:gap-3 hover:border-violet-500/35 transition"
                 >
-                  <div className="space-y-2.5 sm:space-y-4">
+                  <div className="space-y-2 sm:space-y-2.5">
                     <div className="flex items-center justify-between">
                       <div
                         role="img"

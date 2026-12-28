@@ -72,9 +72,9 @@ export function Navbar({
       >
         Skip to main content
       </a>
-      <div className="mx-auto max-w-7xl px-3 sm:px-6 lg:px-8 h-12 sm:h-16 flex items-center justify-between gap-2 sm:gap-4">
-        <Link href="/" className="flex items-center gap-2 sm:gap-3 group min-w-0">
-          <span className="w-7 h-7 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl overflow-hidden border border-violet-500/30 bg-[var(--of-surface-1)] flex items-center justify-center shadow-[0_0_20px_rgba(124,58,237,0.35)] group-hover:scale-105 transition shrink-0">
+      <div className="mx-auto max-w-6xl px-2.5 sm:px-5 lg:px-6 h-10 sm:h-12 flex items-center justify-between gap-2 sm:gap-3">
+        <Link href="/" className="flex items-center gap-1.5 sm:gap-2.5 group min-w-0">
+          <span className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg overflow-hidden border border-violet-500/30 bg-[var(--of-surface-1)] flex items-center justify-center shadow-[0_0_16px_rgba(124,58,237,0.3)] group-hover:scale-105 transition shrink-0">
             <img
               src={logoSrc}
               alt={brandName || "OMNIFORGE"}
@@ -85,16 +85,16 @@ export function Navbar({
             />
           </span>
           <div className="leading-tight min-w-0">
-            <span className="block font-display text-xs sm:text-lg font-bold tracking-tight text-white truncate">
+            <span className="block font-display text-[11px] sm:text-sm font-bold tracking-tight text-white truncate">
               {brandName || "OMNIFORGE"}
             </span>
-            <span className="hidden sm:block text-[9px] font-mono uppercase tracking-[0.22em] text-gray-400 truncate">
+            <span className="hidden sm:block text-[8px] font-mono uppercase tracking-[0.2em] text-gray-400 truncate">
               Everything Services
             </span>
           </div>
         </Link>
 
-        <nav className="hidden md:flex items-center gap-7 text-sm text-gray-300">
+        <nav className="hidden md:flex items-center gap-5 text-xs text-gray-300">
           <a href="#services" className="hover:text-white transition">
             Services
           </a>
@@ -117,12 +117,12 @@ export function Navbar({
           )}
         </nav>
 
-        <div className="hidden md:flex items-center gap-3">
+        <div className="hidden md:flex items-center gap-2">
           {user ? (
             <>
               <Link
                 href={dashboardHref}
-                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-white/10 bg-[#141720] hover:border-violet-500/50 text-xs font-medium text-gray-200 transition"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-white/10 bg-[#141720] hover:border-violet-500/50 text-[11px] font-medium text-gray-200 transition"
               >
                 {user.role === "client" ? (
                   <Settings className="w-3.5 h-3.5 text-violet-400" />
@@ -154,7 +154,7 @@ export function Navbar({
           ) : (
             <Link
               href="/login"
-              className="px-4 py-2 rounded-xl border border-white/10 bg-white/[0.03] hover:bg-white/[0.08] text-xs font-medium text-gray-200 transition"
+              className="px-3 py-1.5 rounded-lg border border-white/10 bg-white/[0.03] hover:bg-white/[0.08] text-[11px] font-medium text-gray-200 transition"
             >
               Sign In
             </Link>
@@ -163,7 +163,7 @@ export function Navbar({
           <button
             type="button"
             onClick={onOpenHireUs}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-xs sm:text-sm font-semibold text-white shadow-[0_0_24px_rgba(124,58,237,0.45)] transition cursor-pointer"
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 text-[11px] font-semibold text-white shadow-[0_0_18px_rgba(124,58,237,0.4)] transition cursor-pointer"
           >
             Hire Us
             <ArrowUpRight className="w-4 h-4" />
@@ -199,15 +199,15 @@ export function Navbar({
             ref={mobileToggleRef}
             type="button"
             onClick={() => setMobileOpen((prev) => !prev)}
-            className="inline-flex items-center justify-center w-10 h-10 rounded-lg border border-white/10 text-gray-300 hover:text-white transition cursor-pointer"
+            className="inline-flex items-center justify-center w-8 h-8 rounded-lg border border-white/10 text-gray-300 hover:text-white transition cursor-pointer"
             aria-label={mobileOpen ? "Close navigation menu" : "Open navigation menu"}
             aria-expanded={mobileOpen}
             aria-controls="mobile-nav-drawer"
           >
             {mobileOpen ? (
-              <X className="w-4 h-4" aria-hidden="true" />
+              <X className="w-3.5 h-3.5" aria-hidden="true" />
             ) : (
-              <Menu className="w-4 h-4" aria-hidden="true" />
+              <Menu className="w-3.5 h-3.5" aria-hidden="true" />
             )}
           </button>
         </div>
@@ -217,9 +217,9 @@ export function Navbar({
         <div
           ref={drawerRef}
           id="mobile-nav-drawer"
-          className="md:hidden border-t border-white/[0.07] bg-[#0B0C10] px-3 py-3 pb-[max(4.5rem,env(safe-area-inset-bottom))] max-h-[calc(100dvh-3rem)] overflow-y-auto space-y-2"
+          className="md:hidden border-t border-white/[0.07] bg-[#0B0C10] px-2.5 py-2.5 pb-[max(4.25rem,env(safe-area-inset-bottom))] max-h-[calc(100dvh-2.5rem)] overflow-y-auto space-y-1.5"
         >
-          <div className="flex flex-col gap-1 text-sm text-gray-300">
+          <div className="flex flex-col gap-0.5 text-xs text-gray-300">
             <a
               href="#services"
               onClick={() => setMobileOpen(false)}

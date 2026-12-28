@@ -86,15 +86,15 @@ export function PortfolioShowcase({
   return (
     <section
       id="portfolio"
-      className="scroll-mt-14 sm:scroll-mt-20 py-7 sm:py-16 lg:py-20 border-b border-white/[0.06]"
+      className="scroll-mt-14 sm:scroll-mt-20 py-5 sm:py-9 lg:py-11 border-b border-white/[0.06]"
     >
-      <div className="mx-auto max-w-7xl px-3 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-6xl px-2.5 sm:px-5 lg:px-6">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-2 sm:gap-4 mb-4 sm:mb-10">
           <div>
             <span className="text-[10px] sm:text-xs font-semibold uppercase tracking-[0.16em] text-violet-400">
               Our Work
             </span>
-            <h2 className="mt-1 sm:mt-2 font-display text-lg sm:text-4xl font-bold text-white text-balance">
+            <h2 className="mt-1 sm:mt-2 font-display text-base sm:text-xl lg:text-2xl font-bold text-white text-balance">
               Selected Projects &amp; Client Builds
             </h2>
             <p className="mt-1 sm:mt-2 max-w-2xl text-[11px] sm:text-base text-gray-300">
@@ -194,7 +194,7 @@ export function PortfolioShowcase({
             )}
           </div>
         ) : (
-          <div className="grid grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-6">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2 sm:gap-3.5">
             {filteredProjects.map((project) => {
               const primaryMedia = project.media?.[0];
               const projectReviews = getProjectFeedback(project.id);
@@ -283,7 +283,7 @@ export function PortfolioShowcase({
                         )}
                       </button>
 
-                      <span className="pointer-events-none absolute left-2 top-2 sm:left-3 sm:top-3 rounded-full bg-[#0B0C10]/85 backdrop-blur-md border border-white/10 px-2 py-0.5 sm:px-3 sm:py-1 text-[9px] sm:text-[11px] font-medium text-violet-300 truncate max-w-[calc(100%-3.5rem)] sm:max-w-[65%]">
+                      <span className="pointer-events-none absolute left-2 top-2 rounded-full bg-[#0B0C10]/85 backdrop-blur-md border border-white/10 px-2 py-0.5 text-[9px] sm:text-[10px] font-medium text-violet-300 truncate max-w-[calc(100%-3rem)]">
                         {project.category}
                       </span>
 
@@ -293,9 +293,9 @@ export function PortfolioShowcase({
                           onClick={() => openGallery(projectLightboxItems, 0)}
                           aria-label={`View ${project.title} image in full size`}
                           title="View Full Size"
-                          className="absolute right-2 top-2 sm:right-3 sm:top-3 z-10 inline-flex items-center gap-1 rounded-full border border-white/20 bg-black/75 hover:bg-violet-600/95 px-2 py-1 text-[9px] sm:text-[10px] font-medium text-white backdrop-blur-md shadow-lg transition cursor-pointer"
+                          className="absolute right-2 top-2 z-10 inline-flex items-center gap-1 rounded-full border border-white/20 bg-black/75 hover:bg-violet-600/95 px-1.5 py-0.5 text-[9px] font-medium text-white backdrop-blur-md shadow-lg transition cursor-pointer"
                         >
-                          <Maximize2 className="w-3 h-3" aria-hidden="true" />
+                          <Maximize2 className="w-2.5 h-2.5" aria-hidden="true" />
                           <span className="hidden sm:inline">Full Size</span>
                         </button>
                       )}
@@ -309,9 +309,9 @@ export function PortfolioShowcase({
                       }}
                       className="w-full flex-1 flex flex-col justify-between text-left cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400 focus-visible:ring-inset"
                     >
-                      <div className="w-full p-2.5 sm:p-6 space-y-1.5 sm:space-y-3">
-                        <div className="flex items-center justify-between gap-1.5 sm:gap-2">
-                          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+                      <div className="w-full p-2 sm:p-3.5 space-y-1 sm:space-y-1.5">
+                        <div className="flex items-center justify-between gap-1.5">
+                          <div className="flex items-center gap-1.5 min-w-0">
                             {project.clientLogoUrl &&
                               !brokenLogoUrls[project.clientLogoUrl] && (
                                 <img
@@ -325,32 +325,32 @@ export function PortfolioShowcase({
                                       [project.clientLogoUrl]: true,
                                     }))
                                   }
-                                  className="w-4 h-4 sm:w-6 sm:h-6 rounded object-contain bg-white/5 p-0.5 shrink-0"
+                                  className="w-4 h-4 rounded object-contain bg-white/5 p-0.5 shrink-0"
                                 />
                               )}
-                            <span className="text-[10px] sm:text-xs text-gray-400 truncate">
+                            <span className="text-[10px] sm:text-[11px] text-gray-400 truncate">
                               {project.clientName || "Case Study"}
                             </span>
                           </div>
 
                           {avgRating && (
-                            <span className="inline-flex items-center gap-0.5 sm:gap-1 text-[10px] sm:text-xs font-semibold text-amber-300 tabular-nums shrink-0">
-                              <Star className="w-3 h-3 sm:w-3.5 sm:h-3.5 fill-amber-400 text-amber-400" aria-hidden="true" />
+                            <span className="inline-flex items-center gap-0.5 text-[10px] sm:text-[11px] font-semibold text-amber-300 tabular-nums shrink-0">
+                              <Star className="w-2.5 h-2.5 sm:w-3 sm:h-3 fill-amber-400 text-amber-400" aria-hidden="true" />
                               {avgRating}
                             </span>
                           )}
                         </div>
 
-                        <h3 className="font-display text-xs sm:text-lg font-bold text-white group-hover:text-violet-200 transition line-clamp-2">
+                        <h3 className="font-display text-[11px] sm:text-sm font-bold text-white group-hover:text-violet-200 transition line-clamp-2">
                           {project.title}
                         </h3>
 
-                        <p className="text-[10px] sm:text-sm text-gray-400 line-clamp-2 leading-snug sm:leading-relaxed">
+                        <p className="text-[10px] sm:text-xs text-gray-400 line-clamp-2 leading-snug sm:leading-relaxed">
                           {project.summary}
                         </p>
                       </div>
 
-                      <div className="w-full px-2.5 pb-2.5 pt-1.5 sm:px-6 sm:pb-5 sm:pt-2 flex items-center justify-between gap-1.5 sm:gap-2 border-t border-white/[0.05]">
+                      <div className="w-full px-2 pb-2 pt-1.5 sm:px-3.5 sm:pb-3 sm:pt-2 flex items-center justify-between gap-1.5 border-t border-white/[0.05]">
                         <div className="hidden sm:flex flex-wrap gap-1.5">
                           {(project.tags || []).slice(0, 3).map((tag, idx) => (
                             <span
