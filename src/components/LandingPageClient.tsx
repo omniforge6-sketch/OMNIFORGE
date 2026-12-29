@@ -326,7 +326,7 @@ export function LandingPageClient({
                       target="_blank"
                       rel="noopener noreferrer"
                       title={social.label}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 sm:px-2.5 sm:py-1.5 rounded-lg border border-white/10 bg-[#11131A] hover:border-violet-500/50 hover:text-white text-[11px] font-medium text-gray-200 transition"
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 sm:px-2.5 sm:py-1.5 rounded-lg border border-[var(--of-hairline)] bg-[var(--of-surface-1)] hover:bg-[var(--of-surface-2)] hover:border-violet-500/50 hover:text-white text-[11px] font-medium text-gray-200 transition"
                     >
                       <SocialIcon
                         platform={social.platform}

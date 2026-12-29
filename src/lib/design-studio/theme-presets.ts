@@ -2,14 +2,14 @@ import type { SiteThemeConfig, ThemeRadiusScale } from "@/types/domain";
 
 export const DEFAULT_SITE_THEME: SiteThemeConfig = {
   presetId: "omniforge-default",
-  canvasBg: "#08090c",
-  surfaceBg: "#0f1014",
-  surfaceAltBg: "#14151a",
-  borderColor: "#23252a",
+  canvasBg: "#0b0c10",
+  surfaceBg: "#11141a",
+  surfaceAltBg: "#171c26",
+  borderColor: "#2a3242",
   accentColor: "#7c3aed",
-  accentHoverColor: "#8b5cf6",
-  textPrimary: "#f7f8f8",
-  textMuted: "#9ca3af",
+  accentHoverColor: "#6d28d9",
+  textPrimary: "#f4f6fa",
+  textMuted: "#a3aec2",
   radiusScale: "rounded",
 };
 
@@ -148,9 +148,9 @@ export function themeToCssVariables(
     "--of-canvas": safe.canvasBg,
     "--of-surface-1": safe.surfaceBg,
     "--of-surface-2": safe.surfaceAltBg,
-    "--of-surface-3": safe.surfaceAltBg,
+    "--of-surface-3": `color-mix(in srgb, ${safe.surfaceAltBg} 96%, #ffffff)`,
     "--of-hairline": safe.borderColor,
-    "--of-hairline-strong": safe.borderColor,
+    "--of-hairline-strong": `color-mix(in srgb, ${safe.borderColor} 92%, #ffffff)`,
     "--of-accent": safe.accentColor,
     "--of-accent-hover": safe.accentHoverColor,
     "--of-ink-primary": safe.textPrimary,

@@ -138,7 +138,7 @@ export function FeedbackAndLogosSection({
           </div>
 
           {feedback.length === 0 ? (
-            <div className="rounded-2xl sm:rounded-3xl border border-dashed border-white/15 bg-[#11131A]/70 p-6 sm:p-10 text-center space-y-2">
+            <div className="rounded-2xl sm:rounded-3xl border border-dashed border-[var(--of-hairline-strong)] bg-[var(--of-surface-1)] p-6 sm:p-10 text-center space-y-2">
               <Quote className="w-6 h-6 sm:w-8 sm:h-8 text-violet-400 mx-auto" />
               <h3 className="font-display text-base sm:text-lg font-semibold text-white">
                 Client Reviews Coming Soon
@@ -166,7 +166,7 @@ export function FeedbackAndLogosSection({
                     feedback.length >= 4
                       ? "w-[70vw] max-w-[235px] sm:w-auto sm:max-w-none shrink-0 snap-start"
                       : "w-full"
-                  } rounded-xl sm:rounded-2xl border border-white/[0.08] bg-[#11131A] p-3.5 sm:p-5 flex flex-col justify-between gap-3 sm:gap-4 hover:border-violet-500/35 transition`}
+                  } rounded-xl sm:rounded-2xl border border-[var(--of-hairline)] bg-[var(--of-surface-1)] shadow-[0_18px_42px_-24px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.04)] p-3.5 sm:p-5 flex flex-col justify-between gap-3 sm:gap-4 hover:bg-[var(--of-surface-2)] hover:border-violet-500/40 transition`}
                 >
                   <div className="space-y-2 sm:space-y-2.5">
                     <div className="flex items-center justify-between">
@@ -192,7 +192,7 @@ export function FeedbackAndLogosSection({
                     </p>
                   </div>
 
-                  <div className="pt-2.5 sm:pt-3.5 border-t border-white/[0.06] flex flex-col items-start gap-2">
+                  <div className="pt-2.5 sm:pt-3.5 border-t border-[var(--of-hairline)] flex flex-col items-start gap-2">
                     <div className="w-full">
                       <p className="text-xs sm:text-sm font-semibold text-white break-words">
                         {item.clientName}

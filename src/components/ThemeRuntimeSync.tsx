@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import {
   applyThemeToDocument,
   DEFAULT_SITE_THEME,
+  themeToCssVariables,
 } from "@/lib/design-studio/theme-presets";
 import type { SiteThemeConfig } from "@/types/domain";
 
@@ -20,24 +21,10 @@ export function ThemeRuntimeSync({
       const detail = (e as CustomEvent<SiteThemeConfig>).detail;
       if (detail) {
         const eventRoot = document.documentElement;
-        const cardRadius =
-          detail.radiusScale === "sharp"
-            ? "0.625rem"
-            : detail.radiusScale === "pill"
-              ? "1.75rem"
-              : "1.25rem";
-        eventRoot.style.setProperty("--of-canvas", detail.canvasBg);
-        eventRoot.style.setProperty("--of-surface-1", detail.surfaceBg);
-        eventRoot.style.setProperty("--of-surface-2", detail.surfaceAltBg);
-        eventRoot.style.setProperty("--of-surface-3", detail.surfaceAltBg);
-        eventRoot.style.setProperty("--of-hairline", detail.borderColor);
-        eventRoot.style.setProperty("--of-hairline-strong", detail.borderColor);
-        eventRoot.style.setProperty("--of-accent", detail.accentColor);
-        eventRoot.style.setProperty("--of-accent-hover", detail.accentHoverColor);
-        eventRoot.style.setProperty("--of-ink-primary", detail.textPrimary);
-        eventRoot.style.setProperty("--of-ink-muted", detail.textMuted);
-        eventRoot.style.setProperty("--of-ink-subtle", detail.textMuted);
-        eventRoot.style.setProperty("--of-card-radius", cardRadius);
+        const vars = themeToCssVariables(detail);
+        for (const [key, value] of Object.entries(vars)) {
+          eventRoot.style.setProperty(key, value);
+        }
       }
     };
 

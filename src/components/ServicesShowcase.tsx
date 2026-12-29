@@ -95,7 +95,7 @@ export function ServicesShowcase({
           </div>
 
           {services.length === 0 ? (
-            <div className="rounded-2xl sm:rounded-3xl border border-dashed border-white/15 bg-[#11131A]/70 p-8 sm:p-12 text-center space-y-2.5 sm:space-y-3">
+            <div className="rounded-2xl sm:rounded-3xl border border-dashed border-[var(--of-hairline-strong)] bg-[var(--of-surface-1)] p-8 sm:p-12 text-center space-y-2.5 sm:space-y-3">
               <Layers className="w-7 h-7 sm:w-9 sm:h-9 text-violet-400 mx-auto" />
               <h3 className="font-display text-base sm:text-xl font-semibold text-white">
                 Services Coming Soon
@@ -154,7 +154,7 @@ export function ServicesShowcase({
                       </p>
                     </div>
 
-                    <div className="relative mt-2.5 sm:mt-6 pt-2 sm:pt-4 border-t border-white/[0.07] flex items-center justify-between gap-1 text-[10px] sm:text-xs text-gray-400">
+                    <div className="relative mt-2.5 sm:mt-6 pt-2 sm:pt-4 border-t border-[var(--of-hairline)] flex items-center justify-between gap-1 text-[10px] sm:text-xs text-gray-400">
                       <span className="truncate font-semibold text-white/90 sm:font-normal sm:text-gray-400">
                         {svc.startingPrice || "Custom"}
                       </span>
@@ -237,7 +237,7 @@ export function ServicesShowcase({
                     className={`inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 snap-start min-h-[32px] sm:min-h-[34px] px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-lg sm:rounded-xl text-[11px] sm:text-xs font-semibold border transition cursor-pointer ${
                       active
                         ? "border-violet-500 bg-violet-600 text-white shadow-[0_0_20px_rgba(124,58,237,0.4)]"
-                        : "border-white/10 bg-[#11131A] text-gray-400 hover:text-white hover:border-white/25"
+                        : "border-[var(--of-hairline)] bg-[var(--of-surface-1)] text-gray-300 hover:text-white hover:bg-[var(--of-surface-2)] hover:border-[var(--of-hairline-strong)]"
                     }`}
                   >
                     <ServiceIcon name={svc.icon} className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
@@ -252,7 +252,7 @@ export function ServicesShowcase({
               id="service-tabpanel"
               role="tabpanel"
               aria-labelledby={`service-tab-${activeService.id}`}
-              className="rounded-xl sm:rounded-2xl border border-white/10 bg-[#11131A] p-3 sm:p-5 lg:p-6 grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-5 items-center"
+              className="rounded-xl sm:rounded-2xl border border-[var(--of-hairline)] bg-[var(--of-surface-1)] shadow-[0_18px_42px_-24px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.04)] p-3 sm:p-5 lg:p-6 grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-5 items-center"
             >
               <div className="lg:col-span-7 space-y-3.5 sm:space-y-6">
                 <div className="flex flex-wrap items-center gap-1.5 sm:gap-3">
@@ -292,7 +292,7 @@ export function ServicesShowcase({
                       {activeService.deliverables.map((item, index) => (
                         <div
                           key={`${activeService.id}-deliv-${index}`}
-                          className="flex items-start gap-1.5 sm:gap-2.5 rounded-lg sm:rounded-xl border border-white/[0.07] bg-[#0B0C10]/70 px-2.5 py-2 sm:px-3.5 sm:py-2.5 text-[11px] sm:text-sm text-gray-200"
+                          className="flex items-start gap-1.5 sm:gap-2.5 rounded-lg sm:rounded-xl border border-[var(--of-hairline)] bg-[var(--of-surface-2)]/80 px-2.5 py-2 sm:px-3.5 sm:py-2.5 text-[11px] sm:text-sm text-gray-200"
                         >
                           <CheckCircle2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-violet-400 shrink-0 mt-0.5" aria-hidden="true" />
                           <span className="leading-snug">{item}</span>

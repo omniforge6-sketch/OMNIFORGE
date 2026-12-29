@@ -14,17 +14,17 @@
 
 /* Dynamic AI Design Hub & Linear DESIGN.md structural tokens */
 :root {
-  --of-canvas: #08090c;
-  --of-surface-1: #0f1014;
-  --of-surface-2: #14151a;
-  --of-surface-3: #181920;
-  --of-hairline: #23252a;
-  --of-hairline-strong: #34343a;
-  --of-ink-primary: #f7f8f8;
-  --of-ink-muted: #9ca3af;
-  --of-ink-subtle: #8a8f98;
+  --of-canvas: #0b0c10;
+  --of-surface-1: #11141a;
+  --of-surface-2: #171c26;
+  --of-surface-3: #1c2230;
+  --of-hairline: #2a3242;
+  --of-hairline-strong: #374157;
+  --of-ink-primary: #f4f6fa;
+  --of-ink-muted: #a3aec2;
+  --of-ink-subtle: #94a3b8;
   --of-accent: #7c3aed;
-  --of-accent-hover: #8b5cf6;
+  --of-accent-hover: #6d28d9;
   --of-accent-200: color-mix(in srgb, var(--of-accent, #7c3aed) 28%, #ffffff);
   --of-accent-300: color-mix(in srgb, var(--of-accent, #7c3aed) 48%, #ffffff);
   --of-accent-400: color-mix(in srgb, var(--of-accent, #7c3aed) 74%, #ffffff);
@@ -43,7 +43,7 @@
   border: 1px solid var(--of-hairline);
   border-radius: var(--of-card-radius);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.04),
+    inset 0 1px 0 rgba(255, 255, 255, 0.05),
     0 20px 50px -24px rgba(0, 0, 0, 0.72);
 }
 
@@ -52,13 +52,13 @@ html {
   color-scheme: dark;
   overflow-x: clip;
   -webkit-text-size-adjust: 100%;
-  scrollbar-color: #2e3240 #0b0c10;
+  scrollbar-color: #2a3242 #0b0c10;
 }
 
 @layer base {
   body {
-    background-color: var(--of-canvas, #08090c);
-    color: var(--of-ink-primary, #f7f8f8);
+    background-color: var(--of-canvas, #0b0c10);
+    color: var(--of-ink-primary, #f4f6fa);
     font-family: var(--font-sans);
     overflow-x: clip;
     overscroll-behavior-x: none;
@@ -67,8 +67,8 @@ html {
   select,
   option,
   optgroup {
-    background-color: #0b0c10;
-    color: #f7f8f8;
+    background-color: #11141a;
+    color: #f4f6fa;
   }
 
   input::placeholder,
@@ -95,7 +95,7 @@ html {
 :where(a, button, input, select, textarea, summary, [tabindex]):not(
     [class*="focus-visible:ring"]
   ):focus-visible {
-  outline: 2px solid var(--of-accent-hover, #a855f7);
+  outline: 2px solid var(--of-accent-400, #9e6df2);
   outline-offset: 2px;
 }
 

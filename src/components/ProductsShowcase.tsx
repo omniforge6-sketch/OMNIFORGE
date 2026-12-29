@@ -153,7 +153,7 @@ export function ProductsShowcase({
                       className={`shrink-0 min-h-[38px] px-3 py-1.5 sm:px-4 sm:py-2 rounded-full text-[11px] sm:text-xs font-semibold border transition cursor-pointer ${
                         active
                           ? "border-violet-500 bg-violet-600 text-white shadow-[0_0_20px_rgba(124,58,237,0.35)]"
-                          : "border-white/10 bg-[#11131A] text-gray-300 hover:text-white hover:border-white/25"
+                          : "border-[var(--of-hairline)] bg-[var(--of-surface-1)] text-gray-300 hover:text-white hover:bg-[var(--of-surface-2)] hover:border-[var(--of-hairline-strong)]"
                       }`}
                     >
                       {category}
@@ -175,7 +175,7 @@ export function ProductsShowcase({
                 onChange={(e) => setSearchQuery(e.target.value)}
                 aria-label="Search products"
                 placeholder="Search products or SKU..."
-                className="w-full rounded-xl border border-white/10 bg-[#11131A] pl-8 pr-8 py-2 text-xs text-white placeholder:text-gray-400 focus:border-violet-500 focus:outline-none"
+                className="w-full rounded-xl border border-[var(--of-hairline)] bg-[var(--of-surface-1)] pl-8 pr-8 py-2 text-xs text-white placeholder:text-gray-400 focus:border-violet-500 focus:outline-none"
               />
               {searchQuery && (
                 <button
@@ -192,7 +192,7 @@ export function ProductsShowcase({
         )}
 
         {filteredProducts.length === 0 ? (
-          <div className="rounded-2xl sm:rounded-3xl border border-dashed border-white/15 bg-[#11131A]/70 p-8 sm:p-12 text-center space-y-2.5 sm:space-y-3">
+          <div className="rounded-2xl sm:rounded-3xl border border-dashed border-[var(--of-hairline-strong)] bg-[var(--of-surface-1)] p-8 sm:p-12 text-center space-y-2.5 sm:space-y-3">
             <Package className="w-7 h-7 sm:w-9 sm:h-9 text-violet-400 mx-auto" />
             <h3 className="font-display text-base sm:text-xl font-semibold text-white">
               {products.length === 0
@@ -359,7 +359,7 @@ export function ProductsShowcase({
                         </p>
                       </div>
 
-                      <div className="w-full px-2 pb-2 pt-1.5 sm:px-3.5 sm:pb-3 sm:pt-2 flex items-center justify-between gap-1 border-t border-white/[0.05]">
+                      <div className="w-full px-2 pb-2 pt-1.5 sm:px-3.5 sm:pb-3 sm:pt-2 flex items-center justify-between gap-1 border-t border-[var(--of-hairline)]">
                         <span className="text-[11px] sm:text-xs font-bold text-white tabular-nums truncate">
                           {product.price || "Quote"}
                         </span>

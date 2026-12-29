@@ -142,7 +142,7 @@ export function HeroSection({
           {/* Asymmetric Right Column (5 cols) */}
           <div className="lg:col-span-5">
             <div className="linear-panel relative rounded-xl sm:rounded-2xl p-2.5 sm:p-4">
-              <div className="flex items-center justify-between border-b border-white/[0.07] pb-2 sm:pb-2.5 mb-2 sm:mb-3">
+              <div className="flex items-center justify-between border-b border-[var(--of-hairline)] pb-2 sm:pb-2.5 mb-2 sm:mb-3">
                 <div className="flex items-center gap-1.5 sm:gap-2">
                   <Sparkles className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-violet-400" aria-hidden="true" />
                   <span className="text-[10px] sm:text-xs font-medium uppercase tracking-wider text-gray-300">
