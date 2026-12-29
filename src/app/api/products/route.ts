@@ -11,6 +11,10 @@ import {
   isApprovedPublishedItem,
   notifyAdminsOfMemberSubmission,
 } from "@/lib/admin-notifications";
+import {
+  buildPublicIdListForUrls,
+  resolveStoredPublicId,
+} from "@/lib/cloudinary-assets";
 import { resolveFeatureFlags } from "@/lib/feature-flags";
 import { getSiteSettings, invalidateShowcaseCache } from "@/lib/firestore-data";
 import { checkRateLimit } from "@/lib/rate-limit";
@@ -271,6 +275,15 @@ export async function POST(req: NextRequest) {
           .map((u: unknown) => sanitizeHttpUrl(String(u)))
           .filter(Boolean)
       : [];
+    const explicitImgPids = Array.isArray(body.imagePublicIds)
+      ? body.imagePublicIds
+          .slice(0, 15)
+          .map((p: unknown) => clampString(p, 240))
+          .filter(Boolean)
+      : [];
+    const imagePublicIds = Array.from(
+      new Set([...explicitImgPids, ...buildPublicIdListForUrls(images)])
+    ).slice(0, 15);
 
     const specs = Array.isArray(body.specs)
       ? body.specs
@@ -296,6 +309,7 @@ export async function POST(req: NextRequest) {
       model3dUrl,
       typeof body.model3dFormat === "string" ? body.model3dFormat : undefined
     );
+    const model3dPublicId = resolveStoredPublicId(body.model3dPublicId, model3dUrl);
 
     const now = new Date().toISOString();
     const ref = db.collection("products").doc();
@@ -313,7 +327,9 @@ export async function POST(req: NextRequest) {
       tagline,
       description: clampString(body.description || tagline, 4000),
       images,
+      ...(imagePublicIds.length > 0 ? { imagePublicIds } : {}),
       model3dUrl,
+      ...(model3dPublicId ? { model3dPublicId } : {}),
       model3dFormat,
       specs,
       featured: isMemberSubmission ? false : Boolean(body.featured),

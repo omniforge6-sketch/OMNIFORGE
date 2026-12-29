@@ -160,6 +160,7 @@ async function fetchShowcaseDataUncached(): Promise<PublicShowcasePayload> {
         "turnaround",
         "mediaUrl",
         "mediaType",
+        "images",
         "order",
         "published",
         "approvalStatus"
@@ -264,6 +265,7 @@ async function fetchShowcaseDataUncached(): Promise<PublicShowcasePayload> {
           ...(plain as Omit<ServiceItem, "id">),
           id: d.id,
           deliverables: Array.isArray(plain.deliverables) ? plain.deliverables : [],
+          images: Array.isArray(plain.images) ? plain.images : [],
         };
       })
       .filter((s) => isApprovedPublishedItem(s))

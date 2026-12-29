@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import {
   ArrowUpRight,
@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { AutoResizeImage } from "@/components/AutoResizeImage";
 import { ModalDialog } from "@/components/ModalDialog";
+import { ShowcaseExpandBar } from "@/components/ShowcaseExpandBar";
 import { Button } from "@/components/ui/Button";
 import SpotlightCard from "@/components/react-bits/SpotlightCard";
 import { useAuth } from "@/context/AuthContext";
@@ -49,6 +50,13 @@ export function PortfolioShowcase({
   const [activeMediaIndex, setActiveMediaIndex] = useState(0);
   const [brokenMediaUrls, setBrokenMediaUrls] = useState<Record<string, boolean>>({});
   const [brokenLogoUrls, setBrokenLogoUrls] = useState<Record<string, boolean>>({});
+  const [expanded, setExpanded] = useState(false);
+
+  const INITIAL_VISIBLE_COUNT = 4;
+
+  useEffect(() => {
+    setExpanded(false);
+  }, [selectedCategory, debouncedQuery]);
 
   const categories = useMemo(() => {
     const set = new Set<string>(["All"]);
@@ -82,6 +90,10 @@ export function PortfolioShowcase({
   function getProjectFeedback(projectId: string) {
     return feedback.filter((f) => f.projectId === projectId);
   }
+
+  const visibleProjects = expanded
+    ? filteredProjects
+    : filteredProjects.slice(0, INITIAL_VISIBLE_COUNT);
 
   return (
     <section
@@ -194,8 +206,9 @@ export function PortfolioShowcase({
             )}
           </div>
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2 sm:gap-3.5">
-            {filteredProjects.map((project) => {
+          <>
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2 sm:gap-3.5">
+              {visibleProjects.map((project) => {
               const primaryMedia = project.media?.[0];
               const projectReviews = getProjectFeedback(project.id);
               const avgRating =
@@ -375,7 +388,18 @@ export function PortfolioShowcase({
                 </article>
               );
             })}
-          </div>
+            </div>
+            {filteredProjects.length > INITIAL_VISIBLE_COUNT && (
+              <ShowcaseExpandBar
+                expanded={expanded}
+                totalCount={filteredProjects.length}
+                visibleCount={visibleProjects.length}
+                itemLabel="Projects"
+                sectionId="portfolio"
+                onToggle={() => setExpanded((prev) => !prev)}
+              />
+            )}
+          </>
         )}
       </div>
 

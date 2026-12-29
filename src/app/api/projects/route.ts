@@ -11,6 +11,7 @@ import {
   isApprovedPublishedItem,
   notifyAdminsOfMemberSubmission,
 } from "@/lib/admin-notifications";
+import { resolveStoredPublicId } from "@/lib/cloudinary-assets";
 import { resolveFeatureFlags } from "@/lib/feature-flags";
 import { getSiteSettings, invalidateShowcaseCache } from "@/lib/firestore-data";
 import { checkRateLimit } from "@/lib/rate-limit";
@@ -333,7 +334,7 @@ export async function POST(req: NextRequest) {
               url: safeUrl,
               type: m.type === "video" ? "video" : "image",
             };
-            const pubId = clampString(m.publicId, 160);
+            const pubId = resolveStoredPublicId(m.publicId, safeUrl);
             if (pubId) item.publicId = pubId;
             const cap = clampString(m.caption, 200);
             if (cap) item.caption = cap;
@@ -350,6 +351,10 @@ export async function POST(req: NextRequest) {
     const clientLogoUrl = sanitizeHttpUrl(
       typeof body.clientLogoUrl === "string" ? body.clientLogoUrl : "",
       { allowRelative: true }
+    );
+    const clientLogoPublicId = resolveStoredPublicId(
+      body.clientLogoPublicId,
+      clientLogoUrl
     );
     const liveUrl = sanitizeHttpUrl(typeof body.liveUrl === "string" ? body.liveUrl : "");
 
@@ -376,6 +381,7 @@ export async function POST(req: NextRequest) {
       category,
       clientName: clampString(body.clientName, 120),
       clientLogoUrl,
+      ...(clientLogoPublicId ? { clientLogoPublicId } : {}),
       summary,
       description: clampString(body.description || summary, 5000),
       media,

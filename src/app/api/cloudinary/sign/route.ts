@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireRole } from "@/lib/firebase/admin";
 import { createCloudinarySignature, isCloudinaryConfigured } from "@/lib/cloudinary";
-import { createPrivateMediaUploadGrant } from "@/lib/private-media";
+import {
+  createMediaRollbackGrant,
+  createPrivateMediaUploadGrant,
+} from "@/lib/private-media";
 import { checkRateLimit } from "@/lib/rate-limit";
 import {
   attachObservabilityHeaders,
@@ -82,9 +85,14 @@ export async function POST(req: NextRequest) {
             folder: signed.folder,
           })
         : undefined;
+    const rollbackGrant = createMediaRollbackGrant({
+      uid: user.uid,
+      folder: signed.folder,
+    });
     return attachObservabilityHeaders(
       NextResponse.json({
         ...signed,
+        rollbackGrant,
         ...(privateGrant ? { privateGrant } : {}),
       }),
       startedAtMs,

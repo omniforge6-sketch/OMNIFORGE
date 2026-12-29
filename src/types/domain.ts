@@ -38,7 +38,10 @@ export interface ServiceItem {
   startingPrice: string;
   turnaround: string;
   mediaUrl: string;
+  mediaPublicId?: string;
   mediaType: "image" | "video";
+  images?: string[];
+  imagePublicIds?: string[];
   order: number;
   published: boolean;
   approvalStatus?: CatalogApprovalStatus;
@@ -66,6 +69,7 @@ export interface ProjectProgressNote {
   authorName: string;
   note: string;
   mediaUrl?: string;
+  mediaPublicId?: string;
   mediaType?: "image" | "video";
   createdAt: string;
 }
@@ -80,6 +84,7 @@ export interface ProjectItem {
   category: string;
   clientName: string;
   clientLogoUrl: string;
+  clientLogoPublicId?: string;
   summary: string;
   description: string;
   media: ProjectMediaItem[];
@@ -169,6 +174,7 @@ export type DeliverableStatus =
 
 export interface DeliverableArtifact {
   url: string;
+  publicId?: string;
   label?: string;
   type: "image" | "video" | "link" | "file";
 }
@@ -215,6 +221,7 @@ export interface ProjectMessageItem {
   kind: ProjectMessageKind;
   text: string;
   attachmentUrl?: string;
+  attachmentPublicId?: string;
   attachmentType?: "image" | "video" | "link" | "file";
   deliverableId?: string;
   createdAt: string;
@@ -224,6 +231,7 @@ export interface ClientLogoItem {
   id: string;
   name: string;
   logoUrl: string;
+  logoPublicId?: string;
   websiteUrl?: string;
 }
 
@@ -246,6 +254,7 @@ export interface SocialLinkItem {
   label: string;
   url: string;
   customIconUrl?: string;
+  customIconPublicId?: string;
   active: boolean;
   isPlaceholder?: boolean;
 }
@@ -279,10 +288,12 @@ export interface SiteThemeConfig {
 export interface SiteSettings {
   brandName: string;
   brandLogoUrl?: string;
+  brandLogoPublicId?: string;
   heroBadge: string;
   heroHeadline: string;
   heroSubheadline: string;
   heroMediaUrl: string;
+  heroMediaPublicId?: string;
   heroMediaType: "image" | "video";
   requireFeedbackModeration: boolean;
   notificationEmails: string[];
@@ -310,7 +321,9 @@ export interface ProductItem {
   tagline: string;
   description: string;
   images: string[];
+  imagePublicIds?: string[];
   model3dUrl: string;
+  model3dPublicId?: string;
   model3dFormat?: "glb" | "gltf" | "obj" | "image3d" | "";
   specs: string[];
   featured: boolean;

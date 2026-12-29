@@ -5,6 +5,7 @@ import {
   DEFAULT_FEATURE_FLAGS,
   resolveFeatureFlags,
 } from "@/lib/feature-flags";
+import { resolveStoredPublicId } from "@/lib/cloudinary-assets";
 import {
   getSiteSettingsOrThrow,
   invalidateShowcaseCache,
@@ -139,12 +140,17 @@ export async function PATCH(req: NextRequest) {
           typeof s.customIconUrl === "string" ? s.customIconUrl : "",
           { allowRelative: true }
         );
+        const customIconPublicId = resolveStoredPublicId(
+          s.customIconPublicId,
+          customIconUrl
+        );
         sanitizedList.push({
           id: clampString(s.id, 64) || `social-${Date.now()}-${idx}`,
           platform,
           label: clampString(s.label || platform, 60),
           url: cleanUrl,
           ...(customIconUrl ? { customIconUrl } : {}),
+          ...(customIconPublicId ? { customIconPublicId } : {}),
           active: s.active !== false,
           isPlaceholder: Boolean(s.isPlaceholder),
         });
@@ -164,6 +170,13 @@ export async function PATCH(req: NextRequest) {
           ? sanitizeHttpUrl(body.brandLogoUrl, { allowRelative: true }) ||
             "/logo-mark.png"
           : current.brandLogoUrl || "/logo-mark.png",
+      brandLogoPublicId:
+        typeof body.brandLogoUrl === "string"
+          ? resolveStoredPublicId(
+              body.brandLogoPublicId,
+              sanitizeHttpUrl(body.brandLogoUrl, { allowRelative: true })
+            ) || ""
+          : current.brandLogoPublicId || "",
       heroBadge:
         typeof body.heroBadge === "string"
           ? clampString(body.heroBadge, 140)
@@ -180,6 +193,13 @@ export async function PATCH(req: NextRequest) {
         typeof body.heroMediaUrl === "string"
           ? sanitizeHttpUrl(body.heroMediaUrl, { allowRelative: true })
           : current.heroMediaUrl,
+      heroMediaPublicId:
+        typeof body.heroMediaUrl === "string"
+          ? resolveStoredPublicId(
+              body.heroMediaPublicId,
+              sanitizeHttpUrl(body.heroMediaUrl, { allowRelative: true })
+            ) || ""
+          : current.heroMediaPublicId || "",
       heroMediaType:
         body.heroMediaType === "video" || body.heroMediaType === "image"
           ? body.heroMediaType
@@ -210,12 +230,17 @@ export async function PATCH(req: NextRequest) {
                 )
             )
             .slice(0, 40)
-            .map((l: ClientLogoItem, idx: number) => ({
-              id: clampString(l.id, 64) || `logo-${Date.now()}-${idx}`,
-              name: clampString(l.name, 80),
-              logoUrl: sanitizeHttpUrl(l.logoUrl, { allowRelative: true }),
-              websiteUrl: l.websiteUrl ? sanitizeHttpUrl(l.websiteUrl) : "",
-            }))
+            .map((l: ClientLogoItem, idx: number) => {
+              const safeLogoUrl = sanitizeHttpUrl(l.logoUrl, { allowRelative: true });
+              const logoPublicId = resolveStoredPublicId(l.logoPublicId, safeLogoUrl);
+              return {
+                id: clampString(l.id, 64) || `logo-${Date.now()}-${idx}`,
+                name: clampString(l.name, 80),
+                logoUrl: safeLogoUrl,
+                ...(logoPublicId ? { logoPublicId } : {}),
+                websiteUrl: l.websiteUrl ? sanitizeHttpUrl(l.websiteUrl) : "",
+              };
+            })
         : current.clientLogos,
       socialSectionTitle:
         typeof body.socialSectionTitle === "string"

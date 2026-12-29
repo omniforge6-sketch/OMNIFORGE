@@ -315,6 +315,7 @@ export function normalizeService(raw: ServiceItem): ServiceItem {
   return {
     ...raw,
     deliverables: Array.isArray(raw.deliverables) ? raw.deliverables : [],
+    images: Array.isArray(raw.images) ? raw.images : [],
   };
 }
 

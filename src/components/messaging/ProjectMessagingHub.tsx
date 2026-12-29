@@ -26,6 +26,7 @@ import { AutoResizeImage } from "@/components/AutoResizeImage";
 import { CloudinaryUploadButton } from "@/components/CloudinaryUploadButton";
 import { authFetch } from "@/lib/api-client";
 import { isImageMediaUrl } from "@/lib/image-resize";
+import { usePendingUploads } from "@/lib/pending-uploads";
 import { getFirebaseDb } from "@/lib/firebase/client";
 import {
   normalizeProjectMessage,
@@ -115,6 +116,7 @@ export function ProjectMessagingHub({
     type: "image" | "video" | "link" | "file";
   } | null>(null);
   const [sending, setSending] = useState(false);
+  const { queueFiles, discardPreview, commitUploads } = usePendingUploads();
   const [error, setError] = useState("");
   const [apiFallback, setApiFallback] = useState(rulesFallback);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -324,6 +326,7 @@ export function ProjectMessagingHub({
     setSending(true);
     setError("");
 
+    let uploadSession: Awaited<ReturnType<typeof commitUploads>> | null = null;
     try {
       if (!msgIdemKeyRef.current) {
         msgIdemKeyRef.current =
@@ -331,6 +334,14 @@ export function ProjectMessagingHub({
             ? crypto.randomUUID()
             : `msg-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
       }
+      let resolvedAttachmentUrl = attachment?.url;
+      let attachmentPublicId: string | undefined;
+      if (attachment?.url) {
+        uploadSession = await commitUploads([attachment.url]);
+        resolvedAttachmentUrl = uploadSession.resolveUrl(attachment.url);
+        attachmentPublicId = uploadSession.getPublicId(attachment.url);
+      }
+
       const res = await authFetch("/api/messages", {
         method: "POST",
         headers: {
@@ -340,10 +351,11 @@ export function ProjectMessagingHub({
           targetType: activeThread.targetType,
           targetId: activeThread.targetId,
           text: draftText.trim(),
-          ...(attachment
+          ...(resolvedAttachmentUrl
             ? {
-                attachmentUrl: attachment.url,
-                attachmentType: attachment.type,
+                attachmentUrl: resolvedAttachmentUrl,
+                ...(attachmentPublicId ? { attachmentPublicId } : {}),
+                attachmentType: attachment?.type,
               }
             : {}),
         }),
@@ -356,6 +368,7 @@ export function ProjectMessagingHub({
         throw new Error(data.error || "Unable to send message.");
       }
 
+      uploadSession?.commitCleanup();
       msgIdemKeyRef.current = "";
       setDraftText("");
       setAttachment(null);
@@ -371,6 +384,9 @@ export function ProjectMessagingHub({
         });
       }
     } catch (err) {
+      if (uploadSession) {
+        await uploadSession.rollback();
+      }
       setError(err instanceof Error ? err.message : "Failed to send message.");
     } finally {
       setSending(false);
@@ -728,12 +744,24 @@ export function ProjectMessagingHub({
 
                   {attachment && (
                     <div className="inline-flex items-center gap-2 rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-2.5 py-1 text-xs text-cyan-200">
+                      {attachment.type === "image" && (
+                        <img
+                          src={attachment.url}
+                          alt="Staged attachment preview"
+                          className="w-6 h-6 rounded object-cover border border-white/10"
+                        />
+                      )}
                       <Paperclip className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>Attachment ready ({attachment.type})</span>
+                      <span>
+                        Attachment staged ({attachment.type} · uploads on Send)
+                      </span>
                       <button
                         type="button"
                         aria-label="Remove attachment"
-                        onClick={() => setAttachment(null)}
+                        onClick={() => {
+                          discardPreview(attachment.url);
+                          setAttachment(null);
+                        }}
                         className="text-gray-300 hover:text-white cursor-pointer"
                       >
                         <X className="w-3.5 h-3.5" aria-hidden="true" />
@@ -746,17 +774,23 @@ export function ProjectMessagingHub({
                       folder="messages"
                       accept="image/*,video/*,.pdf,.zip,.txt"
                       label="Attach"
-                      onUploaded={(res) =>
+                      onQueueFiles={queueFiles}
+                      onQueued={(items) => {
+                        const first = items[0];
+                        if (!first) return;
+                        if (attachment?.url?.startsWith("blob:")) {
+                          discardPreview(attachment.url);
+                        }
                         setAttachment({
-                          url: res.url,
+                          url: first.previewUrl,
                           type:
-                            res.resourceType === "video"
+                            first.resourceType === "video"
                               ? "video"
-                              : res.resourceType === "raw"
+                              : first.resourceType === "raw"
                                 ? "file"
                                 : "image",
-                        })
-                      }
+                        });
+                      }}
                     />
                     <input
                       type="text"

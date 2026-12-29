@@ -1,216 +1,117 @@
 "use client";
 
 import React, { useRef, useState } from "react";
-import { Loader2, RefreshCw, Upload } from "lucide-react";
-import { authFetch } from "@/lib/api-client";
+import { ImagePlus, Loader2, RefreshCw, Upload } from "lucide-react";
+import {
+  type PendingLocalUpload,
+  type UploadedAssetRecord,
+  uploadFileToCloudinary,
+} from "@/lib/pending-uploads";
 
-const ALLOWED_MEDIA_EXTENSIONS = new Set([
-  "jpg",
-  "jpeg",
-  "png",
-  "webp",
-  "gif",
-  "avif",
-  "mp4",
-  "webm",
-  "mov",
-]);
-
-const ALLOWED_MODEL_EXTENSIONS = new Set(["glb", "gltf", "obj", "usdz", "fbx"]);
-const DEFAULT_MAX_UPLOAD_BYTES = 60 * 1024 * 1024;
-
-interface UploadedMedia {
-  url: string;
-  publicId?: string;
-  resourceType: "image" | "video" | "raw";
-  fileName?: string;
-}
+export type { PendingLocalUpload, UploadedAssetRecord };
 
 interface CloudinaryUploadButtonProps {
   folder?: string;
   accept?: string;
   label?: string;
-  onUploaded: (media: UploadedMedia) => void;
+  multiple?: boolean;
+  maxFiles?: number;
+  /**
+   * Deferred local-state flow: validates & creates local `blob:` preview entries
+   * without uploading to Cloudinary until the parent form saves.
+   */
+  onQueueFiles?: (
+    files: File[],
+    folder: string
+  ) => { queued: PendingLocalUpload[]; errors: string[] };
+  onQueued?: (items: PendingLocalUpload[]) => void;
+  /** Legacy immediate mode (prefer onQueueFiles + onQueued so Save controls uploads). */
+  onUploaded?: (media: UploadedAssetRecord) => void;
   className?: string;
-}
-
-function is3dModelFile(file: File): boolean {
-  const lower = file.name.toLowerCase();
-  return (
-    lower.endsWith(".glb") ||
-    lower.endsWith(".gltf") ||
-    lower.endsWith(".obj") ||
-    lower.endsWith(".usdz") ||
-    lower.endsWith(".fbx") ||
-    file.type.startsWith("model/")
-  );
 }
 
 export function CloudinaryUploadButton({
   folder = "projects",
   accept = "image/*,video/*",
   label = "Upload Photo / Video",
+  multiple = false,
+  maxFiles = 15,
+  onQueueFiles,
+  onQueued,
   onUploaded,
   className = "",
 }: CloudinaryUploadButtonProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const lastFileRef = useRef<File | null>(null);
+  const lastFilesRef = useRef<File[]>([]);
   const [uploading, setUploading] = useState(false);
+  const [progressText, setProgressText] = useState("");
   const [error, setError] = useState("");
 
-  async function processFileUpload(file: File) {
-    lastFileRef.current = file;
-    const ext = file.name.includes(".")
-      ? file.name.split(".").pop()?.toLowerCase() || ""
-      : "";
-    const isModel = is3dModelFile(file);
-    if (!ALLOWED_MEDIA_EXTENSIONS.has(ext) && !ALLOWED_MODEL_EXTENSIONS.has(ext)) {
-      setError(
-        `Unsupported format ".${ext || "unknown"}". Allowed: JPG, PNG, WebP, GIF, AVIF, MP4, WebM, MOV, GLB, GLTF, OBJ, USDZ, FBX.`
-      );
-      return;
-    }
-
-    const maxBytes = folder === "messages" ? 25 * 1024 * 1024 : DEFAULT_MAX_UPLOAD_BYTES;
-    if (file.size <= 0 || file.size > maxBytes) {
-      setError(
-        `File must be under ${Math.round(maxBytes / (1024 * 1024))} MB before uploading.`
-      );
-      return;
-    }
-
+  async function processFilesImmediate(files: File[]) {
+    if (files.length === 0) return;
+    lastFilesRef.current = [];
     setUploading(true);
     setError("");
+    setProgressText(files.length > 1 ? `1/${files.length}` : "");
+
+    const failedFiles: File[] = [];
+    const errors: string[] = [];
 
     try {
-      const uploadKind = isModel ? "model3d" : "media";
-      const signRes = await authFetch("/api/cloudinary/sign", {
-        method: "POST",
-        body: JSON.stringify({ folder, uploadKind }),
-      });
-
-      if (signRes.ok) {
-        const signData = await signRes.json();
-        const form = new FormData();
-        form.append("file", file);
-        form.append("api_key", signData.apiKey);
-        form.append("timestamp", String(signData.timestamp));
-        form.append("signature", signData.signature);
-        form.append("folder", signData.folder);
-        if (signData.deliveryType === "authenticated") {
-          form.append("type", "authenticated");
+      for (let i = 0; i < files.length; i += 1) {
+        const file = files[i];
+        if (files.length > 1) {
+          setProgressText(`${i + 1}/${files.length}`);
         }
-        if (signData.allowedFormats) {
-          form.append("allowed_formats", String(signData.allowedFormats));
-        }
-
-        const resourceEndpoint = is3dModelFile(file)
-          ? "raw"
-          : file.type.startsWith("video/")
-            ? "video"
-            : file.type.startsWith("image/")
-              ? "image"
-              : "auto";
-        const uploadRes = await fetch(
-          `https://api.cloudinary.com/v1_1/${signData.cloudName}/${resourceEndpoint}/upload`,
-          { method: "POST", body: form }
-        );
-        const uploadText = await uploadRes.text();
-        let uploadJson: Record<string, unknown> = {};
         try {
-          uploadJson = JSON.parse(uploadText);
-        } catch {
-          uploadJson = {};
-        }
-        if (!uploadRes.ok) {
-          const msg =
-            (uploadJson?.error as { message?: string } | undefined)?.message ||
-            "Cloudinary upload failed.";
-          throw new Error(msg);
-        }
-
-        const mappedType: "image" | "video" | "raw" =
-          uploadJson.resource_type === "video"
-            ? "video"
-            : uploadJson.resource_type === "raw"
-              ? "raw"
-              : "image";
-
-        const uploadedPublicId = uploadJson.public_id ? String(uploadJson.public_id) : undefined;
-        let finalUrl = String(uploadJson.secure_url || "");
-        if (signData.deliveryType === "authenticated" && uploadedPublicId) {
-          const q = new URLSearchParams({
-            publicId: uploadedPublicId,
-            rt: mappedType,
-          });
-          if (signData.privateGrant?.gu && signData.privateGrant?.ge && signData.privateGrant?.gs) {
-            q.set("gu", String(signData.privateGrant.gu));
-            q.set("ge", String(signData.privateGrant.ge));
-            q.set("gs", String(signData.privateGrant.gs));
-          }
-          finalUrl = `/api/media/private?${q.toString()}`;
-        }
-
-        onUploaded({
-          url: finalUrl,
-          publicId: uploadedPublicId,
-          resourceType: mappedType,
-          fileName: file.name,
-        });
-      } else {
-        if (signRes.status === 401 || signRes.status === 403 || signRes.status === 503) {
-          const signErr = await signRes.json().catch(() => ({}));
-          throw new Error(signErr?.error || "Upload not authorized or unconfigured.");
-        }
-
-        const formData = new FormData();
-        formData.append("file", file);
-        formData.append("folder", folder);
-
-        const proxyRes = await authFetch("/api/upload", {
-          method: "POST",
-          body: formData,
-        });
-        const proxyText = await proxyRes.text();
-        let proxyJson: Record<string, unknown> = {};
-        try {
-          proxyJson = JSON.parse(proxyText);
-        } catch {
-          proxyJson = {};
-        }
-        if (!proxyRes.ok) {
-          throw new Error(
-            (typeof proxyJson.error === "string" && proxyJson.error) ||
-              `Upload failed (HTTP ${proxyRes.status}).`
+          const uploaded = await uploadFileToCloudinary(file, folder);
+          onUploaded?.(uploaded);
+        } catch (err) {
+          failedFiles.push(file);
+          errors.push(
+            err instanceof Error ? err.message : `Upload failed for ${file.name}.`
           );
         }
-
-        onUploaded({
-          url: String(proxyJson.url || ""),
-          publicId: proxyJson.publicId ? String(proxyJson.publicId) : undefined,
-          resourceType:
-            proxyJson.resourceType === "video"
-              ? "video"
-              : proxyJson.resourceType === "raw"
-                ? "raw"
-                : "image",
-          fileName: file.name,
-        });
       }
-      lastFileRef.current = null;
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Upload failed.");
+
+      if (failedFiles.length > 0) {
+        lastFilesRef.current = failedFiles;
+        setError(
+          failedFiles.length === 1
+            ? errors[0]
+            : `${failedFiles.length} of ${files.length} files failed: ${errors[0]}`
+        );
+      }
     } finally {
       setUploading(false);
+      setProgressText("");
       if (inputRef.current) inputRef.current.value = "";
     }
   }
 
   async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    await processFileUpload(file);
+    const picked = Array.from(e.target.files || []);
+    if (picked.length === 0) return;
+    const cap = multiple ? Math.max(1, maxFiles) : 1;
+    const bounded = picked.slice(0, cap);
+
+    if (onQueueFiles && onQueued) {
+      setError("");
+      const { queued, errors } = onQueueFiles(bounded, folder);
+      if (queued.length > 0) {
+        onQueued(queued);
+      }
+      if (errors.length > 0) {
+        setError(errors[0]);
+      }
+      if (inputRef.current) inputRef.current.value = "";
+      return;
+    }
+
+    await processFilesImmediate(bounded);
   }
+
+  const isDeferred = Boolean(onQueueFiles && onQueued);
 
   return (
     <div className="space-y-1.5">
@@ -218,6 +119,7 @@ export function CloudinaryUploadButton({
         ref={inputRef}
         type="file"
         accept={accept}
+        multiple={multiple}
         onChange={handleFileChange}
         className="hidden"
       />
@@ -230,24 +132,32 @@ export function CloudinaryUploadButton({
       >
         {uploading ? (
           <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+        ) : isDeferred ? (
+          <ImagePlus className="w-3.5 h-3.5" aria-hidden="true" />
         ) : (
           <Upload className="w-3.5 h-3.5" aria-hidden="true" />
         )}
-        {uploading ? "Uploading..." : label}
+        {uploading
+          ? progressText
+            ? `Uploading ${progressText}...`
+            : "Uploading..."
+          : label}
       </button>
       {error && (
         <div role="alert" className="flex flex-wrap items-center gap-2 text-xs text-rose-400">
           <span>{error}</span>
-          {lastFileRef.current && !uploading && (
+          {!isDeferred && lastFilesRef.current.length > 0 && !uploading && (
             <button
               type="button"
               onClick={() => {
-                if (lastFileRef.current) void processFileUpload(lastFileRef.current);
+                if (lastFilesRef.current.length > 0) {
+                  void processFilesImmediate([...lastFilesRef.current]);
+                }
               }}
               className="inline-flex items-center gap-1 rounded-md border border-rose-400/40 bg-rose-500/15 px-2 py-0.5 text-[11px] font-medium text-rose-200 hover:bg-rose-500/25 cursor-pointer"
             >
               <RefreshCw className="w-3 h-3" aria-hidden="true" />
-              Retry
+              Retry Failed
             </button>
           )}
         </div>

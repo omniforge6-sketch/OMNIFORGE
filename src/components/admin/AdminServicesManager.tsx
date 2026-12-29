@@ -8,6 +8,8 @@ import { CloudinaryUploadButton } from "@/components/CloudinaryUploadButton";
 import { AVAILABLE_SERVICE_ICONS, ServiceIcon } from "@/components/ServiceIcon";
 import { useToast } from "@/context/ToastContext";
 import { isImageMediaUrl } from "@/lib/image-resize";
+import { usePendingUploads } from "@/lib/pending-uploads";
+import { collectServiceImages, sanitizeHttpUrl } from "@/lib/validation-core";
 import { authFetch } from "@/lib/api-client";
 import type {
   AppUser,
@@ -37,6 +39,7 @@ const EMPTY_FORM = {
   turnaround: "2–4 weeks",
   mediaUrl: "",
   mediaType: "image" as "image" | "video",
+  images: [] as string[],
   order: 1,
   published: true,
 };
@@ -68,9 +71,11 @@ export function AdminServicesManager({
 }: AdminServicesManagerProps) {
   const toast = useToast();
   const formRef = useRef<HTMLFormElement>(null);
+  const { queueFiles, discardPreview, clearAll, commitUploads } = usePendingUploads();
   const [editingId, setEditingId] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
+  const [manualServiceImageUrl, setManualServiceImageUrl] = useState("");
   const [notifyClients, setNotifyClients] = useState(false);
   const [notifyAudience, setNotifyAudience] =
     useState<BroadcastAudience>("active_clients");
@@ -132,7 +137,14 @@ export function AdminServicesManager({
     ...leads.map((l) => (l.clientEmail || "").toLowerCase()).filter(Boolean),
   ]).size;
 
+  useEffect(() => {
+    if (!formOpen) {
+      clearAll();
+    }
+  }, [formOpen, clearAll]);
+
   function openNew(presetCategory?: string) {
+    clearAll();
     setEditingId(null);
     setForm({
       ...EMPTY_FORM,
@@ -144,6 +156,7 @@ export function AdminServicesManager({
             : "",
       order: services.length + 1,
     });
+    setManualServiceImageUrl("");
     setNotifyClients(false);
     setNotifyMessage("");
     setFormOpen(true);
@@ -152,6 +165,7 @@ export function AdminServicesManager({
   }
 
   function openEdit(svc: ServiceItem) {
+    clearAll();
     setEditingId(svc.id);
     setForm({
       title: svc.title,
@@ -165,9 +179,11 @@ export function AdminServicesManager({
       turnaround: svc.turnaround || "",
       mediaUrl: svc.mediaUrl || "",
       mediaType: svc.mediaType === "video" ? "video" : "image",
+      images: collectServiceImages(svc),
       order: svc.order ?? 1,
       published: svc.published !== false,
     });
+    setManualServiceImageUrl("");
     setNotifyClients(false);
     setNotifyMessage("");
     setFormOpen(true);
@@ -189,9 +205,11 @@ export function AdminServicesManager({
         throw new Error("Service title, category, and tagline are required.");
       }
 
-      const mediaUrl = form.mediaUrl.trim();
-      if (mediaUrl) {
-        const parsed = new URL(mediaUrl.startsWith("/") ? `https://omniforge.local${mediaUrl}` : mediaUrl);
+      const rawMediaUrl = form.mediaUrl.trim();
+      if (rawMediaUrl && !rawMediaUrl.startsWith("blob:")) {
+        const parsed = new URL(
+          rawMediaUrl.startsWith("/") ? `https://omniforge.local${rawMediaUrl}` : rawMediaUrl
+        );
         if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
           throw new Error("Media URL must start with https:// or http://.");
         }
@@ -202,53 +220,91 @@ export function AdminServicesManager({
         .map((line) => line.trim())
         .filter(Boolean);
 
-      const payload = {
-        title,
-        category,
-        tagline,
-        description: form.description.trim(),
-        icon: form.icon,
-        bentoSpan: form.bentoSpan,
-        deliverables,
-        startingPrice: form.startingPrice.trim(),
-        turnaround: form.turnaround.trim(),
-        mediaUrl,
-        mediaType: form.mediaType,
-        order: Number.isFinite(form.order) ? Math.max(0, Math.trunc(form.order)) : 1,
-        published: form.published,
-        notifyClients: form.published && notifyClients,
-        notifyAudience,
-        notifyMessage: notifyMessage.trim(),
-      };
-
-      const url = editingId ? `/api/services/${editingId}` : "/api/services";
-      const method = editingId ? "PATCH" : "POST";
-      const res = await authFetch(url, {
-        method,
-        body: JSON.stringify(payload),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || "Failed to save service.");
-
-      if (data.notificationResult?.attempted) {
-        if (data.notificationResult.sentCount > 0) {
-          setLaunchNotice(
-            `Service saved & launch notification emailed to ${data.notificationResult.sentCount} active recipient(s)!`
-          );
-        } else {
-          setLaunchNotice(
-            `Service saved, but email notification did not send (${data.notificationResult.error || "no matching recipients yet"}).`
-          );
-        }
-      } else {
-        setLaunchNotice(
-          `Service "${title}" saved to Firestore (all existing services preserved).`
-        );
+      const pendingManualUrls = manualServiceImageUrl
+        .split(/\r?\n/)
+        .map((u) => sanitizeHttpUrl(u, { allowRelative: true }))
+        .filter(Boolean);
+      if (manualServiceImageUrl.trim() && pendingManualUrls.length === 0) {
+        throw new Error("Photo URL must be a valid https:// or http:// link.");
       }
 
-      setFormOpen(false);
-      setEditingId(null);
-      await onRefresh();
+      const candidateImages = Array.from(
+        new Set([...form.images, ...pendingManualUrls])
+      ).slice(0, 15);
+
+      const uploadSession = await commitUploads([rawMediaUrl, ...candidateImages]);
+
+      try {
+        const resolvedMediaUrl = uploadSession.resolveUrl(rawMediaUrl);
+        const resolvedImages = Array.from(
+          new Set(candidateImages.map((u) => uploadSession.resolveUrl(u)).filter(Boolean))
+        ).slice(0, 15);
+        const effectiveMediaUrl = resolvedMediaUrl || resolvedImages[0] || "";
+        const effectiveMediaType = resolvedMediaUrl ? form.mediaType : "image";
+        const effectiveMediaPublicId = effectiveMediaUrl
+          ? uploadSession.getPublicId(rawMediaUrl || candidateImages[0] || "")
+          : undefined;
+        const imagePublicIds = candidateImages
+          .map((orig) => uploadSession.getPublicId(orig))
+          .filter((p): p is string => Boolean(p));
+
+        const payload = {
+          title,
+          category,
+          tagline,
+          description: form.description.trim(),
+          icon: form.icon,
+          bentoSpan: form.bentoSpan,
+          deliverables,
+          startingPrice: form.startingPrice.trim(),
+          turnaround: form.turnaround.trim(),
+          mediaUrl: effectiveMediaUrl,
+          ...(effectiveMediaPublicId ? { mediaPublicId: effectiveMediaPublicId } : {}),
+          mediaType: effectiveMediaType,
+          images: resolvedImages,
+          ...(imagePublicIds.length > 0 ? { imagePublicIds } : {}),
+          order: Number.isFinite(form.order) ? Math.max(0, Math.trunc(form.order)) : 1,
+          published: form.published,
+          notifyClients: form.published && notifyClients,
+          notifyAudience,
+          notifyMessage: notifyMessage.trim(),
+        };
+
+        const url = editingId ? `/api/services/${editingId}` : "/api/services";
+        const method = editingId ? "PATCH" : "POST";
+        const res = await authFetch(url, {
+          method,
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || "Failed to save service.");
+
+        uploadSession.commitCleanup();
+
+        if (data.notificationResult?.attempted) {
+          if (data.notificationResult.sentCount > 0) {
+            setLaunchNotice(
+              `Service saved & launch notification emailed to ${data.notificationResult.sentCount} active recipient(s)!`
+            );
+          } else {
+            setLaunchNotice(
+              `Service saved, but email notification did not send (${data.notificationResult.error || "no matching recipients yet"}).`
+            );
+          }
+        } else {
+          setLaunchNotice(
+            `Service "${title}" saved to Firestore (all existing services preserved).`
+          );
+        }
+
+        setManualServiceImageUrl("");
+        setFormOpen(false);
+        setEditingId(null);
+        await onRefresh();
+      } catch (dbErr) {
+        await uploadSession.rollback();
+        throw dbErr;
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Error saving service.");
     } finally {
@@ -582,7 +638,7 @@ export function AdminServicesManager({
             </div>
             <div>
               <label className="block text-xs text-gray-300 mb-1">
-                Showcase Media URL (Cloudinary)
+                Primary Cover / Video URL (Cloudinary)
               </label>
               <div className="flex flex-wrap items-center gap-2">
                 <input
@@ -614,31 +670,178 @@ export function AdminServicesManager({
                 </select>
                 <CloudinaryUploadButton
                   folder="services"
-                  label="Upload"
-                  onUploaded={(res) =>
-                    setForm((prev) => ({
-                      ...prev,
-                      mediaUrl: res.url,
-                      mediaType:
-                        res.resourceType === "video" ? "video" : "image",
-                    }))
-                  }
+                  label="Select Cover"
+                  onQueueFiles={queueFiles}
+                  onQueued={(items) => {
+                    const first = items[0];
+                    if (!first) return;
+                    setForm((prev) => {
+                      if (
+                        prev.mediaUrl &&
+                        prev.mediaUrl.startsWith("blob:") &&
+                        !prev.images.includes(prev.mediaUrl)
+                      ) {
+                        discardPreview(prev.mediaUrl);
+                      }
+                      const nextImages =
+                        first.resourceType !== "video" && !prev.images.includes(first.previewUrl)
+                          ? [first.previewUrl, ...prev.images].slice(0, 15)
+                          : prev.images;
+                      return {
+                        ...prev,
+                        mediaUrl: first.previewUrl,
+                        mediaType: first.resourceType === "video" ? "video" : "image",
+                        images: nextImages,
+                      };
+                    });
+                  }}
                 />
               </div>
-              {form.mediaUrl && isImageMediaUrl(form.mediaUrl, form.mediaType) && (
-                <div className="mt-2 overflow-hidden rounded-xl border border-white/10 bg-[#06070A] max-w-xs">
-                  <AutoResizeImage
-                    src={form.mediaUrl}
-                    alt={form.title || "Service media preview"}
-                    caption={form.tagline}
-                    fitMode="fluid"
-                    containerClassName="w-full"
-                    imgClassName="max-h-36"
-                    expandButtonPosition="top-right"
-                  />
-                </div>
-              )}
             </div>
+          </div>
+
+          {/* Service Photos Gallery (Multiple Photos) */}
+          <div className="rounded-2xl border border-white/10 bg-[#0B0C10] p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-xs font-semibold text-white">
+                  Service Photos Gallery ({form.images.length}/15)
+                </p>
+                <p className="text-[11px] text-gray-400">
+                  Preview photos locally first — files only upload to Cloudinary when you click Save.
+                </p>
+              </div>
+              <CloudinaryUploadButton
+                folder="services"
+                accept="image/*"
+                multiple
+                label="Add Multiple Photos"
+                onQueueFiles={queueFiles}
+                onQueued={(items) =>
+                  setForm((prev) => {
+                    const added = items
+                      .map((item) => item.previewUrl)
+                      .filter((u) => !prev.images.includes(u));
+                    const nextImages = [...prev.images, ...added].slice(0, 15);
+                    return {
+                      ...prev,
+                      images: nextImages,
+                      mediaUrl: prev.mediaUrl || nextImages[0] || "",
+                      mediaType: prev.mediaUrl ? prev.mediaType : "image",
+                    };
+                  })
+                }
+              />
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <input
+                type="text"
+                aria-label="Add service photo URL"
+                value={manualServiceImageUrl}
+                onChange={(e) => setManualServiceImageUrl(e.target.value)}
+                placeholder="Or paste photo URL (https://...)"
+                className="flex-1 min-w-[200px] rounded-xl border border-white/10 bg-[#11131A] px-3 py-2 text-xs text-white focus:border-violet-500 focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  const urls = manualServiceImageUrl
+                    .split(/\r?\n/)
+                    .map((u) => sanitizeHttpUrl(u, { allowRelative: true }))
+                    .filter(Boolean);
+                  if (urls.length === 0) {
+                    if (manualServiceImageUrl.trim()) {
+                      setError("Please enter a valid http(s) photo URL.");
+                    }
+                    return;
+                  }
+                  setError("");
+                  setForm((prev) => {
+                    const merged = Array.from(new Set([...prev.images, ...urls])).slice(0, 15);
+                    return {
+                      ...prev,
+                      images: merged,
+                      mediaUrl: prev.mediaUrl || merged[0] || "",
+                      mediaType: prev.mediaUrl ? prev.mediaType : "image",
+                    };
+                  });
+                  setManualServiceImageUrl("");
+                }}
+                className="px-3.5 py-2 rounded-xl border border-white/15 text-xs text-gray-200 hover:bg-white/5 cursor-pointer"
+              >
+                Add Photo
+              </button>
+            </div>
+
+            {form.images.length > 0 && (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
+                {form.images.map((imgUrl, idx) => {
+                  const isCover = form.mediaUrl === imgUrl && form.mediaType === "image";
+                  return (
+                    <div
+                      key={`${imgUrl}-${idx}`}
+                      className="relative rounded-xl border border-white/10 bg-[#06070A] overflow-hidden aspect-video flex items-center justify-center"
+                    >
+                      <AutoResizeImage
+                        src={imgUrl}
+                        alt={`${form.title || "Service"} photo ${idx + 1}`}
+                        caption={form.tagline || `Photo ${idx + 1}`}
+                        gallery={form.images.map((u, i) => ({
+                          url: u,
+                          title: form.title || "Service Photo",
+                          caption: `Photo ${i + 1} of ${form.images.length}`,
+                        }))}
+                        galleryIndex={idx}
+                        fitMode="contain"
+                        containerClassName="w-full h-full"
+                        expandButtonPosition="bottom-right"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setForm((prev) => ({
+                            ...prev,
+                            mediaUrl: imgUrl,
+                            mediaType: "image",
+                            images: [imgUrl, ...prev.images.filter((u) => u !== imgUrl)],
+                          }))
+                        }
+                        className={`absolute top-1.5 left-1.5 z-20 px-1.5 py-0.5 rounded text-[10px] font-semibold cursor-pointer ${
+                          isCover
+                            ? "bg-violet-600 text-white"
+                            : "bg-black/75 text-gray-200 hover:bg-violet-600/80"
+                        }`}
+                      >
+                        {isCover ? "Cover" : "Set Cover"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          discardPreview(imgUrl);
+                          setForm((prev) => {
+                            const nextImages = prev.images.filter((_, i) => i !== idx);
+                            const removedWasCover =
+                              prev.mediaUrl === imgUrl && prev.mediaType === "image";
+                            return {
+                              ...prev,
+                              images: nextImages,
+                              mediaUrl: removedWasCover
+                                ? nextImages[0] || ""
+                                : prev.mediaUrl,
+                            };
+                          });
+                        }}
+                        aria-label={`Remove service photo ${idx + 1}`}
+                        className="absolute top-1.5 right-1.5 z-20 p-1 rounded-md bg-black/75 text-rose-300 hover:text-white cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           <div>
@@ -839,25 +1042,46 @@ export function AdminServicesManager({
                           </div>
                         </div>
                         <p className="text-xs text-gray-400 line-clamp-2">{svc.tagline}</p>
-                        {svc.mediaUrl && isImageMediaUrl(svc.mediaUrl, svc.mediaType) && (
-                          <div className="overflow-hidden rounded-xl border border-white/[0.08] bg-[#06070A]">
-                            <AutoResizeImage
-                              src={svc.mediaUrl}
-                              alt={svc.title}
-                              caption={svc.tagline}
-                              fitMode="fluid"
-                              containerClassName="w-full"
-                              imgClassName="max-h-36"
-                              expandButtonPosition="top-right"
-                            />
-                          </div>
-                        )}
+                        {(() => {
+                          const servicePhotos = collectServiceImages(svc);
+                          const thumbUrl = servicePhotos[0];
+                          if (!thumbUrl || !isImageMediaUrl(thumbUrl, "image")) {
+                            return null;
+                          }
+                          return (
+                            <div className="relative overflow-hidden rounded-xl border border-white/[0.08] bg-[#06070A]">
+                              <AutoResizeImage
+                                src={thumbUrl}
+                                alt={svc.title}
+                                caption={svc.tagline}
+                                gallery={servicePhotos.map((u, idx) => ({
+                                  url: u,
+                                  title: svc.title,
+                                  caption:
+                                    servicePhotos.length > 1
+                                      ? `${svc.category} · Photo ${idx + 1} of ${servicePhotos.length}`
+                                      : svc.tagline,
+                                }))}
+                                fitMode="fluid"
+                                containerClassName="w-full"
+                                imgClassName="max-h-36"
+                                expandButtonPosition="top-right"
+                              />
+                              {servicePhotos.length > 1 && (
+                                <span className="pointer-events-none absolute left-2 bottom-2 rounded-full bg-black/80 border border-white/15 px-2 py-0.5 text-[10px] font-medium text-white">
+                                  {servicePhotos.length} Photos
+                                </span>
+                              )}
+                            </div>
+                          );
+                        })()}
                       </div>
 
                       <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 sm:pt-3 border-t border-white/[0.06]">
                         <span className="text-[11px] sm:text-xs text-gray-400 truncate">
                           {svc.startingPrice || "Custom"} ·{" "}
-                          {svc.deliverables?.length || 0} deliverables
+                          {svc.deliverables?.length || 0} deliverables ·{" "}
+                          {collectServiceImages(svc).length} photos
                         </span>
                         <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                           {svc.approvalStatus === "pending" && (

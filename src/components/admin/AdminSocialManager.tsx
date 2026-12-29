@@ -20,6 +20,7 @@ import { CloudinaryUploadButton } from "@/components/CloudinaryUploadButton";
 import { SOCIAL_PLATFORM_OPTIONS, SocialIcon } from "@/components/SocialIcon";
 import { authFetch } from "@/lib/api-client";
 import { DEFAULT_SOCIAL_LINKS } from "@/lib/constants";
+import { usePendingUploads } from "@/lib/pending-uploads";
 import type { SiteSettings, SocialLinkItem, SocialPlatform } from "@/types/domain";
 
 interface AdminSocialManagerProps {
@@ -51,6 +52,7 @@ function normalizeSocialUrlInput(raw: string): string {
 function isValidOptionalIconUrl(raw: string): boolean {
   const trimmed = raw.trim();
   if (!trimmed) return true;
+  if (trimmed.startsWith("blob:")) return true;
   if (trimmed.startsWith("/")) return !trimmed.startsWith("//");
   try {
     const parsed = new URL(trimmed);
@@ -68,6 +70,7 @@ export function AdminSocialManager({
   settings,
   onRefresh,
 }: AdminSocialManagerProps) {
+  const { queueFiles, discardPreview, clearAll, commitUploads } = usePendingUploads();
   const [sectionTitle, setSectionTitle] = useState(
     settings.socialSectionTitle || ""
   );
@@ -129,6 +132,10 @@ export function AdminSocialManager({
   }
 
   function removeLink(id: string) {
+    const existing = links.find((item) => item.id === id);
+    if (existing?.customIconUrl?.startsWith("blob:")) {
+      discardPreview(existing.customIconUrl);
+    }
     setLinks((prev) => prev.filter((item) => item.id !== id));
     markEdited();
   }
@@ -153,6 +160,9 @@ export function AdminSocialManager({
   }
 
   function clearDraftInputs() {
+    if (newCustomIconUrl.startsWith("blob:")) {
+      discardPreview(newCustomIconUrl);
+    }
     setNewLabel("");
     setNewUrl("");
     setNewCustomIconUrl("");
@@ -245,28 +255,51 @@ export function AdminSocialManager({
         );
       }
 
-      const res = await authFetch("/api/admin/settings", {
-        method: "PATCH",
-        body: JSON.stringify({
-          socialSectionTitle: sectionTitle.trim(),
-          socialLinks: sanitizedLinks,
-        }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(data.error || "Failed to save social channels.");
-      }
-
-      if (shouldCommitOverride) {
-        setLinks(sanitizedLinks);
-        clearDraftInputs();
-      }
-      setDirty(false);
-      setEditedIds([]);
-      setBanner(
-        `Saved ${sanitizedLinks.length} social channel(s) to Firestore (all existing data preserved).`
+      const uploadSession = await commitUploads(
+        sanitizedLinks.map((item) => item.customIconUrl)
       );
-      await onRefresh();
+
+      try {
+        const finalLinks = sanitizedLinks.map((item) => {
+          if (!item.customIconUrl) return item;
+          const resolvedUrl = uploadSession.resolveUrl(item.customIconUrl);
+          const pid =
+            uploadSession.getPublicId(item.customIconUrl) ?? item.customIconPublicId;
+          return {
+            ...item,
+            customIconUrl: resolvedUrl,
+            ...(pid ? { customIconPublicId: pid } : {}),
+          };
+        });
+
+        const res = await authFetch("/api/admin/settings", {
+          method: "PATCH",
+          body: JSON.stringify({
+            socialSectionTitle: sectionTitle.trim(),
+            socialLinks: finalLinks,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data.error || "Failed to save social channels.");
+        }
+
+        uploadSession.commitCleanup();
+        clearAll();
+        setLinks(finalLinks);
+        if (shouldCommitOverride) {
+          clearDraftInputs();
+        }
+        setDirty(false);
+        setEditedIds([]);
+        setBanner(
+          `Saved ${finalLinks.length} social channel(s) to Firestore (all existing data preserved).`
+        );
+        await onRefresh();
+      } catch (dbErr) {
+        await uploadSession.rollback();
+        throw dbErr;
+      }
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Failed to save social channels."
@@ -525,8 +558,16 @@ export function AdminSocialManager({
               <CloudinaryUploadButton
                 folder="social-icons"
                 accept="image/*"
-                label="Upload Icon"
-                onUploaded={(res) => setNewCustomIconUrl(res.url)}
+                label="Select Icon"
+                onQueueFiles={queueFiles}
+                onQueued={(items) => {
+                  const first = items[0];
+                  if (!first) return;
+                  if (newCustomIconUrl.startsWith("blob:")) {
+                    discardPreview(newCustomIconUrl);
+                  }
+                  setNewCustomIconUrl(first.previewUrl);
+                }}
               />
             </div>
           </div>
@@ -720,9 +761,15 @@ export function AdminSocialManager({
                       folder="social-icons"
                       accept="image/*"
                       label="Custom Logo"
-                      onUploaded={(res) =>
-                        updateField(social.id, "customIconUrl", res.url)
-                      }
+                      onQueueFiles={queueFiles}
+                      onQueued={(items) => {
+                        const first = items[0];
+                        if (!first) return;
+                        if (social.customIconUrl?.startsWith("blob:")) {
+                          discardPreview(social.customIconUrl);
+                        }
+                        updateField(social.id, "customIconUrl", first.previewUrl);
+                      }}
                     />
                     {social.customIconUrl && (
                       <button

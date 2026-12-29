@@ -5,6 +5,10 @@ import {
   notifyAdminsOfMemberSubmission,
   resolveAdminNotificationsForItem,
 } from "@/lib/admin-notifications";
+import {
+  buildPublicIdListForUrls,
+  resolveStoredPublicId,
+} from "@/lib/cloudinary-assets";
 import { triggerOptionalServiceLaunchNotification } from "@/lib/broadcast-service";
 import { invalidateShowcaseCache } from "@/lib/firestore-data";
 import {
@@ -18,6 +22,7 @@ import {
   parseJsonObject,
   parseStrictOrder,
   sanitizeHttpUrl,
+  sanitizeImageUrlList,
 } from "@/lib/validation";
 import type { ServiceItem } from "@/types/domain";
 
@@ -152,8 +157,39 @@ export async function PATCH(
         updates.startingPrice = clampString(body.startingPrice, 80);
       if (typeof body.turnaround === "string")
         updates.turnaround = clampString(body.turnaround, 80);
+      if (Array.isArray(body.images)) {
+        const cleanImages = sanitizeImageUrlList(body.images, {
+          allowRelative: true,
+          maxItems: 15,
+        });
+        updates.images = cleanImages;
+        const explicitImgPids = Array.isArray(body.imagePublicIds)
+          ? body.imagePublicIds
+              .slice(0, 15)
+              .map((p: unknown) => clampString(p, 240))
+              .filter(Boolean)
+          : [];
+        updates.imagePublicIds = Array.from(
+          new Set([...explicitImgPids, ...buildPublicIdListForUrls(cleanImages)])
+        ).slice(0, 15);
+      }
       if (safeMediaUrl !== undefined) {
-        updates.mediaUrl = safeMediaUrl;
+        const resolvedMediaUrl =
+          safeMediaUrl ||
+          (body.mediaType !== "video" && Array.isArray(updates.images)
+            ? updates.images[0] || ""
+            : "");
+        updates.mediaUrl = resolvedMediaUrl;
+        updates.mediaPublicId =
+          resolveStoredPublicId(body.mediaPublicId, resolvedMediaUrl) || "";
+      } else if (
+        !existing.mediaUrl &&
+        Array.isArray(updates.images) &&
+        updates.images.length > 0
+      ) {
+        updates.mediaUrl = updates.images[0];
+        updates.mediaType = "image";
+        updates.mediaPublicId = resolveStoredPublicId(undefined, updates.images[0]) || "";
       }
       if (body.mediaType === "image" || body.mediaType === "video") {
         updates.mediaType = body.mediaType;

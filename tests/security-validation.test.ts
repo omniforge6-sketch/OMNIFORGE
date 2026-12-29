@@ -51,12 +51,20 @@ import { evaluateCsrfPolicy } from "../src/lib/security-csrf.ts";
 import {
   buildCanonicalPrivateMediaPath,
   buildPrivateMediaPreviewPath,
+  createMediaRollbackGrant,
   createPrivateMediaUploadGrant,
   isPrivateMediaFolder,
   isValidPrivatePublicId,
   normalizeStoredMediaUrl,
+  verifyMediaRollbackGrant,
   verifyPrivateMediaUploadGrant,
 } from "../src/lib/private-media.ts";
+import {
+  collectActivePublicIdsFromRecord,
+  extractCloudinaryAssetRef,
+  isWithinAssetPrefix,
+  partitionOrphanCandidates,
+} from "../src/lib/cloudinary-assets.ts";
 import {
   createUnsubscribeToken,
   maskEmailAddress,
@@ -85,6 +93,8 @@ import {
   parseBoundedLimit,
   parseStrictOrder,
   sanitizeHttpUrl,
+  sanitizeImageUrlList,
+  collectServiceImages,
   scrubSensitiveText,
   stripHeaderControlChars,
   validateUploadedMediaFile,
@@ -860,5 +870,173 @@ describe("Private media isolation, marketing opt-out, and hardened rate limits",
 
     const faq = buildFallbackFaqReply("pricing", fakeShowcase);
     assert.ok(faq.includes("IoT Engineering"));
+  });
+
+  it("sanitizes and deduplicates multi-photo arrays for services and products cleanly", () => {
+    const cleaned = sanitizeImageUrlList(
+      [
+        "https://res.cloudinary.com/demo/image/upload/v1/a.webp",
+        "javascript:alert(1)",
+        "https://res.cloudinary.com/demo/image/upload/v1/a.webp",
+        "/logo-mark.png",
+        "https://res.cloudinary.com/demo/image/upload/v1/b.webp",
+      ],
+      { allowRelative: true, maxItems: 15 }
+    );
+    assert.deepEqual(cleaned, [
+      "https://res.cloudinary.com/demo/image/upload/v1/a.webp",
+      "/logo-mark.png",
+      "https://res.cloudinary.com/demo/image/upload/v1/b.webp",
+    ]);
+
+    const mergedImageService = collectServiceImages({
+      mediaUrl: "https://res.cloudinary.com/demo/image/upload/v1/cover.webp",
+      mediaType: "image",
+      images: [
+        "https://res.cloudinary.com/demo/image/upload/v1/cover.webp",
+        "https://res.cloudinary.com/demo/image/upload/v1/extra.webp",
+      ],
+    });
+    assert.deepEqual(mergedImageService, [
+      "https://res.cloudinary.com/demo/image/upload/v1/cover.webp",
+      "https://res.cloudinary.com/demo/image/upload/v1/extra.webp",
+    ]);
+
+    const videoWithPhotosService = collectServiceImages({
+      mediaUrl: "https://res.cloudinary.com/demo/video/upload/v1/reel.mp4",
+      mediaType: "video",
+      images: ["https://res.cloudinary.com/demo/image/upload/v1/still.webp"],
+    });
+    assert.deepEqual(videoWithPhotosService, [
+      "https://res.cloudinary.com/demo/image/upload/v1/still.webp",
+    ]);
+  });
+
+  it("extracts Cloudinary public_ids across URLs/private paths and enforces orphan cleanup grace window & prefix", () => {
+    const imgRef = extractCloudinaryAssetRef(
+      "https://res.cloudinary.com/merlwa3x/image/upload/f_auto,q_auto,c_limit,w_800/v1735000000/omniforge/products/hero_v2.webp"
+    );
+    assert.deepEqual(imgRef, {
+      publicId: "omniforge/products/hero_v2",
+      resourceType: "image",
+      deliveryType: "upload",
+    });
+
+    const rawRef = extractCloudinaryAssetRef(
+      "https://res.cloudinary.com/merlwa3x/raw/upload/v1735000000/omniforge/products-3d/chair_mesh.glb"
+    );
+    assert.deepEqual(rawRef, {
+      publicId: "omniforge/products-3d/chair_mesh.glb",
+      resourceType: "raw",
+      deliveryType: "upload",
+    });
+
+    const privRef = extractCloudinaryAssetRef(
+      "/api/media/private?publicId=omniforge%2Fmessages%2Fclip&rt=video"
+    );
+    assert.deepEqual(privRef, {
+      publicId: "omniforge/messages/clip",
+      resourceType: "video",
+      deliveryType: "authenticated",
+    });
+
+    const active = new Set<string>();
+    collectActivePublicIdsFromRecord(
+      {
+        mediaPublicId: "omniforge/services/explicit_pid",
+        imagePublicIds: ["omniforge/products/array_pid"],
+        media: [
+          {
+            url: "https://res.cloudinary.com/merlwa3x/image/upload/v1735000001/omniforge/projects/shot1.png",
+          },
+        ],
+      },
+      active
+    );
+    assert.ok(active.has("omniforge/services/explicit_pid"));
+    assert.ok(active.has("omniforge/products/array_pid"));
+    assert.ok(active.has("omniforge/projects/shot1"));
+
+    assert.equal(isWithinAssetPrefix("omniforge/services/shot1", "omniforge"), true);
+    assert.equal(isWithinAssetPrefix("external-folder/shot1", "omniforge"), false);
+    assert.equal(isWithinAssetPrefix("omniforge/../etc/passwd", "omniforge"), false);
+
+    const now = Date.parse("2026-12-28T12:00:00Z");
+    const oldTs = new Date(now - 48 * 60 * 60 * 1000).toISOString();
+    const recentTs = new Date(now - 10 * 60 * 60 * 1000).toISOString();
+    const diff = partitionOrphanCandidates({
+      rootPrefix: "omniforge",
+      graceHours: 36,
+      nowMs: now,
+      activePublicIds: active,
+      inventory: [
+        {
+          publicId: "omniforge/services/explicit_pid",
+          resourceType: "image",
+          deliveryType: "upload",
+          createdAt: oldTs,
+        },
+        {
+          publicId: "omniforge/services/fresh_unlinked",
+          resourceType: "image",
+          deliveryType: "upload",
+          createdAt: recentTs,
+        },
+        {
+          publicId: "omniforge/services/stale_orphan",
+          resourceType: "image",
+          deliveryType: "upload",
+          createdAt: oldTs,
+        },
+        {
+          publicId: "omniforge/services/missing_timestamp_failclosed",
+          resourceType: "image",
+          deliveryType: "upload",
+        },
+        {
+          publicId: "unrelated/bucket/asset",
+          resourceType: "image",
+          deliveryType: "upload",
+          createdAt: oldTs,
+        },
+      ],
+    });
+
+    assert.equal(diff.protectedByActive, 1);
+    assert.equal(diff.protectedByGrace, 2);
+    assert.equal(diff.skippedOutsidePrefix, 1);
+    assert.deepEqual(
+      diff.orphans.map((o) => o.publicId),
+      ["omniforge/services/stale_orphan"]
+    );
+
+    const rbGrant = createMediaRollbackGrant({
+      uid: "staff-uid-1",
+      folder: "omniforge/services",
+    });
+    assert.equal(
+      verifyMediaRollbackGrant({
+        uid: "staff-uid-1",
+        publicId: "omniforge/services/stale_orphan",
+        ...rbGrant,
+      }),
+      true
+    );
+    assert.equal(
+      verifyMediaRollbackGrant({
+        uid: "staff-uid-1",
+        publicId: "omniforge/products/other_folder",
+        ...rbGrant,
+      }),
+      false
+    );
+    assert.equal(
+      verifyMediaRollbackGrant({
+        uid: "other-user",
+        publicId: "omniforge/services/stale_orphan",
+        ...rbGrant,
+      }),
+      false
+    );
   });
 });

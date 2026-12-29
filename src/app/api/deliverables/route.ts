@@ -11,6 +11,7 @@ import {
   readIdempotencyKey,
   releaseIdempotencyKey,
 } from "@/lib/idempotency";
+import { resolveStoredPublicId } from "@/lib/cloudinary-assets";
 import {
   normalizeStoredMediaUrl,
   PRIVATE_MEDIA_ROUTE_PREFIX,
@@ -60,8 +61,10 @@ function parseArtifacts(raw: unknown): DeliverableArtifact[] {
           ? a.type
           : "image";
       const label = clampString(a.label, 120);
+      const publicId = resolveStoredPublicId(a.publicId, safeUrl);
       return {
         url: safeUrl,
+        ...(publicId ? { publicId } : {}),
         ...(label ? { label } : {}),
         type,
       };

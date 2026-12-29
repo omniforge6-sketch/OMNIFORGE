@@ -7,6 +7,10 @@ import {
 } from "@/lib/admin-notifications";
 import { invalidateShowcaseCache } from "@/lib/firestore-data";
 import {
+  buildPublicIdListForUrls,
+  resolveStoredPublicId,
+} from "@/lib/cloudinary-assets";
+import {
   attachObservabilityHeaders,
   getRequestId,
   safeApiError,
@@ -161,10 +165,20 @@ export async function PATCH(
       if (typeof body.description === "string")
         updates.description = clampString(body.description, 4000);
       if (Array.isArray(body.images)) {
-        updates.images = body.images
+        const cleanImages = body.images
           .slice(0, 15)
           .map((u: unknown) => sanitizeHttpUrl(String(u)))
           .filter(Boolean);
+        updates.images = cleanImages;
+        const explicitImgPids = Array.isArray(body.imagePublicIds)
+          ? body.imagePublicIds
+              .slice(0, 15)
+              .map((p: unknown) => clampString(p, 240))
+              .filter(Boolean)
+          : [];
+        updates.imagePublicIds = Array.from(
+          new Set([...explicitImgPids, ...buildPublicIdListForUrls(cleanImages)])
+        ).slice(0, 15);
       }
       if (Array.isArray(body.specs)) {
         updates.specs = body.specs
@@ -174,6 +188,8 @@ export async function PATCH(
       }
       if (cleanModelUrl !== undefined) {
         updates.model3dUrl = cleanModelUrl;
+        updates.model3dPublicId =
+          resolveStoredPublicId(body.model3dPublicId, cleanModelUrl) || "";
         updates.model3dFormat = inferModelFormat(
           cleanModelUrl,
           typeof body.model3dFormat === "string" ? body.model3dFormat : undefined

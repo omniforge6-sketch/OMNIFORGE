@@ -26,6 +26,8 @@ import { AVAILABLE_SERVICE_ICONS, ServiceIcon } from "@/components/ServiceIcon";
 import { authFetch } from "@/lib/api-client";
 import { getCatalogApprovalState } from "@/lib/catalog-approval";
 import { isImageMediaUrl } from "@/lib/image-resize";
+import { usePendingUploads } from "@/lib/pending-uploads";
+import { collectServiceImages } from "@/lib/validation-core";
 import type {
   BentoSpan,
   CatalogApprovalStatus,
@@ -80,6 +82,7 @@ const PRODUCT_CATEGORY_PRESETS = [
 function isValidHttpInput(raw: string, allowRelative = false): boolean {
   const trimmed = raw.trim();
   if (!trimmed) return true;
+  if (trimmed.startsWith("blob:")) return true;
   if (allowRelative && trimmed.startsWith("/")) return !trimmed.startsWith("//");
   try {
     const parsed = new URL(trimmed);
@@ -123,6 +126,7 @@ export function MemberCatalogCreator({
   onSubmitted,
 }: MemberCatalogCreatorProps) {
   const formAnchorRef = useRef<HTMLDivElement>(null);
+  const { queueFiles, discardPreview, clearAll, commitUploads } = usePendingUploads();
   const [kind, setKind] = useState<SubmissionKind>("service");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [listFilter, setListFilter] = useState<ApprovalFilter>("all");
@@ -143,6 +147,8 @@ export function MemberCatalogCreator({
     turnaround: "2–4 weeks",
     mediaUrl: "",
     mediaType: "image" as "image" | "video",
+    images: [] as string[],
+    manualImageUrl: "",
   });
 
   // Product Form State
@@ -182,7 +188,7 @@ export function MemberCatalogCreator({
 
   useEffect(() => {
     const trimmed = prodForm.model3dUrl.trim();
-    if (!trimmed || !isValidHttpInput(trimmed)) {
+    if (!trimmed || trimmed.startsWith("blob:") || !isValidHttpInput(trimmed)) {
       setDebouncedModelUrl("");
       return;
     }
@@ -244,6 +250,7 @@ export function MemberCatalogCreator({
   }, [mySubmissions, listFilter]);
 
   function resetAllForms() {
+    clearAll();
     setEditingId(null);
     setSvcForm({
       title: "",
@@ -257,6 +264,8 @@ export function MemberCatalogCreator({
       turnaround: "2–4 weeks",
       mediaUrl: "",
       mediaType: "image",
+      images: [],
+      manualImageUrl: "",
     });
     setProdForm({
       name: "",
@@ -290,6 +299,7 @@ export function MemberCatalogCreator({
   }
 
   function startEditSubmission(item: (typeof mySubmissions)[number]) {
+    clearAll();
     setError("");
     setSuccessMsg("");
     setEditingId(item.id);
@@ -309,6 +319,8 @@ export function MemberCatalogCreator({
         turnaround: s.turnaround || "2–4 weeks",
         mediaUrl: s.mediaUrl || "",
         mediaType: s.mediaType === "video" ? "video" : "image",
+        images: collectServiceImages(s),
+        manualImageUrl: "",
       });
     } else if (item.entryType === "product") {
       const p = item.raw;
@@ -363,43 +375,77 @@ export function MemberCatalogCreator({
       if (!isValidHttpInput(svcForm.mediaUrl, true)) {
         throw new Error("Media URL must be a valid http(s) URL.");
       }
+      if (svcForm.manualImageUrl.trim() && !isValidHttpInput(svcForm.manualImageUrl, true)) {
+        throw new Error("Added photo URL must be a valid http(s) URL.");
+      }
 
-      const payload = {
-        title: svcForm.title.trim(),
-        category: svcForm.category.trim(),
-        tagline: svcForm.tagline.trim(),
-        description: svcForm.description.trim() || svcForm.tagline.trim(),
-        icon: svcForm.icon,
-        bentoSpan: svcForm.bentoSpan,
-        deliverables: svcForm.deliverablesText
-          .split("\n")
-          .map((d) => d.trim())
-          .filter(Boolean),
-        startingPrice: svcForm.startingPrice.trim(),
-        turnaround: svcForm.turnaround.trim(),
-        mediaUrl: svcForm.mediaUrl.trim(),
-        mediaType: svcForm.mediaType,
-      };
+      const candidateImages = svcForm.manualImageUrl.trim()
+        ? Array.from(new Set([...svcForm.images, svcForm.manualImageUrl.trim()])).slice(0, 15)
+        : svcForm.images;
 
-      const res = await authFetch(
-        editingId ? `/api/services/${editingId}` : "/api/services",
-        {
-          method: editingId ? "PATCH" : "POST",
-          body: JSON.stringify(payload),
-        }
-      );
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || "Failed to submit service.");
+      const uploadSession = await commitUploads([
+        svcForm.mediaUrl.trim(),
+        ...candidateImages,
+      ]);
 
-      const emailNote = data.adminAlert?.emailSent
-        ? " Direct email notification sent to Admin."
-        : " In-app notification queued in Admin Control Center.";
+      try {
+        const resolvedMediaUrl = uploadSession.resolveUrl(svcForm.mediaUrl.trim());
+        const resolvedImages = Array.from(
+          new Set(candidateImages.map((u) => uploadSession.resolveUrl(u)).filter(Boolean))
+        ).slice(0, 15);
+        const effectiveMediaUrl = resolvedMediaUrl || resolvedImages[0] || "";
+        const effectiveMediaType = resolvedMediaUrl ? svcForm.mediaType : "image";
+        const mediaPublicId = effectiveMediaUrl
+          ? uploadSession.getPublicId(svcForm.mediaUrl.trim() || candidateImages[0] || "")
+          : undefined;
+        const imagePublicIds = candidateImages
+          .map((orig) => uploadSession.getPublicId(orig))
+          .filter((p): p is string => Boolean(p));
 
-      setSuccessMsg(
-        `Service "${payload.title}" submitted for Admin verification (hidden from public site until Admin edits/approves).${emailNote}`
-      );
-      resetAllForms();
-      await onSubmitted();
+        const payload = {
+          title: svcForm.title.trim(),
+          category: svcForm.category.trim(),
+          tagline: svcForm.tagline.trim(),
+          description: svcForm.description.trim() || svcForm.tagline.trim(),
+          icon: svcForm.icon,
+          bentoSpan: svcForm.bentoSpan,
+          deliverables: svcForm.deliverablesText
+            .split("\n")
+            .map((d) => d.trim())
+            .filter(Boolean),
+          startingPrice: svcForm.startingPrice.trim(),
+          turnaround: svcForm.turnaround.trim(),
+          mediaUrl: effectiveMediaUrl,
+          ...(mediaPublicId ? { mediaPublicId } : {}),
+          mediaType: effectiveMediaType,
+          images: resolvedImages,
+          ...(imagePublicIds.length > 0 ? { imagePublicIds } : {}),
+        };
+
+        const res = await authFetch(
+          editingId ? `/api/services/${editingId}` : "/api/services",
+          {
+            method: editingId ? "PATCH" : "POST",
+            body: JSON.stringify(payload),
+          }
+        );
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || "Failed to submit service.");
+
+        uploadSession.commitCleanup();
+        const emailNote = data.adminAlert?.emailSent
+          ? " Direct email notification sent to Admin."
+          : " In-app notification queued in Admin Control Center.";
+
+        setSuccessMsg(
+          `Service "${payload.title}" submitted for Admin verification (hidden from public site until Admin edits/approves).${emailNote}`
+        );
+        resetAllForms();
+        await onSubmitted();
+      } catch (dbErr) {
+        await uploadSession.rollback();
+        throw dbErr;
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to submit service.");
     } finally {
@@ -424,46 +470,68 @@ export function MemberCatalogCreator({
         throw new Error("3D model URL must be a valid http(s) URL.");
       }
 
-      const images = prodForm.manualImageUrl.trim()
+      const candidateImages = prodForm.manualImageUrl.trim()
         ? [...prodForm.images, prodForm.manualImageUrl.trim()]
         : prodForm.images;
+      const rawModelUrl = prodForm.model3dUrl.trim();
 
-      const payload = {
-        name: prodForm.name.trim(),
-        category: prodForm.category.trim(),
-        sku: prodForm.sku.trim(),
-        price: prodForm.price.trim(),
-        availability: prodForm.availability,
-        tagline: prodForm.tagline.trim(),
-        description: prodForm.description.trim() || prodForm.tagline.trim(),
-        images,
-        model3dUrl: prodForm.model3dUrl.trim(),
-        model3dFormat: prodForm.model3dFormat,
-        specs: prodForm.specsText
-          .split("\n")
-          .map((s) => s.trim())
-          .filter(Boolean),
-      };
+      const uploadSession = await commitUploads([...candidateImages, rawModelUrl]);
 
-      const res = await authFetch(
-        editingId ? `/api/products/${editingId}` : "/api/products",
-        {
-          method: editingId ? "PATCH" : "POST",
-          body: JSON.stringify(payload),
-        }
-      );
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || "Failed to submit product.");
+      try {
+        const images = Array.from(
+          new Set(candidateImages.map((u) => uploadSession.resolveUrl(u)).filter(Boolean))
+        ).slice(0, 15);
+        const imagePublicIds = candidateImages
+          .map((orig) => uploadSession.getPublicId(orig))
+          .filter((p): p is string => Boolean(p));
+        const resolvedModelUrl = rawModelUrl ? uploadSession.resolveUrl(rawModelUrl) : "";
+        const model3dPublicId = rawModelUrl
+          ? uploadSession.getPublicId(rawModelUrl)
+          : undefined;
 
-      const emailNote = data.adminAlert?.emailSent
-        ? " Direct email notification sent to Admin."
-        : " In-app notification queued in Admin Control Center.";
+        const payload = {
+          name: prodForm.name.trim(),
+          category: prodForm.category.trim(),
+          sku: prodForm.sku.trim(),
+          price: prodForm.price.trim(),
+          availability: prodForm.availability,
+          tagline: prodForm.tagline.trim(),
+          description: prodForm.description.trim() || prodForm.tagline.trim(),
+          images,
+          ...(imagePublicIds.length > 0 ? { imagePublicIds } : {}),
+          model3dUrl: resolvedModelUrl,
+          ...(model3dPublicId ? { model3dPublicId } : {}),
+          model3dFormat: prodForm.model3dFormat,
+          specs: prodForm.specsText
+            .split("\n")
+            .map((s) => s.trim())
+            .filter(Boolean),
+        };
 
-      setSuccessMsg(
-        `Product "${payload.name}" submitted for Admin verification (hidden from public site until Admin edits/approves).${emailNote}`
-      );
-      resetAllForms();
-      await onSubmitted();
+        const res = await authFetch(
+          editingId ? `/api/products/${editingId}` : "/api/products",
+          {
+            method: editingId ? "PATCH" : "POST",
+            body: JSON.stringify(payload),
+          }
+        );
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || "Failed to submit product.");
+
+        uploadSession.commitCleanup();
+        const emailNote = data.adminAlert?.emailSent
+          ? " Direct email notification sent to Admin."
+          : " In-app notification queued in Admin Control Center.";
+
+        setSuccessMsg(
+          `Product "${payload.name}" submitted for Admin verification (hidden from public site until Admin edits/approves).${emailNote}`
+        );
+        resetAllForms();
+        await onSubmitted();
+      } catch (dbErr) {
+        await uploadSession.rollback();
+        throw dbErr;
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to submit product.");
     } finally {
@@ -489,49 +557,75 @@ export function MemberCatalogCreator({
         throw new Error("Logo, media, and demo URLs must be valid http(s) URLs.");
       }
 
-      const media = projForm.manualMediaUrl.trim()
+      const candidateMedia = projForm.manualMediaUrl.trim()
         ? [
             ...projForm.media,
             { url: projForm.manualMediaUrl.trim(), type: projForm.manualMediaType },
           ]
         : projForm.media;
 
-      const payload = {
-        title: projForm.title.trim(),
-        serviceId: projForm.serviceId,
-        category: projForm.category.trim(),
-        clientName: projForm.clientName.trim(),
-        clientLogoUrl: projForm.clientLogoUrl.trim(),
-        summary: projForm.summary.trim(),
-        description: projForm.description.trim() || projForm.summary.trim(),
-        tags: projForm.tagsText
-          .split(",")
-          .map((t) => t.trim())
-          .filter(Boolean),
-        liveUrl: projForm.liveUrl.trim(),
-        status: projForm.status,
-        media,
-      };
+      const uploadSession = await commitUploads([
+        projForm.clientLogoUrl.trim(),
+        ...candidateMedia.map((m) => m.url),
+      ]);
 
-      const res = await authFetch(
-        editingId ? `/api/projects/${editingId}` : "/api/projects",
-        {
-          method: editingId ? "PATCH" : "POST",
-          body: JSON.stringify(payload),
-        }
-      );
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || "Failed to submit project.");
+      try {
+        const resolvedLogo = uploadSession.resolveUrl(projForm.clientLogoUrl.trim());
+        const clientLogoPublicId = projForm.clientLogoUrl.trim()
+          ? uploadSession.getPublicId(projForm.clientLogoUrl.trim())
+          : undefined;
+        const media: ProjectMediaItem[] = candidateMedia.map((m) => {
+          const url = uploadSession.resolveUrl(m.url);
+          const pid = uploadSession.getPublicId(m.url) ?? m.publicId;
+          return {
+            ...m,
+            url,
+            ...(pid ? { publicId: pid } : {}),
+          };
+        });
 
-      const emailNote = data.adminAlert?.emailSent
-        ? " Direct email notification sent to Admin."
-        : " In-app notification queued in Admin Control Center.";
+        const payload = {
+          title: projForm.title.trim(),
+          serviceId: projForm.serviceId,
+          category: projForm.category.trim(),
+          clientName: projForm.clientName.trim(),
+          clientLogoUrl: resolvedLogo,
+          ...(clientLogoPublicId ? { clientLogoPublicId } : {}),
+          summary: projForm.summary.trim(),
+          description: projForm.description.trim() || projForm.summary.trim(),
+          tags: projForm.tagsText
+            .split(",")
+            .map((t) => t.trim())
+            .filter(Boolean),
+          liveUrl: projForm.liveUrl.trim(),
+          status: projForm.status,
+          media,
+        };
 
-      setSuccessMsg(
-        `Project "${payload.title}" submitted for Admin verification (hidden from public site until Admin edits/approves).${emailNote}`
-      );
-      resetAllForms();
-      await onSubmitted();
+        const res = await authFetch(
+          editingId ? `/api/projects/${editingId}` : "/api/projects",
+          {
+            method: editingId ? "PATCH" : "POST",
+            body: JSON.stringify(payload),
+          }
+        );
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || "Failed to submit project.");
+
+        uploadSession.commitCleanup();
+        const emailNote = data.adminAlert?.emailSent
+          ? " Direct email notification sent to Admin."
+          : " In-app notification queued in Admin Control Center.";
+
+        setSuccessMsg(
+          `Project "${payload.title}" submitted for Admin verification (hidden from public site until Admin edits/approves).${emailNote}`
+        );
+        resetAllForms();
+        await onSubmitted();
+      } catch (dbErr) {
+        await uploadSession.rollback();
+        throw dbErr;
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to submit project.");
     } finally {
@@ -808,45 +902,195 @@ export function MemberCatalogCreator({
                   className="w-full rounded-xl border border-[#23252A] bg-[#08090C] px-3.5 py-2 text-sm text-white focus:border-violet-500 focus:outline-none"
                 />
               </div>
-              <div className="space-y-2">
-                <label className="block text-xs text-gray-300">
-                  Showcase Media (Photo/Video)
-                </label>
-                <div className="flex flex-wrap gap-2">
-                  <input
-                    type="text"
-                    value={svcForm.mediaUrl}
-                    onChange={(e) =>
-                      setSvcForm({ ...svcForm, mediaUrl: e.target.value })
-                    }
-                    placeholder="https://res.cloudinary.com/..."
-                    className="flex-1 min-w-[160px] rounded-xl border border-[#23252A] bg-[#08090C] px-3 py-2 text-xs text-white focus:border-violet-500 focus:outline-none"
-                  />
-                  <CloudinaryUploadButton
-                    folder="services"
-                    label="Upload Media"
-                    onUploaded={(res) =>
-                      setSvcForm((prev) => ({
-                        ...prev,
-                        mediaUrl: res.url,
-                        mediaType: res.resourceType === "video" ? "video" : "image",
-                      }))
-                    }
-                  />
-                </div>
-                {svcForm.mediaUrl && isImageMediaUrl(svcForm.mediaUrl, svcForm.mediaType) && (
-                  <div className="mt-2 overflow-hidden rounded-xl border border-white/10 bg-[#06070A] max-w-xs">
-                    <AutoResizeImage
-                      src={svcForm.mediaUrl}
-                      alt={svcForm.title || "Service media preview"}
-                      caption={svcForm.tagline}
-                      fitMode="fluid"
-                      containerClassName="w-full"
-                      imgClassName="max-h-36"
-                      expandButtonPosition="top-right"
+              <div className="space-y-3 sm:col-span-2">
+                <div>
+                  <label className="block text-xs text-gray-300 mb-1">
+                    Primary Cover / Video URL
+                  </label>
+                  <div className="flex flex-wrap gap-2">
+                    <input
+                      type="text"
+                      value={svcForm.mediaUrl}
+                      onChange={(e) =>
+                        setSvcForm({ ...svcForm, mediaUrl: e.target.value })
+                      }
+                      placeholder="https://res.cloudinary.com/..."
+                      className="flex-1 min-w-[160px] rounded-xl border border-[#23252A] bg-[#08090C] px-3 py-2 text-xs text-white focus:border-violet-500 focus:outline-none"
+                    />
+                    <CloudinaryUploadButton
+                      folder="services"
+                      label="Select Cover"
+                      onQueueFiles={queueFiles}
+                      onQueued={(items) => {
+                        const first = items[0];
+                        if (!first) return;
+                        setSvcForm((prev) => {
+                          if (
+                            prev.mediaUrl.startsWith("blob:") &&
+                            !prev.images.includes(prev.mediaUrl)
+                          ) {
+                            discardPreview(prev.mediaUrl);
+                          }
+                          const isVid = first.resourceType === "video";
+                          const nextImages =
+                            !isVid && !prev.images.includes(first.previewUrl)
+                              ? [first.previewUrl, ...prev.images].slice(0, 15)
+                              : prev.images;
+                          return {
+                            ...prev,
+                            mediaUrl: first.previewUrl,
+                            mediaType: isVid ? "video" : "image",
+                            images: nextImages,
+                          };
+                        });
+                      }}
                     />
                   </div>
-                )}
+                </div>
+
+                <div className="rounded-2xl border border-[#23252A] bg-[#08090C] p-3.5 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="text-xs font-semibold text-white">
+                        Service Photos ({svcForm.images.length}/15)
+                      </p>
+                      <p className="text-[11px] text-gray-400">
+                        Preview locally first — files only upload to Cloudinary on Submit.
+                      </p>
+                    </div>
+                    <CloudinaryUploadButton
+                      folder="services"
+                      accept="image/*"
+                      multiple
+                      label="Select Service Photos"
+                      onQueueFiles={queueFiles}
+                      onQueued={(items) =>
+                        setSvcForm((prev) => {
+                          const added = items
+                            .map((item) => item.previewUrl)
+                            .filter((u) => !prev.images.includes(u));
+                          const nextImages = [...prev.images, ...added].slice(0, 15);
+                          return {
+                            ...prev,
+                            images: nextImages,
+                            mediaUrl: prev.mediaUrl || nextImages[0] || "",
+                            mediaType: prev.mediaUrl ? prev.mediaType : "image",
+                          };
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <input
+                      type="text"
+                      value={svcForm.manualImageUrl}
+                      onChange={(e) =>
+                        setSvcForm({ ...svcForm, manualImageUrl: e.target.value })
+                      }
+                      placeholder="Or paste service photo URL (https://...)"
+                      className="flex-1 min-w-[180px] rounded-xl border border-[#23252A] bg-[#11131A] px-3 py-2 text-xs text-white focus:border-violet-500 focus:outline-none"
+                    />
+                    <Button
+                      variant="secondary"
+                      size="xs"
+                      onClick={() => {
+                        const url = svcForm.manualImageUrl.trim();
+                        if (!url) return;
+                        if (!isValidHttpInput(url, true)) {
+                          setError("Please enter a valid http(s) photo URL.");
+                          return;
+                        }
+                        setSvcForm((prev) => {
+                          const nextImages = prev.images.includes(url)
+                            ? prev.images
+                            : [...prev.images, url].slice(0, 15);
+                          return {
+                            ...prev,
+                            images: nextImages,
+                            mediaUrl: prev.mediaUrl || nextImages[0] || "",
+                            mediaType: prev.mediaUrl ? prev.mediaType : "image",
+                            manualImageUrl: "",
+                          };
+                        });
+                      }}
+                    >
+                      <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                      Add Photo
+                    </Button>
+                  </div>
+                  {svcForm.images.length > 0 && (
+                    <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+                      {svcForm.images.map((url, idx) => {
+                        const isCover =
+                          svcForm.mediaUrl === url && svcForm.mediaType === "image";
+                        return (
+                          <div
+                            key={`${url}-${idx}`}
+                            className="relative rounded-xl border border-white/10 overflow-hidden aspect-square bg-[#06070A] flex items-center justify-center"
+                          >
+                            <AutoResizeImage
+                              src={url}
+                              alt={`Service photo ${idx + 1}`}
+                              caption={svcForm.title || `Photo ${idx + 1}`}
+                              gallery={svcForm.images.map((imgUrl, i) => ({
+                                url: imgUrl,
+                                title: svcForm.title || "Service Draft",
+                                caption: `Photo ${i + 1}`,
+                              }))}
+                              galleryIndex={idx}
+                              fitMode="contain"
+                              containerClassName="w-full h-full"
+                              expandButtonPosition="bottom-right"
+                            />
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setSvcForm((prev) => ({
+                                  ...prev,
+                                  mediaUrl: url,
+                                  mediaType: "image",
+                                  images: [
+                                    url,
+                                    ...prev.images.filter((item) => item !== url),
+                                  ],
+                                }))
+                              }
+                              className={`absolute top-1 left-1 z-20 px-1.5 py-0.5 rounded text-[9px] font-semibold cursor-pointer ${
+                                isCover
+                                  ? "bg-violet-600 text-white"
+                                  : "bg-black/75 text-gray-200 hover:bg-violet-600/80"
+                              }`}
+                            >
+                              {isCover ? "Cover" : "Set Cover"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                discardPreview(url);
+                                setSvcForm((prev) => {
+                                  const nextImages = prev.images.filter((_, i) => i !== idx);
+                                  const removedCover =
+                                    prev.mediaUrl === url && prev.mediaType === "image";
+                                  return {
+                                    ...prev,
+                                    images: nextImages,
+                                    mediaUrl: removedCover
+                                      ? nextImages[0] || ""
+                                      : prev.mediaUrl,
+                                  };
+                                });
+                              }}
+                              aria-label={`Remove service photo ${idx + 1}`}
+                              className="absolute top-1 right-1 z-20 p-1 rounded bg-black/75 text-rose-300 hover:text-white cursor-pointer"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
 
@@ -983,16 +1227,25 @@ export function MemberCatalogCreator({
 
             <div className="rounded-2xl border border-[#23252A] bg-[#08090C] p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs font-semibold text-white">Product Images</p>
+                <p className="text-xs font-semibold text-white">
+                  Product Images ({prodForm.images.length}/15)
+                </p>
                 <CloudinaryUploadButton
                   folder="products"
                   accept="image/*"
-                  label="Upload Product Photo"
-                  onUploaded={(res) =>
-                    setProdForm((prev) => ({
-                      ...prev,
-                      images: [...prev.images, res.url],
-                    }))
+                  multiple
+                  label="Select Product Photos"
+                  onQueueFiles={queueFiles}
+                  onQueued={(items) =>
+                    setProdForm((prev) => {
+                      const added = items
+                        .map((item) => item.previewUrl)
+                        .filter((u) => !prev.images.includes(u));
+                      return {
+                        ...prev,
+                        images: [...prev.images, ...added].slice(0, 15),
+                      };
+                    })
                   }
                 />
               </div>
@@ -1053,9 +1306,26 @@ export function MemberCatalogCreator({
                         onClick={() =>
                           setProdForm((prev) => ({
                             ...prev,
-                            images: prev.images.filter((_, i) => i !== idx),
+                            images: [url, ...prev.images.filter((_, i) => i !== idx)],
                           }))
                         }
+                        className={`absolute top-1 left-1 z-20 px-1.5 py-0.5 rounded text-[9px] font-semibold cursor-pointer ${
+                          idx === 0
+                            ? "bg-violet-600 text-white"
+                            : "bg-black/75 text-gray-200 hover:bg-violet-600/80"
+                        }`}
+                      >
+                        {idx === 0 ? "Cover" : "Set Cover"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          discardPreview(url);
+                          setProdForm((prev) => ({
+                            ...prev,
+                            images: prev.images.filter((_, i) => i !== idx),
+                          }));
+                        }}
                         aria-label={`Remove product image ${idx + 1}`}
                         className="absolute top-1 right-1 z-20 p-1 rounded bg-black/75 text-rose-300 hover:text-white cursor-pointer"
                       >
@@ -1076,9 +1346,12 @@ export function MemberCatalogCreator({
                 <CloudinaryUploadButton
                   folder="products"
                   accept=".glb,.gltf,.obj,model/gltf-binary,model/gltf+json,image/*"
-                  label="Upload 3D Asset"
-                  onUploaded={(res) => {
-                    const lower = (res.fileName || res.url).toLowerCase();
+                  label="Select 3D Asset"
+                  onQueueFiles={queueFiles}
+                  onQueued={(items) => {
+                    const first = items[0];
+                    if (!first) return;
+                    const lower = first.fileName.toLowerCase();
                     const fmt = lower.endsWith(".glb")
                       ? "glb"
                       : lower.endsWith(".gltf")
@@ -1086,11 +1359,16 @@ export function MemberCatalogCreator({
                         : lower.endsWith(".obj")
                           ? "obj"
                           : "image3d";
-                    setProdForm((prev) => ({
-                      ...prev,
-                      model3dUrl: res.url,
-                      model3dFormat: fmt,
-                    }));
+                    setProdForm((prev) => {
+                      if (prev.model3dUrl.startsWith("blob:")) {
+                        discardPreview(prev.model3dUrl);
+                      }
+                      return {
+                        ...prev,
+                        model3dUrl: first.previewUrl,
+                        model3dFormat: fmt,
+                      };
+                    });
                   }}
                 />
               </div>
@@ -1103,6 +1381,23 @@ export function MemberCatalogCreator({
                 placeholder="https://res.cloudinary.com/.../*.glb"
                 className="w-full rounded-xl border border-[#23252A] bg-[#11131A] px-3 py-2 text-xs text-white focus:border-violet-500 focus:outline-none"
               />
+              {prodForm.model3dUrl.startsWith("blob:") && (
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-violet-500/30 bg-violet-500/10 px-3 py-2 text-xs text-violet-200">
+                  <span>
+                    3D file staged locally ({prodForm.model3dFormat.toUpperCase() || "FILE"}) — will upload on Submit.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      discardPreview(prodForm.model3dUrl);
+                      setProdForm((prev) => ({ ...prev, model3dUrl: "", model3dFormat: "" }));
+                    }}
+                    className="text-rose-300 hover:text-white cursor-pointer"
+                  >
+                    Remove
+                  </button>
+                </div>
+              )}
               {debouncedModelUrl && (
                 <Product3DViewer
                   url={debouncedModelUrl}
@@ -1299,17 +1594,20 @@ export function MemberCatalogCreator({
                 </p>
                 <CloudinaryUploadButton
                   folder="projects"
-                  label="Upload Photo/Video"
-                  onUploaded={(res) =>
+                  multiple
+                  label="Select Photos/Videos"
+                  onQueueFiles={queueFiles}
+                  onQueued={(items) =>
                     setProjForm((prev) => ({
                       ...prev,
                       media: [
                         ...prev.media,
-                        {
-                          url: res.url,
-                          publicId: res.publicId,
-                          type: res.resourceType === "video" ? "video" : "image",
-                        },
+                        ...items.map((item) => ({
+                          url: item.previewUrl,
+                          type: (item.resourceType === "video" ? "video" : "image") as
+                            | "video"
+                            | "image",
+                        })),
                       ],
                     }))
                   }

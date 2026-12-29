@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import {
@@ -17,6 +17,7 @@ import {
 import { AutoResizeImage } from "@/components/AutoResizeImage";
 import { ModalDialog } from "@/components/ModalDialog";
 import { SectionErrorBoundary } from "@/components/SectionErrorBoundary";
+import { ShowcaseExpandBar } from "@/components/ShowcaseExpandBar";
 import SpotlightCard from "@/components/react-bits/SpotlightCard";
 import { useAuth } from "@/context/AuthContext";
 import { useImageLightbox } from "@/context/ImageLightboxContext";
@@ -63,6 +64,13 @@ export function ProductsShowcase({
   const [viewMode, setViewMode] = useState<"3d" | "images">("images");
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
+  const [expanded, setExpanded] = useState(false);
+
+  const INITIAL_VISIBLE_COUNT = 4;
+
+  useEffect(() => {
+    setExpanded(false);
+  }, [selectedCategory, debouncedQuery]);
 
   const categories = useMemo(() => {
     const set = new Set<string>(["All"]);
@@ -88,6 +96,10 @@ export function ProductsShowcase({
       );
     });
   }, [products, selectedCategory, debouncedQuery]);
+
+  const visibleProducts = expanded
+    ? filteredProducts
+    : filteredProducts.slice(0, INITIAL_VISIBLE_COUNT);
 
   function openProductModal(product: ProductItem) {
     setActiveProduct(product);
@@ -210,8 +222,9 @@ export function ProductsShowcase({
             )}
           </div>
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2 sm:gap-3.5">
-            {filteredProducts.map((product) => {
+          <>
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2 sm:gap-3.5">
+              {visibleProducts.map((product) => {
               const primaryImage = product.images?.[0];
 
               const productLightboxItems = (product.images || []).map((url, idx) => ({
@@ -295,6 +308,13 @@ export function ProductsShowcase({
                         </span>
                       )}
 
+                      {product.images?.length > 1 && (
+                        <span className="pointer-events-none absolute left-2 bottom-2 inline-flex items-center gap-1 rounded-full bg-[#0B0C10]/85 backdrop-blur-md border border-white/10 px-1.5 py-0.5 text-[9px] font-medium text-gray-200">
+                          <ImageIcon className="w-2.5 h-2.5 text-violet-300" aria-hidden="true" />
+                          <span>{product.images.length}</span>
+                        </span>
+                      )}
+
                       {primaryImage && !brokenImages[primaryImage] && (
                         <button
                           type="button"
@@ -358,7 +378,18 @@ export function ProductsShowcase({
                 </article>
               );
             })}
-          </div>
+            </div>
+            {filteredProducts.length > INITIAL_VISIBLE_COUNT && (
+              <ShowcaseExpandBar
+                expanded={expanded}
+                totalCount={filteredProducts.length}
+                visibleCount={visibleProducts.length}
+                itemLabel="Products"
+                sectionId="products"
+                onToggle={() => setExpanded((prev) => !prev)}
+              />
+            )}
+          </>
         )}
       </div>
 

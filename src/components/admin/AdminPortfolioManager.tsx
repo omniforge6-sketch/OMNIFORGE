@@ -1,11 +1,12 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CheckCircle2, Edit3, Film, Image as ImageIcon, Plus, Save, Star, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { AutoResizeImage } from "@/components/AutoResizeImage";
 import { CloudinaryUploadButton } from "@/components/CloudinaryUploadButton";
 import { isImageMediaUrl } from "@/lib/image-resize";
+import { usePendingUploads } from "@/lib/pending-uploads";
 import { useToast } from "@/context/ToastContext";
 import { authFetch } from "@/lib/api-client";
 import type {
@@ -53,6 +54,7 @@ export function AdminPortfolioManager({
 }: AdminPortfolioManagerProps) {
   const toast = useToast();
   const formRef = useRef<HTMLFormElement>(null);
+  const { queueFiles, discardPreview, clearAll, commitUploads } = usePendingUploads();
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(EMPTY_PROJECT);
@@ -71,7 +73,14 @@ export function AdminPortfolioManager({
     );
   }
 
+  useEffect(() => {
+    if (!formOpen) {
+      clearAll();
+    }
+  }, [formOpen, clearAll]);
+
   function openNew() {
+    clearAll();
     setEditingId(null);
     setForm({
       ...EMPTY_PROJECT,
@@ -86,6 +95,7 @@ export function AdminPortfolioManager({
   }
 
   function openEdit(proj: ProjectItem) {
+    clearAll();
     setEditingId(proj.id);
     setForm({
       title: proj.title,
@@ -167,7 +177,11 @@ export function AdminPortfolioManager({
       if (!title || !category || !summary) {
         throw new Error("Project title, category, and summary are required.");
       }
-      if (!isValidUrlInput(form.clientLogoUrl) || !isValidUrlInput(form.liveUrl)) {
+      const rawLogoUrl = form.clientLogoUrl.trim();
+      if (
+        (rawLogoUrl && !rawLogoUrl.startsWith("blob:") && !isValidUrlInput(rawLogoUrl)) ||
+        !isValidUrlInput(form.liveUrl)
+      ) {
         throw new Error("Client logo and live demo URLs must be valid http(s) links.");
       }
 
@@ -181,43 +195,69 @@ export function AdminPortfolioManager({
         .map((t) => t.trim())
         .filter(Boolean);
 
-      const finalMedia = pendingUrl
+      const candidateMedia = pendingUrl
         ? [...form.media, { url: pendingUrl, type: manualMediaType }]
         : form.media;
 
-      const payload = {
-        title,
-        serviceId: form.serviceId,
-        category,
-        clientName: form.clientName.trim(),
-        clientLogoUrl: form.clientLogoUrl.trim(),
-        summary,
-        description: form.description.trim() || summary,
-        tags,
-        liveUrl: form.liveUrl.trim(),
-        status: form.status,
-        featured: form.featured,
-        published: form.published,
-        media: finalMedia,
-        assignedMemberEmails: form.assignedMemberEmails,
-      };
+      const uploadSession = await commitUploads([
+        rawLogoUrl,
+        ...candidateMedia.map((m) => m.url),
+      ]);
 
-      const url = editingId ? `/api/projects/${editingId}` : "/api/projects";
-      const method = editingId ? "PATCH" : "POST";
-      const res = await authFetch(url, {
-        method,
-        body: JSON.stringify(payload),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || "Failed to save project.");
+      try {
+        const resolvedLogoUrl = uploadSession.resolveUrl(rawLogoUrl);
+        const clientLogoPublicId = rawLogoUrl
+          ? uploadSession.getPublicId(rawLogoUrl)
+          : undefined;
+        const finalMedia: ProjectMediaItem[] = candidateMedia.map((m) => {
+          const resolvedUrl = uploadSession.resolveUrl(m.url);
+          const pid = uploadSession.getPublicId(m.url) ?? m.publicId;
+          return {
+            ...m,
+            url: resolvedUrl,
+            ...(pid ? { publicId: pid } : {}),
+          };
+        });
 
-      setManualMediaUrl("");
-      setSavedBanner(
-        `Project "${title}" saved to Firestore (all existing projects preserved).`
-      );
-      setFormOpen(false);
-      setEditingId(null);
-      await onRefresh();
+        const payload = {
+          title,
+          serviceId: form.serviceId,
+          category,
+          clientName: form.clientName.trim(),
+          clientLogoUrl: resolvedLogoUrl,
+          ...(clientLogoPublicId ? { clientLogoPublicId } : {}),
+          summary,
+          description: form.description.trim() || summary,
+          tags,
+          liveUrl: form.liveUrl.trim(),
+          status: form.status,
+          featured: form.featured,
+          published: form.published,
+          media: finalMedia,
+          assignedMemberEmails: form.assignedMemberEmails,
+        };
+
+        const url = editingId ? `/api/projects/${editingId}` : "/api/projects";
+        const method = editingId ? "PATCH" : "POST";
+        const res = await authFetch(url, {
+          method,
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || "Failed to save project.");
+
+        uploadSession.commitCleanup();
+        setManualMediaUrl("");
+        setSavedBanner(
+          `Project "${title}" saved to Firestore (all existing projects preserved).`
+        );
+        setFormOpen(false);
+        setEditingId(null);
+        await onRefresh();
+      } catch (dbErr) {
+        await uploadSession.rollback();
+        throw dbErr;
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to save project.");
     } finally {
@@ -473,10 +513,18 @@ export function AdminPortfolioManager({
                 <CloudinaryUploadButton
                   folder="logos"
                   accept="image/*"
-                  label="Upload Logo"
-                  onUploaded={(res) =>
-                    setForm((prev) => ({ ...prev, clientLogoUrl: res.url }))
-                  }
+                  label="Select Logo"
+                  onQueueFiles={queueFiles}
+                  onQueued={(items) => {
+                    const first = items[0];
+                    if (!first) return;
+                    setForm((prev) => {
+                      if (prev.clientLogoUrl.startsWith("blob:")) {
+                        discardPreview(prev.clientLogoUrl);
+                      }
+                      return { ...prev, clientLogoUrl: first.previewUrl };
+                    });
+                  }}
                 />
               </div>
             </div>
@@ -514,22 +562,25 @@ export function AdminPortfolioManager({
                   Photos & Videos (Cloudinary)
                 </p>
                 <p className="text-[11px] text-gray-400">
-                  Upload images or MP4/WebM reels directly to Cloudinary or paste URLs.
+                  Preview photos or reels locally first — files only upload to Cloudinary when you click Save.
                 </p>
               </div>
               <CloudinaryUploadButton
                 folder="projects"
-                label="Upload Photo / Video"
-                onUploaded={(res) =>
+                multiple
+                label="Select Photos / Videos"
+                onQueueFiles={queueFiles}
+                onQueued={(items) =>
                   setForm((prev) => ({
                     ...prev,
                     media: [
                       ...prev.media,
-                      {
-                        url: res.url,
-                        publicId: res.publicId,
-                        type: res.resourceType === "video" ? "video" : "image",
-                      },
+                      ...items.map((item) => ({
+                        url: item.previewUrl,
+                        type: (item.resourceType === "video" ? "video" : "image") as
+                          | "video"
+                          | "image",
+                      })),
                     ],
                   }))
                 }
@@ -595,12 +646,13 @@ export function AdminPortfolioManager({
                     )}
                     <button
                       type="button"
-                      onClick={() =>
+                      onClick={() => {
+                        discardPreview(m.url);
                         setForm((prev) => ({
                           ...prev,
                           media: prev.media.filter((_, i) => i !== idx),
-                        }))
-                      }
+                        }));
+                      }}
                       aria-label={`Remove media ${idx + 1}`}
                       className="absolute top-1.5 right-1.5 z-20 p-1 rounded-md bg-black/75 text-rose-300 hover:text-white cursor-pointer"
                     >

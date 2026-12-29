@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { AutoResizeImage } from "@/components/AutoResizeImage";
 import { CloudinaryUploadButton } from "@/components/CloudinaryUploadButton";
 import { useToast } from "@/context/ToastContext";
+import { usePendingUploads } from "@/lib/pending-uploads";
 import { authFetch } from "@/lib/api-client";
 import type { ProductAvailability, ProductItem } from "@/types/domain";
 
@@ -74,6 +75,7 @@ export function AdminProductsManager({
 }: AdminProductsManagerProps) {
   const toast = useToast();
   const formRef = useRef<HTMLFormElement>(null);
+  const { queueFiles, discardPreview, clearAll, commitUploads } = usePendingUploads();
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(EMPTY_PRODUCT);
@@ -85,6 +87,12 @@ export function AdminProductsManager({
   const [savedBanner, setSavedBanner] = useState("");
   const [error, setError] = useState("");
   const [brokenThumbs, setBrokenThumbs] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    if (!formOpen) {
+      clearAll();
+    }
+  }, [formOpen, clearAll]);
 
   useEffect(() => {
     const trimmed = form.model3dUrl.trim();
@@ -119,6 +127,7 @@ export function AdminProductsManager({
   }, [products]);
 
   function openNew() {
+    clearAll();
     setEditingId(null);
     setForm({ ...EMPTY_PRODUCT, order: products.length + 1 });
     setManualImageUrl("");
@@ -129,6 +138,7 @@ export function AdminProductsManager({
   }
 
   function openEdit(product: ProductItem) {
+    clearAll();
     setEditingId(product.id);
     setForm({
       name: product.name,
@@ -186,7 +196,8 @@ export function AdminProductsManager({
       if (pendingImage && !isValidAssetUrl(pendingImage)) {
         throw new Error("Manual image URL must start with https:// or http://.");
       }
-      if (form.model3dUrl.trim() && !isValidAssetUrl(form.model3dUrl)) {
+      const rawModelUrl = form.model3dUrl.trim();
+      if (rawModelUrl && !rawModelUrl.startsWith("blob:") && !isValidAssetUrl(rawModelUrl)) {
         throw new Error("3D model URL must start with https:// or http://.");
       }
 
@@ -195,43 +206,64 @@ export function AdminProductsManager({
         .map((line) => line.trim())
         .filter(Boolean);
 
-      const finalImages = pendingImage
+      const candidateImages = pendingImage
         ? [...form.images, pendingImage]
         : form.images;
 
-      const payload = {
-        name,
-        category,
-        sku: form.sku.trim(),
-        price: form.price.trim(),
-        availability: form.availability,
-        tagline,
-        description: form.description.trim() || tagline,
-        images: finalImages,
-        model3dUrl: form.model3dUrl.trim(),
-        model3dFormat: form.model3dFormat,
-        specs,
-        order: Number.isFinite(form.order) ? Math.max(0, Math.trunc(form.order)) : 1,
-        featured: form.featured,
-        published: form.published,
-      };
+      const uploadSession = await commitUploads([...candidateImages, rawModelUrl]);
 
-      const url = editingId ? `/api/products/${editingId}` : "/api/products";
-      const method = editingId ? "PATCH" : "POST";
-      const res = await authFetch(url, {
-        method,
-        body: JSON.stringify(payload),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || "Failed to save product.");
+      try {
+        const finalImages = Array.from(
+          new Set(candidateImages.map((u) => uploadSession.resolveUrl(u)).filter(Boolean))
+        ).slice(0, 15);
+        const imagePublicIds = candidateImages
+          .map((orig) => uploadSession.getPublicId(orig))
+          .filter((p): p is string => Boolean(p));
+        const resolvedModelUrl = rawModelUrl ? uploadSession.resolveUrl(rawModelUrl) : "";
+        const model3dPublicId = rawModelUrl
+          ? uploadSession.getPublicId(rawModelUrl)
+          : undefined;
 
-      setManualImageUrl("");
-      setSavedBanner(
-        `Product "${name}" saved to Firestore (all existing products preserved).`
-      );
-      setFormOpen(false);
-      setEditingId(null);
-      await onRefresh();
+        const payload = {
+          name,
+          category,
+          sku: form.sku.trim(),
+          price: form.price.trim(),
+          availability: form.availability,
+          tagline,
+          description: form.description.trim() || tagline,
+          images: finalImages,
+          ...(imagePublicIds.length > 0 ? { imagePublicIds } : {}),
+          model3dUrl: resolvedModelUrl,
+          ...(model3dPublicId ? { model3dPublicId } : {}),
+          model3dFormat: form.model3dFormat,
+          specs,
+          order: Number.isFinite(form.order) ? Math.max(0, Math.trunc(form.order)) : 1,
+          featured: form.featured,
+          published: form.published,
+        };
+
+        const url = editingId ? `/api/products/${editingId}` : "/api/products";
+        const method = editingId ? "PATCH" : "POST";
+        const res = await authFetch(url, {
+          method,
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || "Failed to save product.");
+
+        uploadSession.commitCleanup();
+        setManualImageUrl("");
+        setSavedBanner(
+          `Product "${name}" saved to Firestore (all existing products preserved).`
+        );
+        setFormOpen(false);
+        setEditingId(null);
+        await onRefresh();
+      } catch (dbErr) {
+        await uploadSession.rollback();
+        throw dbErr;
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to save product.");
     } finally {
@@ -509,21 +541,28 @@ export function AdminProductsManager({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <p className="text-xs font-semibold text-white">
-                  Enterprise Product Images (Cloudinary)
+                  Enterprise Product Images ({form.images.length}/15 · Cloudinary)
                 </p>
                 <p className="text-[11px] text-gray-400">
-                  Upload high-resolution photos or product renders.
+                  Preview photos locally first — files only upload to Cloudinary when you click Save.
                 </p>
               </div>
               <CloudinaryUploadButton
                 folder="products"
                 accept="image/*"
-                label="Upload Product Image"
-                onUploaded={(res) =>
-                  setForm((prev) => ({
-                    ...prev,
-                    images: [...prev.images, res.url],
-                  }))
+                multiple
+                label="Select Product Photos"
+                onQueueFiles={queueFiles}
+                onQueued={(items) =>
+                  setForm((prev) => {
+                    const added = items
+                      .map((item) => item.previewUrl)
+                      .filter((u) => !prev.images.includes(u));
+                    return {
+                      ...prev,
+                      images: [...prev.images, ...added].slice(0, 15),
+                    };
+                  })
                 }
               />
             </div>
@@ -540,7 +579,7 @@ export function AdminProductsManager({
               <button
                 type="button"
                 onClick={addManualImage}
-                className="px-3.5 py-2 rounded-xl border border-white/15 text-xs text-gray-200 hover:bg-white/5"
+                className="px-3.5 py-2 rounded-xl border border-white/15 text-xs text-gray-200 hover:bg-white/5 cursor-pointer"
               >
                 Add Image URL
               </button>
@@ -572,9 +611,26 @@ export function AdminProductsManager({
                       onClick={() =>
                         setForm((prev) => ({
                           ...prev,
-                          images: prev.images.filter((_, i) => i !== idx),
+                          images: [imgUrl, ...prev.images.filter((_, i) => i !== idx)],
                         }))
                       }
+                      className={`absolute top-1.5 left-1.5 z-20 px-1.5 py-0.5 rounded text-[10px] font-semibold cursor-pointer ${
+                        idx === 0
+                          ? "bg-violet-600 text-white"
+                          : "bg-black/75 text-gray-200 hover:bg-violet-600/80"
+                      }`}
+                    >
+                      {idx === 0 ? "Cover" : "Set Cover"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        discardPreview(imgUrl);
+                        setForm((prev) => ({
+                          ...prev,
+                          images: prev.images.filter((_, i) => i !== idx),
+                        }));
+                      }}
                       aria-label={`Remove product image ${idx + 1}`}
                       className="absolute top-1.5 right-1.5 z-20 p-1 rounded-md bg-black/75 text-rose-300 hover:text-white cursor-pointer"
                     >
@@ -602,9 +658,12 @@ export function AdminProductsManager({
               <CloudinaryUploadButton
                 folder="products-3d"
                 accept=".glb,.gltf,.obj,model/gltf-binary,model/gltf+json,image/*"
-                label="Upload 3D Model"
-                onUploaded={(res) => {
-                  const lower = (res.fileName || res.url).toLowerCase();
+                label="Select 3D Model"
+                onQueueFiles={queueFiles}
+                onQueued={(items) => {
+                  const first = items[0];
+                  if (!first) return;
+                  const lower = first.fileName.toLowerCase();
                   const detectedFormat: "glb" | "gltf" | "obj" | "image3d" =
                     lower.endsWith(".glb")
                       ? "glb"
@@ -613,11 +672,16 @@ export function AdminProductsManager({
                         : lower.endsWith(".obj")
                           ? "obj"
                           : "image3d";
-                  setForm((prev) => ({
-                    ...prev,
-                    model3dUrl: res.url,
-                    model3dFormat: detectedFormat,
-                  }));
+                  setForm((prev) => {
+                    if (prev.model3dUrl.startsWith("blob:")) {
+                      discardPreview(prev.model3dUrl);
+                    }
+                    return {
+                      ...prev,
+                      model3dUrl: first.previewUrl,
+                      model3dFormat: detectedFormat,
+                    };
+                  });
                 }}
               />
             </div>
@@ -657,6 +721,24 @@ export function AdminProductsManager({
                 <option value="image3d">3D Render Image</option>
               </select>
             </div>
+
+            {form.model3dUrl.startsWith("blob:") && (
+              <div className="flex items-center justify-between gap-2 rounded-xl border border-violet-500/30 bg-violet-500/10 px-3 py-2 text-xs text-violet-200">
+                <span>
+                  3D asset staged locally ({form.model3dFormat.toUpperCase() || "FILE"}) — will upload when you click Save.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    discardPreview(form.model3dUrl);
+                    setForm((prev) => ({ ...prev, model3dUrl: "", model3dFormat: "" }));
+                  }}
+                  className="text-rose-300 hover:text-white cursor-pointer"
+                >
+                  Remove
+                </button>
+              </div>
+            )}
 
             {debouncedModelUrl && (
               <div className="space-y-2">

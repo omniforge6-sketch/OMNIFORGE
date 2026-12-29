@@ -11,6 +11,7 @@ import {
   readIdempotencyKey,
   releaseIdempotencyKey,
 } from "@/lib/idempotency";
+import { resolveStoredPublicId } from "@/lib/cloudinary-assets";
 import {
   normalizeStoredMediaUrl,
   PRIVATE_MEDIA_ROUTE_PREFIX,
@@ -334,6 +335,10 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const attachmentPublicId = resolveStoredPublicId(
+      body.attachmentPublicId,
+      attachmentUrl
+    );
     const attachmentType =
       body.attachmentType === "video" ||
       body.attachmentType === "link" ||
@@ -432,6 +437,7 @@ export async function POST(req: NextRequest) {
       kind: "chat",
       text: text || "Shared an attachment",
       ...(attachmentUrl ? { attachmentUrl, attachmentType } : {}),
+      ...(attachmentUrl && attachmentPublicId ? { attachmentPublicId } : {}),
       createdAt: now,
     };
 

@@ -3,6 +3,7 @@ import { requireRole } from "@/lib/firebase/admin";
 import { isCloudinaryConfigured, uploadBufferToCloudinary } from "@/lib/cloudinary";
 import {
   buildPrivateMediaPreviewPath,
+  createMediaRollbackGrant,
   createPrivateMediaUploadGrant,
   isPrivateMediaFolder,
 } from "@/lib/private-media";
@@ -129,6 +130,11 @@ export async function POST(req: NextRequest) {
           )
         : result.url;
 
+    const rollbackGrant = createMediaRollbackGrant({
+      uid: user.uid,
+      folder: result.publicId.split("/").slice(0, 2).join("/"),
+    });
+
     return attachObservabilityHeaders(
       NextResponse.json({
         ok: true,
@@ -136,6 +142,7 @@ export async function POST(req: NextRequest) {
         publicId: result.publicId,
         resourceType: result.resourceType,
         deliveryType: result.deliveryType,
+        rollbackGrant,
       }),
       startedAtMs,
       requestId

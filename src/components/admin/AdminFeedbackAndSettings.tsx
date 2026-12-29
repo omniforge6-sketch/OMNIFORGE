@@ -20,6 +20,7 @@ import { useToast } from "@/context/ToastContext";
 import { authFetch } from "@/lib/api-client";
 import { DEFAULT_FEATURE_FLAGS } from "@/lib/feature-flags";
 import { isImageMediaUrl } from "@/lib/image-resize";
+import { usePendingUploads } from "@/lib/pending-uploads";
 import type {
   ClientLogoItem,
   FeatureFlagsConfig,
@@ -43,6 +44,7 @@ export function AdminFeedbackAndSettings({
   onRefresh,
 }: AdminFeedbackAndSettingsProps) {
   const toast = useToast();
+  const { queueFiles, discardPreview, commitUploads } = usePendingUploads();
   const [fbFilter, setFbFilter] = useState<"all" | FeedbackStatus>("all");
   const [form, setForm] = useState({
     brandName: settings.brandName,
@@ -215,6 +217,7 @@ export function AdminFeedbackAndSettings({
   function isValidOptionalAssetUrl(raw: string): boolean {
     const trimmed = raw.trim();
     if (!trimmed) return true;
+    if (trimmed.startsWith("blob:")) return true;
     if (trimmed.startsWith("/")) return !trimmed.startsWith("//");
     try {
       const parsed = new URL(trimmed);
@@ -365,36 +368,69 @@ export function AdminFeedbackAndSettings({
         .map((e) => e.trim())
         .filter(Boolean);
 
-      const res = await authFetch("/api/admin/settings", {
-        method: "PATCH",
-        body: JSON.stringify({
-          brandName: form.brandName,
-          brandLogoUrl: form.brandLogoUrl,
-          heroBadge: form.heroBadge,
-          heroHeadline: form.heroHeadline,
-          heroSubheadline: form.heroSubheadline,
-          heroMediaUrl: form.heroMediaUrl,
-          heroMediaType: form.heroMediaType,
-          requireFeedbackModeration: form.requireFeedbackModeration,
-          notificationEmails,
-          clientLogos: nextLogos,
-          featureFlags: form.featureFlags,
-        }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(data.error || "Failed to save site settings.");
-      }
+      const uploadSession = await commitUploads([
+        form.brandLogoUrl,
+        form.heroMediaUrl,
+        ...nextLogos.map((l) => l.logoUrl),
+      ]);
 
-      if (shouldClearDraft) {
-        setForm((prev) => ({ ...prev, clientLogos: nextLogos }));
-        setNewLogoName("");
-        setNewLogoUrl("");
+      try {
+        const resolvedBrandLogoUrl = uploadSession.resolveUrl(form.brandLogoUrl);
+        const brandLogoPublicId = uploadSession.getPublicId(form.brandLogoUrl);
+        const resolvedHeroMediaUrl = uploadSession.resolveUrl(form.heroMediaUrl);
+        const heroMediaPublicId = uploadSession.getPublicId(form.heroMediaUrl);
+        const resolvedLogos = nextLogos.map((logo) => {
+          const resolvedUrl = uploadSession.resolveUrl(logo.logoUrl);
+          const pid = uploadSession.getPublicId(logo.logoUrl) ?? logo.logoPublicId;
+          return {
+            ...logo,
+            logoUrl: resolvedUrl,
+            ...(pid ? { logoPublicId: pid } : {}),
+          };
+        });
+
+        const res = await authFetch("/api/admin/settings", {
+          method: "PATCH",
+          body: JSON.stringify({
+            brandName: form.brandName,
+            brandLogoUrl: resolvedBrandLogoUrl,
+            ...(brandLogoPublicId !== undefined ? { brandLogoPublicId } : {}),
+            heroBadge: form.heroBadge,
+            heroHeadline: form.heroHeadline,
+            heroSubheadline: form.heroSubheadline,
+            heroMediaUrl: resolvedHeroMediaUrl,
+            ...(heroMediaPublicId !== undefined ? { heroMediaPublicId } : {}),
+            heroMediaType: form.heroMediaType,
+            requireFeedbackModeration: form.requireFeedbackModeration,
+            notificationEmails,
+            clientLogos: resolvedLogos,
+            featureFlags: form.featureFlags,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data.error || "Failed to save site settings.");
+        }
+
+        uploadSession.commitCleanup();
+        setForm((prev) => ({
+          ...prev,
+          brandLogoUrl: resolvedBrandLogoUrl,
+          heroMediaUrl: resolvedHeroMediaUrl,
+          clientLogos: resolvedLogos,
+        }));
+        if (shouldClearDraft) {
+          setNewLogoName("");
+          setNewLogoUrl("");
+        }
+        setDirty(false);
+        setSavedBanner("Site settings & client logos saved to Firestore (all existing data preserved).");
+        toast.success("Website settings saved", "Changes synced to Firestore.");
+        await onRefresh();
+      } catch (dbErr) {
+        await uploadSession.rollback();
+        throw dbErr;
       }
-      setDirty(false);
-      setSavedBanner("Site settings & client logos saved to Firestore (all existing data preserved).");
-      toast.success("Website settings saved", "Changes synced to Firestore.");
-      await onRefresh();
     } catch (err) {
       const msg =
         err instanceof Error ? err.message : "Failed to save site settings.";
@@ -647,19 +683,39 @@ export function AdminFeedbackAndSettings({
             <label htmlFor="settings-brand-logo" className="block text-xs text-gray-300 mb-1">
               Brand Logo URL
             </label>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {form.brandLogoUrl && (
+                <img
+                  src={form.brandLogoUrl}
+                  alt="Brand logo preview"
+                  className="w-8 h-8 rounded-lg object-contain border border-white/10 bg-[#06070A] shrink-0"
+                />
+              )}
               <input
                 id="settings-brand-logo"
                 type="text"
                 value={form.brandLogoUrl}
-                onChange={(e) => updateFormFields({ brandLogoUrl: e.target.value })}
+                onChange={(e) => {
+                  if (form.brandLogoUrl.startsWith("blob:")) {
+                    discardPreview(form.brandLogoUrl);
+                  }
+                  updateFormFields({ brandLogoUrl: e.target.value });
+                }}
                 className="flex-1 min-w-[140px] rounded-xl border border-white/10 bg-[#0B0C10] px-3.5 py-2 text-xs text-white"
               />
               <CloudinaryUploadButton
                 folder="logos"
                 accept="image/*"
-                label="Upload"
-                onUploaded={(res) => updateFormFields({ brandLogoUrl: res.url })}
+                label="Select Logo"
+                onQueueFiles={queueFiles}
+                onQueued={(items) => {
+                  const first = items[0];
+                  if (!first) return;
+                  if (form.brandLogoUrl.startsWith("blob:")) {
+                    discardPreview(form.brandLogoUrl);
+                  }
+                  updateFormFields({ brandLogoUrl: first.previewUrl });
+                }}
               />
             </div>
           </div>
@@ -738,14 +794,20 @@ export function AdminFeedbackAndSettings({
               </select>
               <CloudinaryUploadButton
                 folder="hero"
-                label="Upload Hero Media"
-                onUploaded={(res) =>
+                label="Select Hero Media"
+                onQueueFiles={queueFiles}
+                onQueued={(items) => {
+                  const first = items[0];
+                  if (!first) return;
+                  if (form.heroMediaUrl.startsWith("blob:")) {
+                    discardPreview(form.heroMediaUrl);
+                  }
                   updateFormFields({
-                    heroMediaUrl: res.url,
+                    heroMediaUrl: first.previewUrl,
                     heroMediaType:
-                      res.resourceType === "video" ? "video" : "image",
-                  })
-                }
+                      first.resourceType === "video" ? "video" : "image",
+                  });
+                }}
               />
             </div>
             {form.heroMediaUrl && isImageMediaUrl(form.heroMediaUrl, form.heroMediaType) && (
@@ -815,8 +877,16 @@ export function AdminFeedbackAndSettings({
             <CloudinaryUploadButton
               folder="logos"
               accept="image/*"
-              label="Upload Logo"
-              onUploaded={(res) => setNewLogoUrl(res.url)}
+              label="Select Logo"
+              onQueueFiles={queueFiles}
+              onQueued={(items) => {
+                const first = items[0];
+                if (!first) return;
+                if (newLogoUrl.startsWith("blob:")) {
+                  discardPreview(newLogoUrl);
+                }
+                setNewLogoUrl(first.previewUrl);
+              }}
             />
             <button
               type="button"

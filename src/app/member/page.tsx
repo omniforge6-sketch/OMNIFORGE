@@ -31,6 +31,7 @@ import { Button, buttonClasses } from "@/components/ui/Button";
 import { AutoResizeImage } from "@/components/AutoResizeImage";
 import { CloudinaryUploadButton } from "@/components/CloudinaryUploadButton";
 import { isImageMediaUrl } from "@/lib/image-resize";
+import { usePendingUploads } from "@/lib/pending-uploads";
 import type { ThreadSummaryItem } from "@/components/messaging/ProjectMessagingHub";
 
 const TabFallback = () => <DashboardCardsSkeleton cards={3} />;
@@ -91,6 +92,7 @@ const DELIVERABLE_STATUS_STYLE: Record<string, string> = {
 
 function MemberAreaContent() {
   const { user, firebaseUser } = useAuth();
+  const { queueFiles, discardPreview, commitUploads } = usePendingUploads();
   const [activeTab, setActiveTab] = useState("leads");
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
   const [queryLimit, setQueryLimit] = useState(15);
@@ -448,7 +450,19 @@ function MemberAreaContent() {
     setActionError("");
     setSavedBanner("");
 
+    let uploadSession: Awaited<ReturnType<typeof commitUploads>> | null = null;
     try {
+      uploadSession = await commitUploads(draft.artifacts.map((a) => a.url));
+      const resolvedArtifacts: DeliverableArtifact[] = draft.artifacts.map((art) => {
+        const url = uploadSession ? uploadSession.resolveUrl(art.url) : art.url;
+        const pid = (uploadSession ? uploadSession.getPublicId(art.url) : undefined) ?? art.publicId;
+        return {
+          ...art,
+          url,
+          ...(pid ? { publicId: pid } : {}),
+        };
+      });
+
       const res = await authFetch("/api/deliverables", {
         method: "POST",
         body: JSON.stringify({
@@ -456,7 +470,7 @@ function MemberAreaContent() {
           targetId,
           summary: draft.summary.trim(),
           liveUrl: draft.liveUrl.trim(),
-          artifactUrls: draft.artifacts,
+          artifactUrls: resolvedArtifacts,
         }),
       });
       const data = await res.json();
@@ -464,6 +478,7 @@ function MemberAreaContent() {
         throw new Error(data.error || "Failed to submit output for verification.");
       }
 
+      uploadSession.commitCleanup();
       setOutputDrafts((prev) => {
         const copy = { ...prev };
         delete copy[key];
@@ -474,6 +489,9 @@ function MemberAreaContent() {
       );
       if (rulesFallbackNotice) await loadFallbackFromApi();
     } catch (err) {
+      if (uploadSession) {
+        await uploadSession.rollback();
+      }
       setActionError(
         err instanceof Error ? err.message : "Failed to submit deliverable."
       );
@@ -494,15 +512,27 @@ function MemberAreaContent() {
     setSavingId(projectId);
     setActionError("");
     setSavedBanner("");
+    let uploadSession: Awaited<ReturnType<typeof commitUploads>> | null = null;
     try {
+      const nextPayload: Record<string, unknown> = { ...payload };
+      if (payload.noteMediaUrl) {
+        uploadSession = await commitUploads([payload.noteMediaUrl]);
+        nextPayload.noteMediaUrl = uploadSession.resolveUrl(payload.noteMediaUrl);
+        const mediaPid = uploadSession.getPublicId(payload.noteMediaUrl);
+        if (mediaPid) {
+          nextPayload.noteMediaPublicId = mediaPid;
+        }
+      }
+
       const res = await authFetch(`/api/projects/${projectId}`, {
         method: "PATCH",
-        body: JSON.stringify(payload),
+        body: JSON.stringify(nextPayload),
       });
       const data = await res.json();
       if (!res.ok) {
         throw new Error(data.error || "Failed to update project.");
       }
+      uploadSession?.commitCleanup();
       if (payload.newProgressNote) {
         setNoteDrafts((prev) => ({ ...prev, [projectId]: "" }));
         setNoteMedia((prev) => {
@@ -518,6 +548,9 @@ function MemberAreaContent() {
       );
       if (rulesFallbackNotice) await loadFallbackFromApi();
     } catch (err) {
+      if (uploadSession) {
+        await uploadSession.rollback();
+      }
       setActionError(
         err instanceof Error ? err.message : "Failed to save project update."
       );
@@ -680,21 +713,22 @@ function MemberAreaContent() {
           <CloudinaryUploadButton
             folder="deliverables"
             accept="image/*,video/*,.pdf,.zip,.txt"
-            label="Attach File / Video"
-            onUploaded={(res) =>
+            multiple
+            label="Select File / Video"
+            onQueueFiles={queueFiles}
+            onQueued={(items) =>
               updateOutputDraft(key, (prevDraft) => ({
                 artifacts: [
                   ...prevDraft.artifacts,
-                  {
-                    url: res.url,
-                    label: res.fileName || "Deliverable Asset",
-                    type:
-                      res.resourceType === "video"
-                        ? "video"
-                        : res.resourceType === "raw"
-                          ? "file"
-                          : "image",
-                  },
+                  ...items.map((item) => ({
+                    url: item.previewUrl,
+                    label: item.fileName || "Deliverable Asset",
+                    type: (item.resourceType === "video"
+                      ? "video"
+                      : item.resourceType === "raw"
+                        ? "file"
+                        : "image") as "video" | "file" | "image",
+                  })),
                 ],
               }))
             }
@@ -723,11 +757,12 @@ function MemberAreaContent() {
                 <button
                   type="button"
                   aria-label="Remove attachment"
-                  onClick={() =>
+                  onClick={() => {
+                    discardPreview(art.url);
                     updateOutputDraft(key, (prevDraft) => ({
                       artifacts: prevDraft.artifacts.filter((_, idx) => idx !== i),
-                    }))
-                  }
+                    }));
+                  }}
                   className="text-gray-300 hover:text-white cursor-pointer"
                 >
                   <X className="w-3 h-3" />
@@ -1090,34 +1125,44 @@ function MemberAreaContent() {
                             <div className="flex items-center gap-3">
                               <CloudinaryUploadButton
                                 folder="updates"
-                                label="Attach WIP Photo/Video"
-                                onUploaded={(res) =>
-                                  setNoteMedia((prev) => ({
-                                    ...prev,
-                                    [proj.id]: {
-                                      url: res.url,
-                                      type:
-                                        res.resourceType === "video"
-                                          ? "video"
-                                          : "image",
-                                    },
-                                  }))
-                                }
+                                label="Select WIP Photo/Video"
+                                onQueueFiles={queueFiles}
+                                onQueued={(items) => {
+                                  const first = items[0];
+                                  if (!first) return;
+                                  setNoteMedia((prev) => {
+                                    const old = prev[proj.id];
+                                    if (old?.url?.startsWith("blob:")) {
+                                      discardPreview(old.url);
+                                    }
+                                    return {
+                                      ...prev,
+                                      [proj.id]: {
+                                        url: first.previewUrl,
+                                        type:
+                                          first.resourceType === "video"
+                                            ? "video"
+                                            : "image",
+                                      },
+                                    };
+                                  });
+                                }}
                               />
                               {uploaded && (
                                 <span className="inline-flex items-center gap-1.5 text-xs text-emerald-300">
                                   <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
-                                  Media attached
+                                  Staged locally (uploads on Post)
                                   <button
                                     type="button"
                                     aria-label="Remove attached media"
-                                    onClick={() =>
+                                    onClick={() => {
+                                      discardPreview(uploaded.url);
                                       setNoteMedia((prev) => {
                                         const copy = { ...prev };
                                         delete copy[proj.id];
                                         return copy;
-                                      })
-                                    }
+                                      });
+                                    }}
                                     className="text-gray-400 hover:text-white cursor-pointer"
                                   >
                                     <X className="w-3.5 h-3.5" aria-hidden="true" />

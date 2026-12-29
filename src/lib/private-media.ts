@@ -80,6 +80,42 @@ export function verifyPrivateMediaUploadGrant(params: {
   return timingSafeTokenEqual(params.gs, expected);
 }
 
+export function createMediaRollbackGrant(params: {
+  uid: string;
+  folder: string;
+  ttlMs?: number;
+}): { gu: string; ge: number; gs: string } {
+  const exp = Date.now() + (params.ttlMs ?? 60 * 60_000);
+  const sig = crypto
+    .createHmac("sha256", getPrivateGrantKey())
+    .update(`rollback:${params.uid}:${params.folder}:${exp}`)
+    .digest("base64url");
+  return { gu: params.uid, ge: exp, gs: sig };
+}
+
+export function verifyMediaRollbackGrant(params: {
+  uid: string;
+  publicId: string;
+  gu: string;
+  ge: number;
+  gs: string;
+}): boolean {
+  if (!params.uid || !params.gu || !params.gs || !Number.isFinite(params.ge)) {
+    return false;
+  }
+  if (params.gu !== params.uid || params.ge <= Date.now()) {
+    return false;
+  }
+  const folder = params.publicId.split("/").slice(0, 2).join("/");
+  if (!folder) return false;
+
+  const expected = crypto
+    .createHmac("sha256", getPrivateGrantKey())
+    .update(`rollback:${params.gu}:${folder}:${params.ge}`)
+    .digest("base64url");
+  return timingSafeTokenEqual(params.gs, expected);
+}
+
 export function buildCanonicalPrivateMediaPath(
   publicId: string,
   resourceType: PrivateMediaResourceType

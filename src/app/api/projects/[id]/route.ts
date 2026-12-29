@@ -5,6 +5,7 @@ import {
   notifyAdminsOfMemberSubmission,
   resolveAdminNotificationsForItem,
 } from "@/lib/admin-notifications";
+import { resolveStoredPublicId } from "@/lib/cloudinary-assets";
 import { invalidateShowcaseCache } from "@/lib/firestore-data";
 import {
   attachObservabilityHeaders,
@@ -45,6 +46,8 @@ function buildProgressNoteEntry(
       return { error: "Milestone attachment URL must be a valid http(s) URL." };
     }
     entry.mediaUrl = safeUrl;
+    const mediaPid = resolveStoredPublicId(body.noteMediaPublicId, safeUrl);
+    if (mediaPid) entry.mediaPublicId = mediaPid;
     entry.mediaType = body.noteMediaType === "video" ? "video" : "image";
   }
   return { entry };
@@ -210,7 +213,7 @@ export async function PATCH(
                   url: safeUrl,
                   type: m.type === "video" ? "video" : "image",
                 };
-                const pubId = clampString(m.publicId, 160);
+                const pubId = resolveStoredPublicId(m.publicId, safeUrl);
                 if (pubId) item.publicId = pubId;
                 const cap = clampString(m.caption, 200);
                 if (cap) item.caption = cap;
@@ -381,7 +384,7 @@ export async function PATCH(
             url: safeUrl,
             type: m.type === "video" ? "video" : "image",
           };
-          const pubId = clampString(m.publicId, 160);
+          const pubId = resolveStoredPublicId(m.publicId, safeUrl);
           if (pubId) item.publicId = pubId;
           const cap = clampString(m.caption, 200);
           if (cap) item.caption = cap;

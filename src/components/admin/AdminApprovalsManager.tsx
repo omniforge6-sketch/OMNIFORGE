@@ -20,6 +20,8 @@ import { CloudinaryUploadButton } from "@/components/CloudinaryUploadButton";
 import { authFetch } from "@/lib/api-client";
 import { getCatalogApprovalState, isApprovedPublishedItem } from "@/lib/catalog-approval";
 import { isImageMediaUrl } from "@/lib/image-resize";
+import { usePendingUploads } from "@/lib/pending-uploads";
+import { collectServiceImages } from "@/lib/validation-core";
 import type {
   AdminNotificationItem,
   CatalogApprovalStatus,
@@ -82,6 +84,7 @@ export function AdminApprovalsManager({
   const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({});
   const [editingKey, setEditingKey] = useState<string | null>(null);
   const [notifyClientsOnApprove, setNotifyClientsOnApprove] = useState(false);
+  const { queueFiles, discardPreview, clearAll, commitUploads } = usePendingUploads();
 
   // Unified inline edit draft for Service, Product, or Project
   const [editDraft, setEditDraft] = useState<{
@@ -100,6 +103,7 @@ export function AdminApprovalsManager({
     liveUrl: string;
     mediaUrl: string;
     mediaType: "image" | "video";
+    images: string[];
     model3dUrl: string;
     order: number;
     status: ProjectStatus;
@@ -131,6 +135,7 @@ export function AdminApprovalsManager({
         metaChips: [
           s.startingPrice || "Custom Quote",
           s.turnaround || "2–4 weeks",
+          `${collectServiceImages(s).length} photos`,
           `${s.deliverables?.length || 0} deliverables`,
         ],
         rawService: s,
@@ -214,6 +219,7 @@ export function AdminApprovalsManager({
 
   function openEditor(item: UnifiedSubmission) {
     const key = `${item.entryType}:${item.id}`;
+    clearAll();
     if (editingKey === key) {
       setEditingKey(null);
       setEditDraft(null);
@@ -242,6 +248,7 @@ export function AdminApprovalsManager({
         liveUrl: "",
         mediaUrl: s.mediaUrl || "",
         mediaType: s.mediaType === "video" ? "video" : "image",
+        images: collectServiceImages(s),
         model3dUrl: "",
         order: s.order ?? 1,
         status: "completed",
@@ -264,6 +271,7 @@ export function AdminApprovalsManager({
         liveUrl: "",
         mediaUrl: p.images?.[0] || "",
         mediaType: "image",
+        images: p.images || [],
         model3dUrl: p.model3dUrl || "",
         order: p.order ?? 1,
         status: "completed",
@@ -286,6 +294,7 @@ export function AdminApprovalsManager({
         liveUrl: pr.liveUrl || "",
         mediaUrl: pr.media?.[0]?.url || "",
         mediaType: pr.media?.[0]?.type === "video" ? "video" : "image",
+        images: [],
         model3dUrl: "",
         order: 1,
         status: pr.status || "completed",
@@ -359,107 +368,137 @@ export function AdminApprovalsManager({
       }
 
       const reviewNote = noteDrafts[key];
-      let payload: Record<string, unknown> = {};
+      const uploadSession = await commitUploads([
+        editDraft.mediaUrl.trim(),
+        ...editDraft.images,
+      ]);
 
-      if (editDraft.entryType === "service") {
-        payload = {
-          title,
-          category,
-          tagline: summary,
-          description: editDraft.description.trim() || summary,
-          startingPrice: editDraft.price.trim(),
-          turnaround: editDraft.turnaround.trim(),
-          deliverables: editDraft.linesText
-            .split("\n")
-            .map((l) => l.trim())
-            .filter(Boolean),
-          mediaUrl: editDraft.mediaUrl.trim(),
-          mediaType: editDraft.mediaType,
-          order: editDraft.order,
-          ...(publishAndApprove
-            ? {
-                approvalAction: "approve",
-                notifyClients: notifyClientsOnApprove,
-              }
-            : { published: false }),
-          ...(reviewNote !== undefined ? { reviewNote } : {}),
-        };
-      } else if (editDraft.entryType === "product") {
-        const existingImages =
-          items.find((i) => i.entryType === "product" && i.id === editDraft.id)
-            ?.rawProduct?.images || [];
-        const updatedImages = editDraft.mediaUrl.trim()
-          ? Array.from(new Set([editDraft.mediaUrl.trim(), ...existingImages]))
-          : existingImages;
+      try {
+        const resolvedMediaUrl = uploadSession.resolveUrl(editDraft.mediaUrl.trim());
+        const resolvedImages = Array.from(
+          new Set(editDraft.images.map((u) => uploadSession.resolveUrl(u)).filter(Boolean))
+        ).slice(0, 15);
+        const imagePublicIds = editDraft.images
+          .map((orig) => uploadSession.getPublicId(orig))
+          .filter((p): p is string => Boolean(p));
 
-        payload = {
-          name: title,
-          category,
-          tagline: summary,
-          description: editDraft.description.trim() || summary,
-          price: editDraft.price.trim(),
-          sku: editDraft.sku.trim(),
-          availability: editDraft.availability,
-          specs: editDraft.linesText
-            .split("\n")
-            .map((l) => l.trim())
-            .filter(Boolean),
-          images: updatedImages,
-          model3dUrl: editDraft.model3dUrl.trim(),
-          order: editDraft.order,
-          ...(publishAndApprove
-            ? { approvalAction: "approve" }
-            : { published: false }),
-          ...(reviewNote !== undefined ? { reviewNote } : {}),
-        };
-      } else {
-        const existingMedia =
-          items.find((i) => i.entryType === "project" && i.id === editDraft.id)
-            ?.rawProject?.media || [];
-        const updatedMedia = editDraft.mediaUrl.trim()
-          ? [
-              { url: editDraft.mediaUrl.trim(), type: editDraft.mediaType },
-              ...existingMedia.filter((m) => m.url !== editDraft.mediaUrl.trim()),
-            ]
-          : existingMedia;
+        let payload: Record<string, unknown> = {};
 
-        payload = {
-          title,
-          category,
-          summary,
-          description: editDraft.description.trim() || summary,
-          tags: editDraft.tagsText
-            .split(",")
-            .map((t) => t.trim())
-            .filter(Boolean),
-          liveUrl: editDraft.liveUrl.trim(),
-          media: updatedMedia,
-          status: editDraft.status,
-          ...(publishAndApprove
-            ? { approvalAction: "approve" }
-            : { published: false }),
-          ...(reviewNote !== undefined ? { reviewNote } : {}),
-        };
-      }
+        if (editDraft.entryType === "service") {
+          const mergedMediaUrl = resolvedMediaUrl || resolvedImages[0] || "";
+          const mediaPid = uploadSession.getPublicId(editDraft.mediaUrl.trim() || editDraft.images[0] || "");
+          payload = {
+            title,
+            category,
+            tagline: summary,
+            description: editDraft.description.trim() || summary,
+            startingPrice: editDraft.price.trim(),
+            turnaround: editDraft.turnaround.trim(),
+            deliverables: editDraft.linesText
+              .split("\n")
+              .map((l) => l.trim())
+              .filter(Boolean),
+            mediaUrl: mergedMediaUrl,
+            ...(mediaPid ? { mediaPublicId: mediaPid } : {}),
+            mediaType: editDraft.mediaUrl.trim() ? editDraft.mediaType : "image",
+            images: resolvedImages,
+            ...(imagePublicIds.length > 0 ? { imagePublicIds } : {}),
+            order: editDraft.order,
+            ...(publishAndApprove
+              ? {
+                  approvalAction: "approve",
+                  notifyClients: notifyClientsOnApprove,
+                }
+              : { published: false }),
+            ...(reviewNote !== undefined ? { reviewNote } : {}),
+          };
+        } else if (editDraft.entryType === "product") {
+          const updatedImages =
+            resolvedImages.length > 0
+              ? resolvedImages
+              : resolvedMediaUrl
+                ? [resolvedMediaUrl]
+                : [];
 
-      const res = await authFetch(
-        getEndpoint(editDraft.entryType, editDraft.id),
-        {
-          method: "PATCH",
-          body: JSON.stringify(payload),
+          payload = {
+            name: title,
+            category,
+            tagline: summary,
+            description: editDraft.description.trim() || summary,
+            price: editDraft.price.trim(),
+            sku: editDraft.sku.trim(),
+            availability: editDraft.availability,
+            specs: editDraft.linesText
+              .split("\n")
+              .map((l) => l.trim())
+              .filter(Boolean),
+            images: updatedImages,
+            ...(imagePublicIds.length > 0 ? { imagePublicIds } : {}),
+            model3dUrl: editDraft.model3dUrl.trim(),
+            order: editDraft.order,
+            ...(publishAndApprove
+              ? { approvalAction: "approve" }
+              : { published: false }),
+            ...(reviewNote !== undefined ? { reviewNote } : {}),
+          };
+        } else {
+          const existingMedia =
+            items.find((i) => i.entryType === "project" && i.id === editDraft.id)
+              ?.rawProject?.media || [];
+          const newMediaPid = uploadSession.getPublicId(editDraft.mediaUrl.trim());
+          const updatedMedia = resolvedMediaUrl
+            ? [
+                {
+                  url: resolvedMediaUrl,
+                  ...(newMediaPid ? { publicId: newMediaPid } : {}),
+                  type: editDraft.mediaType,
+                },
+                ...existingMedia.filter((m) => m.url !== resolvedMediaUrl),
+              ]
+            : existingMedia;
+
+          payload = {
+            title,
+            category,
+            summary,
+            description: editDraft.description.trim() || summary,
+            tags: editDraft.tagsText
+              .split(",")
+              .map((t) => t.trim())
+              .filter(Boolean),
+            liveUrl: editDraft.liveUrl.trim(),
+            media: updatedMedia,
+            status: editDraft.status,
+            ...(publishAndApprove
+              ? { approvalAction: "approve" }
+              : { published: false }),
+            ...(reviewNote !== undefined ? { reviewNote } : {}),
+          };
         }
-      );
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || "Failed to save edits.");
 
-      setBanner(
-        publishAndApprove
-          ? `Edited "${title}" and approved live on website!`
-          : `Saved draft edits for "${title}" (still pending until you approve).`
-      );
-      setEditingKey(null);
-      setEditDraft(null);
-      await onRefresh();
+        const res = await authFetch(
+          getEndpoint(editDraft.entryType, editDraft.id),
+          {
+            method: "PATCH",
+            body: JSON.stringify(payload),
+          }
+        );
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || "Failed to save edits.");
+
+        uploadSession.commitCleanup();
+        setBanner(
+          publishAndApprove
+            ? `Edited "${title}" and approved live on website!`
+            : `Saved draft edits for "${title}" (still pending until you approve).`
+        );
+        setEditingKey(null);
+        setEditDraft(null);
+        await onRefresh();
+      } catch (dbErr) {
+        await uploadSession.rollback();
+        throw dbErr;
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to save edits.");
     } finally {
@@ -697,10 +736,17 @@ export function AdminApprovalsManager({
                   </div>
                   {(() => {
                     const previewItems =
-                      item.entryType === "service" &&
-                      item.rawService?.mediaUrl &&
-                      isImageMediaUrl(item.rawService.mediaUrl, item.rawService.mediaType)
-                        ? [{ url: item.rawService.mediaUrl, title: item.title, caption: item.summary }]
+                      item.entryType === "service" && item.rawService
+                        ? collectServiceImages(item.rawService)
+                            .filter((u) => isImageMediaUrl(u, "image"))
+                            .map((url, idx, arr) => ({
+                              url,
+                              title: item.title,
+                              caption:
+                                arr.length > 1
+                                  ? `Photo ${idx + 1} · ${item.category}`
+                                  : item.summary,
+                            }))
                         : item.entryType === "product" && item.rawProduct?.images?.length
                           ? item.rawProduct.images
                               .filter((u) => isImageMediaUrl(u, "image"))
@@ -999,39 +1045,120 @@ export function AdminApprovalsManager({
                       </div>
                     )}
 
-                    {/* Primary Media Replacement / Addition */}
-                    <div className="flex flex-wrap items-center gap-2">
-                      <input
-                        type="text"
-                        value={editDraft.mediaUrl}
-                        onChange={(e) =>
-                          setEditDraft({ ...editDraft, mediaUrl: e.target.value })
-                        }
-                        placeholder="Primary media image/video URL..."
-                        className="flex-1 min-w-[180px] rounded-xl border border-[#23252A] bg-[#0F1014] px-3 py-2 text-xs text-white"
-                      />
-                      <CloudinaryUploadButton
-                        folder={
-                          editDraft.entryType === "service"
-                            ? "services"
-                            : editDraft.entryType === "product"
-                              ? "products"
-                              : "projects"
-                        }
-                        label="Upload Media"
-                        onUploaded={(res) =>
-                          setEditDraft((prev) =>
-                            prev
-                              ? {
-                                  ...prev,
-                                  mediaUrl: res.url,
-                                  mediaType:
-                                    res.resourceType === "video" ? "video" : "image",
+                    {/* Primary Media + Multi-Photo Gallery Editor */}
+                    <div className="space-y-3">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <input
+                          type="text"
+                          value={editDraft.mediaUrl}
+                          onChange={(e) =>
+                            setEditDraft({ ...editDraft, mediaUrl: e.target.value })
+                          }
+                          placeholder="Primary media image/video URL..."
+                          className="flex-1 min-w-[180px] rounded-xl border border-[#23252A] bg-[#0F1014] px-3 py-2 text-xs text-white"
+                        />
+                        <CloudinaryUploadButton
+                          folder={
+                            editDraft.entryType === "service"
+                              ? "services"
+                              : editDraft.entryType === "product"
+                                ? "products"
+                                : "projects"
+                          }
+                          multiple={editDraft.entryType !== "project"}
+                          accept={editDraft.entryType === "product" ? "image/*" : "image/*,video/*"}
+                          label={
+                            editDraft.entryType === "project"
+                              ? "Select Media"
+                              : "Select Photo(s)"
+                          }
+                          onQueueFiles={queueFiles}
+                          onQueued={(items) =>
+                            setEditDraft((prev) => {
+                              if (!prev || items.length === 0) return prev;
+                              if (prev.entryType === "project") {
+                                const first = items[0];
+                                if (prev.mediaUrl.startsWith("blob:")) {
+                                  discardPreview(prev.mediaUrl);
                                 }
-                              : null
-                          )
-                        }
-                      />
+                                return {
+                                  ...prev,
+                                  mediaUrl: first.previewUrl,
+                                  mediaType:
+                                    first.resourceType === "video" ? "video" : "image",
+                                };
+                              }
+                              const imageUrls = items
+                                .filter((it) => it.resourceType !== "video")
+                                .map((it) => it.previewUrl)
+                                .filter((u) => !prev.images.includes(u));
+                              const firstItem = items[0];
+                              const nextImages = [...prev.images, ...imageUrls].slice(0, 15);
+                              return {
+                                ...prev,
+                                mediaUrl:
+                                  !prev.mediaUrl || firstItem.resourceType === "video"
+                                    ? firstItem.previewUrl
+                                    : prev.mediaUrl,
+                                mediaType:
+                                  firstItem.resourceType === "video"
+                                    ? "video"
+                                    : prev.mediaUrl
+                                      ? prev.mediaType
+                                      : "image",
+                                images: nextImages,
+                              };
+                            })
+                          }
+                        />
+                      </div>
+
+                      {editDraft.entryType !== "project" && editDraft.images.length > 0 && (
+                        <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+                          {editDraft.images.map((imgUrl, idx) => (
+                            <div
+                              key={`${imgUrl}-${idx}`}
+                              className="relative rounded-lg border border-white/10 overflow-hidden aspect-square bg-[#06070A]"
+                            >
+                              <AutoResizeImage
+                                src={imgUrl}
+                                alt={`${editDraft.title || "Item"} ${idx + 1}`}
+                                gallery={editDraft.images.map((u, i) => ({
+                                  url: u,
+                                  title: editDraft.title,
+                                  caption: `Photo ${i + 1}`,
+                                }))}
+                                galleryIndex={idx}
+                                fitMode="contain"
+                                containerClassName="w-full h-full"
+                                expandButtonPosition="bottom-right"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  discardPreview(imgUrl);
+                                  setEditDraft((prev) =>
+                                    prev
+                                      ? {
+                                          ...prev,
+                                          images: prev.images.filter((_, i) => i !== idx),
+                                          mediaUrl:
+                                            prev.mediaUrl === imgUrl
+                                              ? prev.images.filter((_, i) => i !== idx)[0] || ""
+                                              : prev.mediaUrl,
+                                        }
+                                      : null
+                                  );
+                                }}
+                                aria-label={`Remove photo ${idx + 1}`}
+                                className="absolute top-1 right-1 z-20 p-0.5 rounded bg-black/75 text-rose-300 hover:text-white cursor-pointer"
+                              >
+                                <X className="w-3 h-3" />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
 
                     {editDraft.entryType === "service" && (

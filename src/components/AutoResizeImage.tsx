@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ImageOff, Maximize2, RefreshCw } from "lucide-react";
 import { useImageLightbox } from "@/context/ImageLightboxContext";
 import {
@@ -54,6 +54,10 @@ export function AutoResizeImage({
   const { openImage, openGallery } = useImageLightbox();
   const [failed, setFailed] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
 
   const optimizedSrc = getAutoResizedImageUrl(src, maxWidthTransform);
   const optimizedSrcSet = getAutoResizedSrcSet(src);

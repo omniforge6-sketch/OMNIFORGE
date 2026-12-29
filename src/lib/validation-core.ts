@@ -122,6 +122,55 @@ export function sanitizeHttpUrl(
   }
 }
 
+export function sanitizeImageUrlList(
+  rawList: unknown,
+  options: { allowRelative?: boolean; maxItems?: number } = {}
+): string[] {
+  if (!Array.isArray(rawList)) return [];
+  const maxItems = Math.max(1, options.maxItems ?? 15);
+  const seen = new Set<string>();
+  const clean: string[] = [];
+
+  for (const item of rawList) {
+    if (clean.length >= maxItems) break;
+    const normalized = sanitizeHttpUrl(String(item || ""), {
+      allowRelative: options.allowRelative,
+    });
+    if (normalized && !seen.has(normalized)) {
+      seen.add(normalized);
+      clean.push(normalized);
+    }
+  }
+  return clean;
+}
+
+export function collectServiceImages(service: {
+  mediaUrl?: string;
+  mediaType?: "image" | "video";
+  images?: string[];
+}): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+
+  if (service.mediaType !== "video" && service.mediaUrl?.trim()) {
+    const primary = service.mediaUrl.trim();
+    seen.add(primary);
+    result.push(primary);
+  }
+
+  if (Array.isArray(service.images)) {
+    for (const raw of service.images) {
+      const trimmed = String(raw || "").trim();
+      if (trimmed && !seen.has(trimmed)) {
+        seen.add(trimmed);
+        result.push(trimmed);
+      }
+    }
+  }
+
+  return result;
+}
+
 export function clampString(raw: unknown, maxLength: number): string {
   return String(raw || "").trim().slice(0, maxLength);
 }

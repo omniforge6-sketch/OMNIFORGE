@@ -96,6 +96,7 @@ const nextConfig: NextConfig = {
       { source: "/api/deliverables/:path*", headers: privateNoStore },
       { source: "/api/messages/:path*", headers: privateNoStore },
       { source: "/api/cloudinary/:path*", headers: privateNoStore },
+      { source: "/api/cron/:path*", headers: privateNoStore },
       { source: "/api/upload/:path*", headers: privateNoStore },
       { source: "/api/setup/:path*", headers: privateNoStore },
       { source: "/api/public/chat", headers: privateNoStore },

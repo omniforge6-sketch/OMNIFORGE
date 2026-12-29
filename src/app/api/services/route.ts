@@ -11,6 +11,10 @@ import {
   isApprovedPublishedItem,
   notifyAdminsOfMemberSubmission,
 } from "@/lib/admin-notifications";
+import {
+  buildPublicIdListForUrls,
+  resolveStoredPublicId,
+} from "@/lib/cloudinary-assets";
 import { triggerOptionalServiceLaunchNotification } from "@/lib/broadcast-service";
 import { resolveFeatureFlags } from "@/lib/feature-flags";
 import { getSiteSettings, invalidateShowcaseCache } from "@/lib/firestore-data";
@@ -26,6 +30,7 @@ import {
   parseJsonObject,
   parseStrictOrder,
   sanitizeHttpUrl,
+  sanitizeImageUrlList,
 } from "@/lib/validation";
 import type { BentoSpan, ServiceItem } from "@/types/domain";
 
@@ -99,6 +104,7 @@ export async function GET(req: NextRequest) {
         "turnaround",
         "mediaUrl",
         "mediaType",
+        "images",
         "order",
         "published",
         "approvalStatus"
@@ -148,6 +154,7 @@ export async function GET(req: NextRequest) {
           ...(raw as Omit<ServiceItem, "id">),
           id: d.id,
           deliverables: Array.isArray(raw.deliverables) ? raw.deliverables : [],
+          images: Array.isArray(raw.images) ? raw.images : [],
         };
       })
       .filter((svc) =>
@@ -232,11 +239,15 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const images = sanitizeImageUrlList(body.images, {
+      allowRelative: true,
+      maxItems: 15,
+    });
     const rawMediaUrl = String(body.mediaUrl || "").trim();
-    const mediaUrl = rawMediaUrl
+    const explicitMediaUrl = rawMediaUrl
       ? sanitizeHttpUrl(rawMediaUrl, { allowRelative: true })
       : "";
-    if (rawMediaUrl && !mediaUrl) {
+    if (rawMediaUrl && !explicitMediaUrl) {
       return attachObservabilityHeaders(
         NextResponse.json(
           { error: "Media URL must be a valid http(s) URL." },
@@ -246,6 +257,19 @@ export async function POST(req: NextRequest) {
         reqId
       );
     }
+    const mediaUrl = explicitMediaUrl || images[0] || "";
+    const mediaType =
+      explicitMediaUrl && body.mediaType === "video" ? "video" : "image";
+    const mediaPublicId = resolveStoredPublicId(body.mediaPublicId, mediaUrl);
+    const explicitImgPids = Array.isArray(body.imagePublicIds)
+      ? body.imagePublicIds
+          .slice(0, 15)
+          .map((p: unknown) => clampString(p, 240))
+          .filter(Boolean)
+      : [];
+    const imagePublicIds = Array.from(
+      new Set([...explicitImgPids, ...buildPublicIdListForUrls(images)])
+    ).slice(0, 15);
 
     const bentoSpan: BentoSpan =
       body.bentoSpan === "wide" || body.bentoSpan === "tall"
@@ -277,7 +301,10 @@ export async function POST(req: NextRequest) {
       startingPrice: clampString(body.startingPrice || "Custom Quote", 80),
       turnaround: clampString(body.turnaround || "2–4 weeks", 80),
       mediaUrl,
-      mediaType: body.mediaType === "video" ? "video" : "image",
+      ...(mediaPublicId ? { mediaPublicId } : {}),
+      mediaType,
+      images,
+      ...(imagePublicIds.length > 0 ? { imagePublicIds } : {}),
       order: parseStrictOrder(body.order, 10),
       published,
       approvalStatus: isMemberSubmission

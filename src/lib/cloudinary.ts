@@ -1,5 +1,9 @@
 import { v2 as cloudinary } from "cloudinary";
 import {
+  isWithinAssetPrefix,
+  type CloudinaryInventoryItem,
+} from "@/lib/cloudinary-assets";
+import {
   isPrivateMediaFolder,
   type PrivateMediaResourceType,
 } from "@/lib/private-media";
@@ -31,6 +35,10 @@ function getCloudinaryCredentials() {
   }
 
   return { cloudName, apiKey, apiSecret, defaultFolder };
+}
+
+export function getCloudinaryRootFolder(): string {
+  return getCloudinaryCredentials().defaultFolder || "omniforge";
 }
 
 export function isCloudinaryConfigured(): boolean {
@@ -183,4 +191,120 @@ export function createSignedPrivateDeliveryUrl(
     sign_url: true,
     secure: true,
   });
+}
+
+export async function getCloudinaryResourceInfo(params: {
+  publicId: string;
+  resourceType?: "image" | "video" | "raw";
+  deliveryType?: "upload" | "authenticated";
+}): Promise<{ publicId: string; createdAt?: string } | null> {
+  if (!isCloudinaryConfigured()) return null;
+  configureCloudinary();
+  const resourceType = params.resourceType || "image";
+  const deliveryType = params.deliveryType || "upload";
+
+  try {
+    const res = await cloudinary.api.resource(params.publicId, {
+      resource_type: resourceType,
+      type: deliveryType,
+    });
+    if (!res?.public_id) return null;
+    return {
+      publicId: String(res.public_id),
+      createdAt: res.created_at ? String(res.created_at) : undefined,
+    };
+  } catch (err) {
+    const status = (err as { http_code?: number; error?: { http_code?: number } })?.http_code ??
+      (err as { error?: { http_code?: number } })?.error?.http_code;
+    if (status === 404) return null;
+    throw err;
+  }
+}
+
+export async function listCloudinaryResourcesPage(params: {
+  prefix: string;
+  resourceType: "image" | "video" | "raw";
+  deliveryType: "upload" | "authenticated";
+  nextCursor?: string;
+  maxResults?: number;
+}): Promise<{ resources: CloudinaryInventoryItem[]; nextCursor?: string }> {
+  if (!isCloudinaryConfigured()) {
+    throw new Error("Cloudinary credentials are not configured.");
+  }
+  configureCloudinary();
+
+  const res = await cloudinary.api.resources({
+    resource_type: params.resourceType,
+    type: params.deliveryType,
+    prefix: params.prefix,
+    max_results: Math.min(500, Math.max(1, params.maxResults ?? 500)),
+    ...(params.nextCursor ? { next_cursor: params.nextCursor } : {}),
+  });
+
+  const rawList = Array.isArray(res?.resources) ? res.resources : [];
+  const resources: CloudinaryInventoryItem[] = rawList
+    .filter((entry: unknown) => Boolean(entry && typeof entry === "object"))
+    .map((entry: Record<string, unknown>) => ({
+      publicId: String(entry.public_id || ""),
+      resourceType: params.resourceType,
+      deliveryType: params.deliveryType,
+      createdAt: entry.created_at ? String(entry.created_at) : undefined,
+      bytes: typeof entry.bytes === "number" ? entry.bytes : undefined,
+    }))
+    .filter((item: CloudinaryInventoryItem) => Boolean(item.publicId));
+
+  return {
+    resources,
+    nextCursor: res?.next_cursor ? String(res.next_cursor) : undefined,
+  };
+}
+
+export async function deleteCloudinaryResourcesBatch(params: {
+  publicIds: string[];
+  resourceType?: "image" | "video" | "raw";
+  deliveryType?: "upload" | "authenticated";
+}): Promise<{ deletedCount: number; errors: string[] }> {
+  if (!isCloudinaryConfigured()) {
+    throw new Error("Cloudinary credentials are not configured.");
+  }
+  configureCloudinary();
+  const rootFolder = getCloudinaryRootFolder();
+  const resourceType = params.resourceType || "image";
+  const deliveryType = params.deliveryType || "upload";
+
+  const scoped = Array.from(
+    new Set(
+      params.publicIds
+        .map((id) => id.trim())
+        .filter((id) => isWithinAssetPrefix(id, rootFolder))
+    )
+  );
+
+  let deletedCount = 0;
+  const errors: string[] = [];
+
+  for (let i = 0; i < scoped.length; i += 100) {
+    const chunk = scoped.slice(i, i + 100);
+    try {
+      const res = await cloudinary.api.delete_resources(chunk, {
+        resource_type: resourceType,
+        type: deliveryType,
+      });
+      const deletedMap = (res?.deleted || {}) as Record<string, string>;
+      for (const id of chunk) {
+        const outcome = deletedMap[id];
+        if (outcome === "deleted") {
+          deletedCount += 1;
+        }
+      }
+    } catch (err) {
+      errors.push(
+        err instanceof Error
+          ? err.message
+          : `Batch delete failed for ${resourceType}/${deliveryType}`
+      );
+    }
+  }
+
+  return { deletedCount, errors };
 }

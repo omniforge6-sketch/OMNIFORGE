@@ -429,4 +429,39 @@ describe("Production API security, health, and boundary integration tests", () =
     assert.equal(infoJson.reply.includes("AQ.Ab8"), false);
     assert.equal(infoJson.reply.includes("GEMINI_API_KEY"), false);
   });
+
+  it("Enforces auth and CSRF boundaries on rollback and daily orphan cleanup cron routes", async () => {
+    const unauthRollback = await fetchRoute("/api/cloudinary/rollback", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ assets: [] }),
+    });
+    assert.equal(unauthRollback.status, 401);
+
+    const crossOriginRollback = await fetchRoute("/api/cloudinary/rollback", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: "https://attacker.example",
+      },
+      body: JSON.stringify({ assets: [] }),
+    });
+    assert.equal(crossOriginRollback.status, 403);
+
+    const cronGetNoAuth = await fetchRoute("/api/cron/cloudinary-cleanup");
+    assert.ok(cronGetNoAuth.status === 401 || cronGetNoAuth.status === 503);
+    assert.ok(cronGetNoAuth.headers.get("cache-control")?.includes("no-store"));
+
+    const cronGetBadBearer = await fetchRoute("/api/cron/cloudinary-cleanup", {
+      headers: { Authorization: "Bearer invalid-cron-secret-value" },
+    });
+    assert.ok(cronGetBadBearer.status === 401 || cronGetBadBearer.status === 503);
+
+    const cronPostUnauth = await fetchRoute("/api/cron/cloudinary-cleanup", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ dryRun: true }),
+    });
+    assert.equal(cronPostUnauth.status, 401);
+  });
 });

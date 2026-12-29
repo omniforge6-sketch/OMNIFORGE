@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Globe, Sparkles } from "lucide-react";
 import type { SocialPlatform } from "@/types/domain";
 
@@ -33,6 +33,10 @@ export function SocialIcon({
   className?: string;
 }) {
   const [imgError, setImgError] = useState(false);
+
+  useEffect(() => {
+    setImgError(false);
+  }, [customIconUrl]);
 
   if (customIconUrl && customIconUrl.trim() && !imgError) {
     return (

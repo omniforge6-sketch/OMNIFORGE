@@ -1,10 +1,22 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowUpRight, CheckCircle2, Clock, DollarSign, Layers, Sparkles } from "lucide-react";
+import {
+  ArrowUpRight,
+  CheckCircle2,
+  Clock,
+  DollarSign,
+  Film,
+  Image as ImageIcon,
+  Layers,
+  Sparkles,
+} from "lucide-react";
 import { ServiceIcon } from "@/components/ServiceIcon";
 import { AutoResizeImage } from "@/components/AutoResizeImage";
 import { useAuth } from "@/context/AuthContext";
+import { getAutoResizedImageUrl } from "@/lib/image-resize";
+import { collectServiceImages } from "@/lib/validation-core";
 import type { ProjectItem, ServiceItem } from "@/types/domain";
 
 interface ServicesShowcaseProps {
@@ -25,6 +37,17 @@ export function ServicesShowcase({
   const { user } = useAuth();
   const activeService =
     services.find((s) => s.id === activeServiceId) || services[0] || null;
+  const [activePhotoIndex, setActivePhotoIndex] = useState(0);
+  const [mediaViewMode, setMediaViewMode] = useState<"video" | "photos">("photos");
+
+  useEffect(() => {
+    setActivePhotoIndex(0);
+    if (activeService?.mediaType === "video" && activeService?.mediaUrl) {
+      setMediaViewMode("video");
+    } else {
+      setMediaViewMode("photos");
+    }
+  }, [activeService?.id, activeService?.mediaType, activeService?.mediaUrl]);
 
   function handleBentoClick(serviceId: string) {
     onSelectService(serviceId);
@@ -298,44 +321,132 @@ export function ServicesShowcase({
               </div>
 
               <div className="lg:col-span-5">
-                {activeService.mediaUrl ? (
-                  <div className="overflow-hidden rounded-2xl border border-white/10 bg-[#06070A] flex items-center justify-center">
-                    {activeService.mediaType === "video" ? (
-                      <video
-                        key={activeService.mediaUrl}
-                        src={activeService.mediaUrl}
-                        controls
-                        muted
-                        playsInline
-                        className="w-full h-auto max-h-[280px] sm:max-h-[400px] object-contain"
-                      />
-                    ) : (
-                      <AutoResizeImage
-                        src={activeService.mediaUrl}
-                        alt={activeService.title}
-                        caption={activeService.tagline}
-                        fitMode="fluid"
-                        containerClassName="w-full"
-                        imgClassName="max-h-[280px] sm:max-h-[400px]"
-                        expandButtonPosition="top-right"
-                      />
-                    )}
-                  </div>
-                ) : (
-                  <div className="rounded-2xl border border-white/10 bg-gradient-to-br from-[#151824] to-[#0B0C10] p-8 aspect-[4/3] flex flex-col justify-between">
-                    <div className="w-14 h-14 rounded-2xl bg-violet-600/20 border border-violet-500/40 flex items-center justify-center text-violet-300">
-                      <ServiceIcon name={activeService.icon} className="w-7 h-7" />
+                {(() => {
+                  const servicePhotos = collectServiceImages(activeService);
+                  const hasVideo =
+                    activeService.mediaType === "video" && Boolean(activeService.mediaUrl);
+                  const safePhotoIdx =
+                    servicePhotos.length > 0
+                      ? Math.min(activePhotoIndex, servicePhotos.length - 1)
+                      : 0;
+                  const showVideo = hasVideo && (mediaViewMode === "video" || servicePhotos.length === 0);
+
+                  if (!hasVideo && servicePhotos.length === 0) {
+                    return (
+                      <div className="rounded-2xl border border-white/10 bg-gradient-to-br from-[#151824] to-[#0B0C10] p-6 aspect-[4/3] flex flex-col justify-between">
+                        <div className="w-12 h-12 rounded-2xl bg-violet-600/20 border border-violet-500/40 flex items-center justify-center text-violet-300">
+                          <ServiceIcon name={activeService.icon} className="w-6 h-6" />
+                        </div>
+                        <div className="space-y-1.5">
+                          <p className="text-xs font-semibold uppercase tracking-wider text-violet-300">
+                            {activeService.category}
+                          </p>
+                          <p className="font-display text-lg font-bold text-white">
+                            {activeService.tagline}
+                          </p>
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  return (
+                    <div className="space-y-2.5">
+                      {hasVideo && servicePhotos.length > 0 && (
+                        <div className="inline-flex rounded-lg border border-white/10 bg-[#0B0C10] p-1 gap-1">
+                          <button
+                            type="button"
+                            aria-pressed={mediaViewMode === "video"}
+                            onClick={() => setMediaViewMode("video")}
+                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold transition cursor-pointer ${
+                              mediaViewMode === "video"
+                                ? "bg-violet-600 text-white"
+                                : "text-gray-400 hover:text-white"
+                            }`}
+                          >
+                            <Film className="w-3 h-3" aria-hidden="true" />
+                            Video
+                          </button>
+                          <button
+                            type="button"
+                            aria-pressed={mediaViewMode === "photos"}
+                            onClick={() => setMediaViewMode("photos")}
+                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold transition cursor-pointer ${
+                              mediaViewMode === "photos"
+                                ? "bg-violet-600 text-white"
+                                : "text-gray-400 hover:text-white"
+                            }`}
+                          >
+                            <ImageIcon className="w-3 h-3" aria-hidden="true" />
+                            Photos ({servicePhotos.length})
+                          </button>
+                        </div>
+                      )}
+
+                      <div className="overflow-hidden rounded-2xl border border-white/10 bg-[#06070A] flex items-center justify-center">
+                        {showVideo ? (
+                          <video
+                            key={activeService.mediaUrl}
+                            src={activeService.mediaUrl}
+                            controls
+                            muted
+                            playsInline
+                            className="w-full h-auto max-h-[220px] sm:max-h-[270px] object-contain"
+                          />
+                        ) : (
+                          <AutoResizeImage
+                            src={servicePhotos[safePhotoIdx]}
+                            alt={activeService.title}
+                            caption={
+                              servicePhotos.length > 1
+                                ? `${activeService.category} · Photo ${safePhotoIdx + 1} of ${servicePhotos.length}`
+                                : activeService.tagline
+                            }
+                            gallery={servicePhotos.map((url, idx) => ({
+                              url,
+                              title: activeService.title,
+                              caption:
+                                servicePhotos.length > 1
+                                  ? `${activeService.category} · Photo ${idx + 1} of ${servicePhotos.length}`
+                                  : activeService.tagline,
+                            }))}
+                            galleryIndex={safePhotoIdx}
+                            fitMode="fluid"
+                            containerClassName="w-full"
+                            imgClassName="max-h-[220px] sm:max-h-[270px]"
+                            expandButtonPosition="top-right"
+                          />
+                        )}
+                      </div>
+
+                      {!showVideo && servicePhotos.length > 1 && (
+                        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                          {servicePhotos.map((photoUrl, idx) => (
+                            <button
+                              key={`${photoUrl}-${idx}`}
+                              type="button"
+                              aria-label={`View service photo ${idx + 1}`}
+                              aria-pressed={idx === safePhotoIdx}
+                              onClick={() => setActivePhotoIndex(idx)}
+                              className={`w-14 h-10 rounded-lg overflow-hidden border bg-[#06070A] flex items-center justify-center transition shrink-0 cursor-pointer ${
+                                idx === safePhotoIdx
+                                  ? "border-violet-500 ring-1 ring-violet-500/50"
+                                  : "border-white/10 opacity-70 hover:opacity-100"
+                              }`}
+                            >
+                              <img
+                                src={getAutoResizedImageUrl(photoUrl, 240)}
+                                alt={`${activeService.title} ${idx + 1}`}
+                                loading="lazy"
+                                decoding="async"
+                                className="w-full h-full object-contain"
+                              />
+                            </button>
+                          ))}
+                        </div>
+                      )}
                     </div>
-                    <div className="space-y-2">
-                      <p className="text-xs font-semibold uppercase tracking-wider text-violet-300">
-                        {activeService.category}
-                      </p>
-                      <p className="font-display text-xl font-bold text-white">
-                        {activeService.tagline}
-                      </p>
-                    </div>
-                  </div>
-                )}
+                  );
+                })()}
               </div>
             </div>
           </div>
