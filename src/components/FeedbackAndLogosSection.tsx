@@ -1,8 +1,56 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { Building2, MessageSquarePlus, Quote, Star } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { MessageSquarePlus, Quote, Star } from "lucide-react";
 import type { ClientLogoItem, FeedbackItem, ProjectItem } from "@/types/domain";
+
+function getInitials(name: string): string {
+  const parts = (name || "")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (parts.length === 0) return "?";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+function ClientLogoAvatar({ logoUrl, name }: { logoUrl?: string; name: string }) {
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [logoUrl]);
+
+  const trimmedUrl = (logoUrl || "").trim();
+  if (!trimmedUrl || failed) {
+    return (
+      <span
+        aria-hidden="true"
+        className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-violet-600/20 border border-violet-500/40 text-violet-200 text-[9px] sm:text-[10px] font-semibold flex items-center justify-center shrink-0"
+      >
+        {getInitials(name)}
+      </span>
+    );
+  }
+
+  return (
+    <img
+      ref={(el) => {
+        if (el && el.complete && el.naturalWidth === 0) {
+          setFailed(true);
+        }
+      }}
+      src={trimmedUrl}
+      alt={name}
+      width={110}
+      height={24}
+      loading="lazy"
+      decoding="async"
+      onError={() => setFailed(true)}
+      className="h-4 sm:h-6 w-auto max-w-[85px] sm:max-w-[110px] object-contain shrink-0"
+    />
+  );
+}
 
 interface FeedbackAndLogosSectionProps {
   clientLogos: ClientLogoItem[];
@@ -17,7 +65,6 @@ export function FeedbackAndLogosSection({
   feedback,
   onLeaveFeedback,
 }: FeedbackAndLogosSectionProps) {
-  const [brokenLogos, setBrokenLogos] = useState<Record<string, boolean>>({});
   // Combine explicit site client logos with unique client names/logos from projects
   const combinedLogos = useMemo(() => {
     const items: ClientLogoItem[] = [...(clientLogos || [])];
@@ -56,25 +103,7 @@ export function FeedbackAndLogosSection({
                   key={logo.id}
                   className="flex items-center gap-1.5 sm:gap-2.5 rounded-xl sm:rounded-2xl border border-[var(--of-hairline)] bg-[var(--of-surface-2)] px-3 py-1.5 sm:px-5 sm:py-3 text-gray-300 hover:border-violet-500/40 transition"
                 >
-                  {logo.logoUrl && !brokenLogos[logo.logoUrl] ? (
-                    <img
-                      src={logo.logoUrl}
-                      alt={logo.name}
-                      width={110}
-                      height={24}
-                      loading="lazy"
-                      decoding="async"
-                      onError={() =>
-                        setBrokenLogos((prev) => ({
-                          ...prev,
-                          [logo.logoUrl]: true,
-                        }))
-                      }
-                      className="h-4 sm:h-6 w-auto max-w-[85px] sm:max-w-[110px] object-contain"
-                    />
-                  ) : (
-                    <Building2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-violet-400" aria-hidden="true" />
-                  )}
+                  <ClientLogoAvatar logoUrl={logo.logoUrl} name={logo.name} />
                   <span className="font-display text-xs sm:text-sm font-semibold tracking-tight">
                     {logo.name}
                   </span>
@@ -119,11 +148,25 @@ export function FeedbackAndLogosSection({
               </p>
             </div>
           ) : (
-            <div className="flex overflow-x-auto no-scrollbar snap-x gap-2 -mx-2.5 px-2.5 pb-1 sm:mx-0 sm:px-0 sm:pb-0 sm:grid sm:grid-cols-2 lg:grid-cols-4 sm:gap-3.5">
+            <div
+              className={
+                feedback.length === 1
+                  ? "max-w-xl mx-auto"
+                  : feedback.length === 2
+                    ? "grid grid-cols-1 sm:grid-cols-2 gap-3.5 max-w-3xl mx-auto"
+                    : feedback.length === 3
+                      ? "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5"
+                      : "flex overflow-x-auto no-scrollbar snap-x gap-2 -mx-2.5 px-2.5 pb-1 sm:mx-0 sm:px-0 sm:pb-0 sm:grid sm:grid-cols-2 lg:grid-cols-4 sm:gap-3.5"
+              }
+            >
               {feedback.map((item) => (
                 <div
                   key={item.id}
-                  className="w-[70vw] max-w-[235px] sm:w-auto sm:max-w-none shrink-0 snap-start rounded-xl sm:rounded-2xl border border-white/[0.08] bg-[#11131A] p-3 sm:p-4 flex flex-col justify-between gap-2.5 sm:gap-3 hover:border-violet-500/35 transition"
+                  className={`${
+                    feedback.length >= 4
+                      ? "w-[70vw] max-w-[235px] sm:w-auto sm:max-w-none shrink-0 snap-start"
+                      : "w-full"
+                  } rounded-xl sm:rounded-2xl border border-white/[0.08] bg-[#11131A] p-3.5 sm:p-5 flex flex-col justify-between gap-3 sm:gap-4 hover:border-violet-500/35 transition`}
                 >
                   <div className="space-y-2 sm:space-y-2.5">
                     <div className="flex items-center justify-between">
@@ -149,17 +192,17 @@ export function FeedbackAndLogosSection({
                     </p>
                   </div>
 
-                  <div className="pt-2.5 sm:pt-4 border-t border-white/[0.06] flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="text-xs sm:text-sm font-semibold text-white truncate">
+                  <div className="pt-2.5 sm:pt-3.5 border-t border-white/[0.06] flex flex-col items-start gap-2">
+                    <div className="w-full">
+                      <p className="text-xs sm:text-sm font-semibold text-white break-words">
                         {item.clientName}
                       </p>
-                      <p className="text-[10px] sm:text-xs text-gray-400 truncate">
+                      <p className="text-[11px] sm:text-xs text-gray-400 break-words">
                         {item.clientCompany || "Verified Client"}
                       </p>
                     </div>
                     {item.projectTitle && (
-                      <span className="rounded-full border border-white/10 bg-white/[0.03] px-2 py-0.5 sm:px-2.5 sm:py-1 text-[9px] sm:text-[10px] font-mono text-violet-300 truncate max-w-[100px] sm:max-w-[140px]">
+                      <span className="rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-0.5 sm:py-1 text-[10px] font-mono text-violet-300 break-words">
                         {item.projectTitle}
                       </span>
                     )}

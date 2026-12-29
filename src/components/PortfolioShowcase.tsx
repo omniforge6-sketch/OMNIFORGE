@@ -8,7 +8,6 @@ import {
   Film,
   FolderKanban,
   Image as ImageIcon,
-  Maximize2,
   MessageSquarePlus,
   Play,
   Search,
@@ -21,7 +20,6 @@ import { ShowcaseExpandBar } from "@/components/ShowcaseExpandBar";
 import { Button } from "@/components/ui/Button";
 import SpotlightCard from "@/components/react-bits/SpotlightCard";
 import { useAuth } from "@/context/AuthContext";
-import { useImageLightbox } from "@/context/ImageLightboxContext";
 import { getAutoResizedImageUrl, isImageMediaUrl } from "@/lib/image-resize";
 import { useDebouncedValue } from "@/lib/use-debounce";
 import type { FeedbackItem, ProjectItem, ServiceItem } from "@/types/domain";
@@ -42,7 +40,6 @@ export function PortfolioShowcase({
   onRequestSimilar,
 }: PortfolioShowcaseProps) {
   const { user } = useAuth();
-  const { openGallery } = useImageLightbox();
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [searchQuery, setSearchQuery] = useState("");
   const debouncedQuery = useDebouncedValue(searchQuery, 200);
@@ -91,9 +88,11 @@ export function PortfolioShowcase({
     return feedback.filter((f) => f.projectId === projectId);
   }
 
-  const visibleProjects = expanded
-    ? filteredProjects
-    : filteredProjects.slice(0, INITIAL_VISIBLE_COUNT);
+  const shouldCollapse = filteredProjects.length > INITIAL_VISIBLE_COUNT + 1;
+  const visibleProjects =
+    !shouldCollapse || expanded
+      ? filteredProjects
+      : filteredProjects.slice(0, INITIAL_VISIBLE_COUNT);
 
   return (
     <section
@@ -219,15 +218,6 @@ export function PortfolioShowcase({
                     ).toFixed(1)
                   : null;
 
-              const primaryImage = primaryMedia && isImageMediaUrl(primaryMedia.url, primaryMedia.type);
-              const projectLightboxItems = (project.media || [])
-                .filter((m) => isImageMediaUrl(m.url, m.type))
-                .map((m, idx) => ({
-                  url: m.url,
-                  title: project.title,
-                  caption: m.caption || `Image ${idx + 1} · ${project.category}`,
-                }));
-
               return (
                 <article key={project.id} className="group h-full">
                   <SpotlightCard
@@ -245,16 +235,16 @@ export function PortfolioShowcase({
                       } as CSSProperties
                     }
                   >
-                    <div className="w-full relative aspect-[4/3] sm:aspect-[16/10] bg-[#06070A] overflow-hidden border-b border-white/[0.06]">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setActiveProject(project);
-                          setActiveMediaIndex(0);
-                        }}
-                        aria-label={`Inspect ${project.title}`}
-                        className="w-full h-full flex items-center justify-center p-1.5 sm:p-2 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400 focus-visible:ring-inset"
-                      >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveProject(project);
+                        setActiveMediaIndex(0);
+                      }}
+                      aria-label={`Inspect ${project.title}`}
+                      className="w-full h-full flex flex-col justify-between text-left cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400 focus-visible:ring-inset rounded-[inherit]"
+                    >
+                      <div className="w-full relative aspect-[4/3] sm:aspect-[16/10] bg-[#06070A] overflow-hidden border-b border-white/[0.06] flex items-center justify-center p-1.5 sm:p-2">
                         {primaryMedia?.url && !brokenMediaUrls[primaryMedia.url] ? (
                           primaryMedia.type === "video" ? (
                             <div className="relative w-full h-full flex items-center justify-center">
@@ -294,94 +284,74 @@ export function PortfolioShowcase({
                             </span>
                           </div>
                         )}
-                      </button>
 
-                      <span className="pointer-events-none absolute left-2 top-2 rounded-full bg-[#0B0C10]/85 backdrop-blur-md border border-white/10 px-2 py-0.5 text-[9px] sm:text-[10px] font-medium text-violet-300 truncate max-w-[calc(100%-3rem)]">
-                        {project.category}
-                      </span>
-
-                      {primaryImage && !brokenMediaUrls[primaryMedia.url] && (
-                        <button
-                          type="button"
-                          onClick={() => openGallery(projectLightboxItems, 0)}
-                          aria-label={`View ${project.title} image in full size`}
-                          title="View Full Size"
-                          className="absolute right-2 top-2 z-10 inline-flex items-center gap-1 rounded-full border border-white/20 bg-black/75 hover:bg-violet-600/95 px-1.5 py-0.5 text-[9px] font-medium text-white backdrop-blur-md shadow-lg transition cursor-pointer"
-                        >
-                          <Maximize2 className="w-2.5 h-2.5" aria-hidden="true" />
-                          <span className="hidden sm:inline">Full Size</span>
-                        </button>
-                      )}
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setActiveProject(project);
-                        setActiveMediaIndex(0);
-                      }}
-                      className="w-full flex-1 flex flex-col justify-between text-left cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400 focus-visible:ring-inset"
-                    >
-                      <div className="w-full p-2 sm:p-3.5 space-y-1 sm:space-y-1.5">
-                        <div className="flex items-center justify-between gap-1.5">
-                          <div className="flex items-center gap-1.5 min-w-0">
-                            {project.clientLogoUrl &&
-                              !brokenLogoUrls[project.clientLogoUrl] && (
-                                <img
-                                  src={project.clientLogoUrl}
-                                  alt={project.clientName || "Client logo"}
-                                  loading="lazy"
-                                  decoding="async"
-                                  onError={() =>
-                                    setBrokenLogoUrls((prev) => ({
-                                      ...prev,
-                                      [project.clientLogoUrl]: true,
-                                    }))
-                                  }
-                                  className="w-4 h-4 rounded object-contain bg-white/5 p-0.5 shrink-0"
-                                />
-                              )}
-                            <span className="text-[10px] sm:text-[11px] text-gray-400 truncate">
-                              {project.clientName || "Case Study"}
-                            </span>
-                          </div>
-
-                          {avgRating && (
-                            <span className="inline-flex items-center gap-0.5 text-[10px] sm:text-[11px] font-semibold text-amber-300 tabular-nums shrink-0">
-                              <Star className="w-2.5 h-2.5 sm:w-3 sm:h-3 fill-amber-400 text-amber-400" aria-hidden="true" />
-                              {avgRating}
-                            </span>
-                          )}
-                        </div>
-
-                        <h3 className="font-display text-[11px] sm:text-sm font-bold text-white group-hover:text-violet-200 transition line-clamp-2">
-                          {project.title}
-                        </h3>
-
-                        <p className="text-[10px] sm:text-xs text-gray-400 line-clamp-2 leading-snug sm:leading-relaxed">
-                          {project.summary}
-                        </p>
+                        <span className="pointer-events-none absolute left-2 top-2 rounded-full bg-[#0B0C10]/85 backdrop-blur-md border border-white/10 px-2 py-0.5 text-[9px] sm:text-[10px] font-medium text-violet-300 truncate max-w-[calc(100%-1rem)]">
+                          {project.category}
+                        </span>
                       </div>
 
-                      <div className="w-full px-2 pb-2 pt-1.5 sm:px-3.5 sm:pb-3 sm:pt-2 flex items-center justify-between gap-1.5 border-t border-white/[0.05]">
-                        <div className="hidden sm:flex flex-wrap gap-1.5">
-                          {(project.tags || []).slice(0, 3).map((tag, idx) => (
-                            <span
-                              key={`${tag}-${idx}`}
-                              className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-white/[0.04] text-gray-300"
-                            >
-                              {tag}
-                            </span>
-                          ))}
+                      <div className="w-full flex-1 flex flex-col justify-between">
+                        <div className="w-full p-2 sm:p-3.5 space-y-1 sm:space-y-1.5">
+                          <div className="flex items-center justify-between gap-1.5">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              {project.clientLogoUrl &&
+                                !brokenLogoUrls[project.clientLogoUrl] && (
+                                  <img
+                                    src={project.clientLogoUrl}
+                                    alt={project.clientName || "Client logo"}
+                                    loading="lazy"
+                                    decoding="async"
+                                    onError={() =>
+                                      setBrokenLogoUrls((prev) => ({
+                                        ...prev,
+                                        [project.clientLogoUrl]: true,
+                                      }))
+                                    }
+                                    className="w-4 h-4 rounded object-contain bg-white/5 p-0.5 shrink-0"
+                                  />
+                                )}
+                              <span className="text-[10px] sm:text-[11px] text-gray-400 truncate">
+                                {project.clientName || "Case Study"}
+                              </span>
+                            </div>
+
+                            {avgRating && (
+                              <span className="inline-flex items-center gap-0.5 text-[10px] sm:text-[11px] font-semibold text-amber-300 tabular-nums shrink-0">
+                                <Star className="w-2.5 h-2.5 sm:w-3 sm:h-3 fill-amber-400 text-amber-400" aria-hidden="true" />
+                                {avgRating}
+                              </span>
+                            )}
+                          </div>
+
+                          <h3 className="font-display text-[11px] sm:text-sm font-bold text-white group-hover:text-violet-200 transition line-clamp-2">
+                            {project.title}
+                          </h3>
+
+                          <p className="text-[10px] sm:text-xs text-gray-400 line-clamp-2 leading-snug sm:leading-relaxed">
+                            {project.summary}
+                          </p>
                         </div>
-                        <span className="sm:hidden text-[9px] font-mono text-gray-400 truncate">
-                          {(project.tags || [])[0] || project.category}
-                        </span>
-                        <span className="text-[10px] sm:text-xs font-medium text-violet-300 inline-flex items-center gap-0.5 sm:gap-1 shrink-0">
-                          <span className="hidden sm:inline">Inspect</span>
-                          <span className="sm:hidden">View</span>
-                          <ArrowUpRight className="w-3 h-3 sm:w-3.5 sm:h-3.5" aria-hidden="true" />
-                        </span>
+
+                        <div className="w-full px-2 pb-2 pt-1.5 sm:px-3.5 sm:pb-3 sm:pt-2 flex items-center justify-between gap-1.5 border-t border-white/[0.05]">
+                          <div className="hidden sm:flex flex-wrap gap-1.5">
+                            {(project.tags || []).slice(0, 3).map((tag, idx) => (
+                              <span
+                                key={`${tag}-${idx}`}
+                                className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-white/[0.04] text-gray-300"
+                              >
+                                {tag}
+                              </span>
+                            ))}
+                          </div>
+                          <span className="sm:hidden text-[9px] font-mono text-gray-400 truncate">
+                            {(project.tags || [])[0] || project.category}
+                          </span>
+                          <span className="text-[10px] sm:text-xs font-medium text-violet-300 inline-flex items-center gap-0.5 sm:gap-1 shrink-0">
+                            <span className="hidden sm:inline">Inspect</span>
+                            <span className="sm:hidden">View</span>
+                            <ArrowUpRight className="w-3 h-3 sm:w-3.5 sm:h-3.5" aria-hidden="true" />
+                          </span>
+                        </div>
                       </div>
                     </button>
                   </SpotlightCard>
@@ -389,7 +359,7 @@ export function PortfolioShowcase({
               );
             })}
             </div>
-            {filteredProjects.length > INITIAL_VISIBLE_COUNT && (
+            {shouldCollapse && (
               <ShowcaseExpandBar
                 expanded={expanded}
                 totalCount={filteredProjects.length}

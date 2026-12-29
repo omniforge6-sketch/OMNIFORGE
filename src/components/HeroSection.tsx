@@ -221,9 +221,22 @@ export function HeroSection({
                     <h3 className="font-display text-lg font-bold text-white mt-0.5">
                       {featuredProject.title}
                     </h3>
-                    <p className="text-xs text-gray-400 mt-1 line-clamp-2">
-                      {featuredProject.summary}
-                    </p>
+                    {(() => {
+                      const titleNorm = (featuredProject.title || "").trim().toLowerCase();
+                      const summaryClean = (featuredProject.summary || "").trim();
+                      const descClean = (featuredProject.description || "").trim();
+                      const secondaryText =
+                        summaryClean && summaryClean.toLowerCase() !== titleNorm
+                          ? summaryClean
+                          : descClean && descClean.toLowerCase() !== titleNorm
+                            ? descClean
+                            : "";
+                      return secondaryText ? (
+                        <p className="text-xs text-gray-400 mt-1 line-clamp-2">
+                          {secondaryText}
+                        </p>
+                      ) : null;
+                    })()}
                   </div>
                 </div>
               ) : (

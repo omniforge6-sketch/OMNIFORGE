@@ -23,12 +23,22 @@ interface HireUsModalProps {
   referenceProjectTitle?: string;
 }
 
+const CUSTOM_BUDGET_OPTION = "Custom Amount";
+
 const BUDGET_OPTIONS = [
   "Under $1,000",
   "$1,000 – $3,000",
   "$3,000 – $8,000",
   "$8,000 – $20,000",
   "$20,000+",
+  CUSTOM_BUDGET_OPTION,
+];
+
+const BUDGET_CURRENCIES = [
+  { symbol: "$", label: "USD ($)" },
+  { symbol: "₹", label: "INR (₹)" },
+  { symbol: "€", label: "EUR (€)" },
+  { symbol: "£", label: "GBP (£)" },
 ];
 
 const TIMELINE_OPTIONS = [
@@ -57,6 +67,8 @@ export function HireUsModal({
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [customService, setCustomService] = useState("");
   const [budget, setBudget] = useState(BUDGET_OPTIONS[1]);
+  const [customBudgetAmount, setCustomBudgetAmount] = useState("");
+  const [customBudgetCurrency, setCustomBudgetCurrency] = useState("$");
   const [timeline, setTimeline] = useState(TIMELINE_OPTIONS[1]);
   const [requirements, setRequirements] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -68,6 +80,7 @@ export function HireUsModal({
     clientName?: string;
     clientEmail?: string;
     clientPhone?: string;
+    budget?: string;
     requirements?: string;
   }>({});
   const [successInfo, setSuccessInfo] = useState<{
@@ -96,11 +109,14 @@ export function HireUsModal({
       setSelectedIds([]);
       setCustomService("");
       setBudget(BUDGET_OPTIONS[1]);
+      setCustomBudgetAmount("");
+      setCustomBudgetCurrency("$");
       setTimeline(TIMELINE_OPTIONS[1]);
       setRequirements("");
       setOrganizationUrl("");
       setCaptchaToken("");
       setError("");
+      setFieldErrors({});
       setSuccessInfo(null);
       submitIdemKeyRef.current = "";
       return;
@@ -139,6 +155,7 @@ export function HireUsModal({
       clientName?: string;
       clientEmail?: string;
       clientPhone?: string;
+      budget?: string;
       requirements?: string;
     } = {};
 
@@ -155,6 +172,9 @@ export function HireUsModal({
     ) {
       nextFieldErrors.clientPhone =
         "Use digits with optional +, spaces, or dashes (7–24 characters).";
+    }
+    if (budget === CUSTOM_BUDGET_OPTION && !customBudgetAmount.trim()) {
+      nextFieldErrors.budget = "Enter the custom budget amount you offer.";
     }
     if (!requirements.trim() || requirements.trim().length < 10) {
       nextFieldErrors.requirements =
@@ -186,6 +206,14 @@ export function HireUsModal({
             : `lead-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
       }
 
+      const rawCustomAmount = customBudgetAmount.trim();
+      const submittedBudget =
+        budget === CUSTOM_BUDGET_OPTION
+          ? /^[$₹€£]|^(?:usd|inr|eur|gbp)\b/i.test(rawCustomAmount)
+            ? rawCustomAmount.slice(0, 80)
+            : `${customBudgetCurrency}${rawCustomAmount}`.slice(0, 80)
+          : budget;
+
       const res = await authFetch("/api/leads", {
         method: "POST",
         headers: {
@@ -201,7 +229,7 @@ export function HireUsModal({
           company,
           serviceIds: selectedIds,
           serviceTitles: selectedTitles,
-          budget,
+          budget: submittedBudget,
           timeline,
           requirements,
           organizationUrl,
@@ -236,10 +264,13 @@ export function HireUsModal({
     setSuccessInfo(null);
     setSelectedIds([]);
     setBudget(BUDGET_OPTIONS[1]);
+    setCustomBudgetAmount("");
+    setCustomBudgetCurrency("$");
     setTimeline(TIMELINE_OPTIONS[1]);
     setRequirements("");
     setCustomService("");
     setError("");
+    setFieldErrors({});
     onClose();
   }
 
@@ -451,7 +482,12 @@ export function HireUsModal({
                 <select
                   id="hire-budget"
                   value={budget}
-                  onChange={(e) => setBudget(e.target.value)}
+                  onChange={(e) => {
+                    setBudget(e.target.value);
+                    if (fieldErrors.budget) {
+                      setFieldErrors((prev) => ({ ...prev, budget: undefined }));
+                    }
+                  }}
                   className="w-full rounded-xl border border-white/10 bg-[#0B0C10] px-3.5 py-2.5 text-sm text-white focus:border-violet-500 focus:outline-none"
                 >
                   {BUDGET_OPTIONS.map((opt) => (
@@ -460,6 +496,45 @@ export function HireUsModal({
                     </option>
                   ))}
                 </select>
+                {budget === CUSTOM_BUDGET_OPTION && (
+                  <div className="mt-2 space-y-1.5">
+                    <div className="flex items-center gap-2">
+                      <select
+                        aria-label="Custom budget currency"
+                        value={customBudgetCurrency}
+                        onChange={(e) => setCustomBudgetCurrency(e.target.value)}
+                        className="rounded-xl border border-white/10 bg-[#0B0C10] px-2.5 py-2 text-xs text-white focus:border-violet-500 focus:outline-none"
+                      >
+                        {BUDGET_CURRENCIES.map((c) => (
+                          <option key={c.symbol} value={c.symbol}>
+                            {c.label}
+                          </option>
+                        ))}
+                      </select>
+                      <input
+                        id="hire-custom-budget"
+                        type="text"
+                        inputMode="decimal"
+                        aria-label="Custom offered budget amount"
+                        aria-invalid={Boolean(fieldErrors.budget) || undefined}
+                        value={customBudgetAmount}
+                        onChange={(e) => {
+                          setCustomBudgetAmount(e.target.value);
+                          if (fieldErrors.budget) {
+                            setFieldErrors((prev) => ({ ...prev, budget: undefined }));
+                          }
+                        }}
+                        placeholder="Enter amount (e.g., 2,500 or 50,000)"
+                        className="flex-1 min-w-0 rounded-xl border border-white/10 bg-[#0B0C10] px-3 py-2 text-sm text-white placeholder:text-gray-400 focus:border-violet-500 focus:outline-none"
+                      />
+                    </div>
+                    {fieldErrors.budget && (
+                      <p className="text-[11px] text-rose-400" role="alert">
+                        {fieldErrors.budget}
+                      </p>
+                    )}
+                  </div>
+                )}
               </div>
               <div>
                 <label htmlFor="hire-timeline" className="block text-xs font-medium text-gray-300 mb-1.5">

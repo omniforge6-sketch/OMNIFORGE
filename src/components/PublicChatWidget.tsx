@@ -150,7 +150,7 @@ export function PublicChatWidget({
   }
 
   return (
-    <div className="fixed bottom-[4.25rem] right-2.5 sm:bottom-4 sm:right-4 z-40 flex flex-col items-end gap-2">
+    <div className="fixed bottom-[4.25rem] right-6 md:bottom-6 md:right-6 z-40 flex flex-col items-end gap-2">
       {open && (
         <section
           role="dialog"
