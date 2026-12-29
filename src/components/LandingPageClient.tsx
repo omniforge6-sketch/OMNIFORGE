@@ -255,10 +255,10 @@ export function LandingPageClient({
         />
 
         {/* High-Impact Bottom Hire Us CTA */}
-        <section className="py-5 sm:py-9 lg:py-11">
+        <section className="py-4 sm:py-6 lg:py-8">
           <div className="mx-auto max-w-6xl px-2.5 sm:px-5 lg:px-6">
             <div
-              className="relative overflow-hidden border border-violet-500/30 bg-[var(--of-surface-1)] p-4 sm:p-8 lg:p-9 text-center"
+              className="relative overflow-hidden border border-violet-500/30 bg-[var(--of-surface-1)] p-3.5 sm:p-6 lg:p-7 text-center"
               style={{ borderRadius: "var(--of-card-radius)" }}
             >
               <div className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 h-56 w-56 rounded-full bg-violet-600/25 blur-[80px]" />
@@ -365,6 +365,9 @@ export function LandingPageClient({
               <a href="#products" className="hover:text-white transition">
                 Products
               </a>
+              <Link href="/team" className="hover:text-white transition">
+                Our Team
+              </Link>
               {user ? (
                 <Link
                   href={getDashboardPathForRole(user.role)}

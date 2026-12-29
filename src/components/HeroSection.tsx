@@ -39,7 +39,7 @@ export function HeroSection({
       <div className="pointer-events-none absolute bottom-0 right-10 h-[360px] w-[360px] rounded-full bg-fuchsia-600/10 blur-[120px]" />
       <div className="obsidian-grid pointer-events-none absolute inset-0 opacity-60" />
 
-      <div className="relative mx-auto max-w-6xl px-2.5 sm:px-5 lg:px-6 pt-3 pb-5 sm:pt-7 sm:pb-10 lg:pt-9 lg:pb-12">
+      <div className="relative mx-auto max-w-6xl px-2.5 sm:px-5 lg:px-6 pt-3 pb-4 sm:pt-5 sm:pb-7 lg:pt-6 lg:pb-8">
         {needsSetup && (
           <div className="mb-4 sm:mb-10 rounded-xl sm:rounded-2xl border border-violet-500/30 bg-violet-600/10 px-3 py-2 sm:px-4 sm:py-3 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
             <div className="flex items-center gap-2 text-[11px] sm:text-sm text-violet-200">
@@ -141,7 +141,7 @@ export function HeroSection({
 
           {/* Asymmetric Right Column (5 cols) */}
           <div className="lg:col-span-5">
-            <div className="linear-panel relative rounded-xl sm:rounded-2xl p-2.5 sm:p-4">
+            <div className="linear-panel relative rounded-lg p-2.5 sm:p-3.5">
               <div className="flex items-center justify-between border-b border-[var(--of-hairline)] pb-2 sm:pb-2.5 mb-2 sm:mb-3">
                 <div className="flex items-center gap-1.5 sm:gap-2">
                   <Sparkles className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-violet-400" aria-hidden="true" />
@@ -159,7 +159,7 @@ export function HeroSection({
               </div>
 
               {settings.heroMediaUrl ? (
-                <div className="overflow-hidden rounded-2xl border border-white/10 bg-[#06070A] flex items-center justify-center">
+                <div className="overflow-hidden rounded-lg border border-[var(--of-hairline)] bg-[#06070A] flex items-center justify-center">
                   {settings.heroMediaType === "video" ? (
                     <video
                       src={settings.heroMediaUrl}
@@ -183,8 +183,8 @@ export function HeroSection({
                   )}
                 </div>
               ) : featuredProject && featuredProject.media?.[0]?.url ? (
-                <div className="space-y-4">
-                  <div className="overflow-hidden rounded-2xl border border-white/10 bg-[#06070A] flex items-center justify-center">
+                <div className="space-y-2.5">
+                  <div className="overflow-hidden rounded-lg border border-[var(--of-hairline)] bg-[#06070A] flex items-center justify-center">
                     {featuredProject.media[0].type === "video" ? (
                       <video
                         src={featuredProject.media[0].url}
@@ -209,7 +209,7 @@ export function HeroSection({
                         priority
                         fitMode="fluid"
                         containerClassName="w-full"
-                        imgClassName="max-h-[260px] sm:max-h-[380px]"
+                        imgClassName="max-h-[190px] sm:max-h-[240px]"
                         expandButtonPosition="top-right"
                       />
                     )}

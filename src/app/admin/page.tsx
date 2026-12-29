@@ -20,6 +20,7 @@ import {
   Shield,
   ShieldCheck,
   Sparkles,
+  UsersRound,
   Wand2,
 } from "lucide-react";
 import { collection, limit, orderBy, query } from "firebase/firestore";
@@ -50,6 +51,10 @@ const AdminBroadcastManager = dynamic(
 );
 const AdminRolesManager = dynamic(
   () => import("@/components/admin/AdminRolesManager").then((m) => m.AdminRolesManager),
+  { loading: TabFallback }
+);
+const AdminTeamManager = dynamic(
+  () => import("@/components/admin/AdminTeamManager").then((m) => m.AdminTeamManager),
   { loading: TabFallback }
 );
 const AdminLeadsManager = dynamic(
@@ -118,6 +123,7 @@ import type {
   RoleAssignment,
   ServiceItem,
   SiteSettings,
+  TeamMemberItem,
   UserRole,
 } from "@/types/domain";
 
@@ -133,6 +139,7 @@ const VALID_ADMIN_TABS = new Set([
   "products",
   "social",
   "notify",
+  "team",
   "roles",
   "feedback",
   "design",
@@ -160,6 +167,7 @@ function AdminDashboardContent() {
   const [deliverables, setDeliverables] = useState<DeliverableSubmission[]>([]);
   const [feedback, setFeedback] = useState<FeedbackItem[]>([]);
   const [assignments, setAssignments] = useState<RoleAssignment[]>([]);
+  const [teamMembers, setTeamMembers] = useState<TeamMemberItem[]>([]);
   const [users, setUsers] = useState<AppUser[]>([]);
   const [broadcasts, setBroadcasts] = useState<BroadcastItem[]>([]);
   const [adminNotifications, setAdminNotifications] = useState<AdminNotificationItem[]>([]);
@@ -219,6 +227,19 @@ function AdminDashboardContent() {
       }
     } catch {
       // Ignore secondary notification fetch failures
+    }
+  }, []);
+
+  const loadTeamFromApi = useCallback(async () => {
+    try {
+      const res = await authFetch("/api/team?all=true");
+      if (!res.ok) return;
+      const data = await res.json().catch(() => ({}));
+      if (Array.isArray(data.members)) {
+        setTeamMembers(data.members as TeamMemberItem[]);
+      }
+    } catch {
+      // Ignore secondary team directory fetch failures
     }
   }, []);
 
@@ -299,12 +320,13 @@ function AdminDashboardContent() {
       if (notifyRes.ok) setBroadcasts(notifyData.broadcasts || []);
       if (alertsRes.ok) setAdminNotifications(alertsData.notifications || []);
       if (setRes.ok && setData.settings) setSettings(normalizeSiteSettings(setData.settings));
+      await loadTeamFromApi();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load admin data.");
     } finally {
       setLoading(false);
     }
-  }, [queryLimit]);
+  }, [queryLimit, loadTeamFromApi]);
 
   const fetchStaticCatalog = useCallback(
     async (forceServer = false) => {
@@ -376,8 +398,9 @@ function AdminDashboardContent() {
           )
       );
       if (rawSettings) setSettings(normalizeSiteSettings(rawSettings));
+      await loadTeamFromApi();
     },
-    [queryLimit, loadFallbackFromApi]
+    [queryLimit, loadFallbackFromApi, loadTeamFromApi]
   );
 
   // Lazy fetch broadcasts or refresh tab-specific API fallback
@@ -557,6 +580,7 @@ function AdminDashboardContent() {
       await Promise.all([
         fetchStaticCatalog(true),
         fetchTabSecondaryData(activeTab, true),
+        loadTeamFromApi(),
         broadcastsFallbackApi ? loadBroadcastsFromApi() : Promise.resolve(),
         deliverablesFallbackApi ? loadDeliverablesFromApi() : Promise.resolve(),
         notificationsFallbackApi ? loadNotificationsFromApi() : Promise.resolve(),
@@ -580,6 +604,7 @@ function AdminDashboardContent() {
     loadBroadcastsFromApi,
     loadDeliverablesFromApi,
     loadNotificationsFromApi,
+    loadTeamFromApi,
   ]);
 
   async function handleSeedStarter() {
@@ -704,6 +729,12 @@ function AdminDashboardContent() {
       label: "Notify Clients",
       icon: <Megaphone className="w-4 h-4" />,
       badge: activeClientCount,
+    },
+    {
+      id: "team",
+      label: "Team Page",
+      icon: <UsersRound className="w-4 h-4" />,
+      badge: teamMembers.filter((m) => m.active !== false).length,
     },
     {
       id: "roles",
@@ -1016,8 +1047,33 @@ function AdminDashboardContent() {
             />
           )}
 
+          {activeTab === "team" && (
+            <SectionErrorBoundary sectionName="Team Page Manager">
+              <AdminTeamManager
+                members={teamMembers}
+                assignments={assignments}
+                users={users}
+                onRefresh={handleRefresh}
+              />
+            </SectionErrorBoundary>
+          )}
+
           {activeTab === "roles" && (
             <div className="space-y-6">
+              <div className="rounded-2xl border border-[var(--of-hairline)] bg-[var(--of-surface-1)] px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="text-[var(--of-ink-muted)]">
+                  Want to display team member photos, descriptions, and pinned leads on{" "}
+                  <code className="text-violet-300">/team</code>?
+                </span>
+                <Button
+                  variant="outline"
+                  size="xs"
+                  onClick={() => setActiveTab("team")}
+                >
+                  <UsersRound className="w-3.5 h-3.5" aria-hidden="true" />
+                  Manage Public Team Page
+                </Button>
+              </div>
               <AdminMfaSettings />
               <AdminRolesManager
                 assignments={assignments}

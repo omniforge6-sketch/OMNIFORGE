@@ -18,6 +18,7 @@ interface NavbarProps {
   brandLogoUrl?: string;
   onOpenHireUs: () => void;
   showSetupHint?: boolean;
+  linkPrefix?: "" | "/";
 }
 
 export function Navbar({
@@ -25,6 +26,7 @@ export function Navbar({
   brandLogoUrl = "/logo-mark.png",
   onOpenHireUs,
   showSetupHint = false,
+  linkPrefix = "",
 }: NavbarProps) {
   const { user, signOut } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -95,16 +97,19 @@ export function Navbar({
         </Link>
 
         <nav className="hidden md:flex items-center gap-5 text-xs text-gray-300">
-          <a href="#services" className="hover:text-white transition">
+          <a href={`${linkPrefix}#services`} className="hover:text-white transition">
             Services
           </a>
-          <a href="#portfolio" className="hover:text-white transition">
+          <a href={`${linkPrefix}#portfolio`} className="hover:text-white transition">
             Projects
           </a>
-          <a href="#products" className="hover:text-white transition">
+          <a href={`${linkPrefix}#products`} className="hover:text-white transition">
             Products
           </a>
-          <a href="#feedback" className="hover:text-white transition">
+          <Link href="/team" className="hover:text-white transition">
+            Team
+          </Link>
+          <a href={`${linkPrefix}#feedback`} className="hover:text-white transition">
             Reviews
           </a>
           {showSetupHint && (
@@ -221,28 +226,35 @@ export function Navbar({
         >
           <div className="flex flex-col gap-0.5 text-xs text-gray-300">
             <a
-              href="#services"
+              href={`${linkPrefix}#services`}
               onClick={() => setMobileOpen(false)}
               className="py-2.5 px-2 rounded-lg hover:bg-white/[0.04] hover:text-white transition"
             >
               Services
             </a>
             <a
-              href="#portfolio"
+              href={`${linkPrefix}#portfolio`}
               onClick={() => setMobileOpen(false)}
               className="py-2.5 px-2 rounded-lg hover:bg-white/[0.04] hover:text-white transition"
             >
               Projects
             </a>
             <a
-              href="#products"
+              href={`${linkPrefix}#products`}
               onClick={() => setMobileOpen(false)}
               className="py-2.5 px-2 rounded-lg hover:bg-white/[0.04] hover:text-white transition"
             >
               Products
             </a>
+            <Link
+              href="/team"
+              onClick={() => setMobileOpen(false)}
+              className="py-2.5 px-2 rounded-lg hover:bg-white/[0.04] hover:text-white transition"
+            >
+              Our Team
+            </Link>
             <a
-              href="#feedback"
+              href={`${linkPrefix}#feedback`}
               onClick={() => setMobileOpen(false)}
               className="py-2.5 px-2 rounded-lg hover:bg-white/[0.04] hover:text-white transition"
             >

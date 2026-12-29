@@ -88,9 +88,9 @@ export function FeedbackAndLogosSection({
   return (
     <section
       id="feedback"
-      className="scroll-mt-14 sm:scroll-mt-20 py-5 sm:py-9 lg:py-11 border-b border-[var(--of-hairline)] bg-[var(--of-surface-1)]/60"
+      className="scroll-mt-12 sm:scroll-mt-14 py-4 sm:py-6 lg:py-7 border-b border-[var(--of-hairline)] bg-[var(--of-surface-1)]/60"
     >
-      <div className="mx-auto max-w-6xl px-2.5 sm:px-5 lg:px-6 space-y-5 sm:space-y-9">
+      <div className="mx-auto max-w-6xl px-2.5 sm:px-5 lg:px-6 space-y-4 sm:space-y-6">
         {/* Client Logos Strip */}
         {combinedLogos.length > 0 && (
           <div className="space-y-3 sm:space-y-6">
@@ -101,7 +101,7 @@ export function FeedbackAndLogosSection({
               {combinedLogos.map((logo) => (
                 <div
                   key={logo.id}
-                  className="flex items-center gap-1.5 sm:gap-2.5 rounded-xl sm:rounded-2xl border border-[var(--of-hairline)] bg-[var(--of-surface-2)] px-3 py-1.5 sm:px-5 sm:py-3 text-gray-300 hover:border-violet-500/40 transition"
+                  className="flex items-center gap-1.5 sm:gap-2 rounded-lg border border-[var(--of-hairline)] bg-[var(--of-surface-2)] px-2.5 py-1.5 sm:px-4 sm:py-2 text-gray-300 hover:border-violet-500/40 transition"
                 >
                   <ClientLogoAvatar logoUrl={logo.logoUrl} name={logo.name} />
                   <span className="font-display text-xs sm:text-sm font-semibold tracking-tight">
@@ -115,15 +115,15 @@ export function FeedbackAndLogosSection({
 
         {/* Client Feedback Grid */}
         <div>
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 sm:gap-4 mb-5 sm:mb-10">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 sm:gap-3 mb-3.5 sm:mb-5">
             <div>
-              <span className="text-[10px] sm:text-xs font-semibold uppercase tracking-[0.16em] text-violet-400">
+              <span className="text-[9px] sm:text-[11px] font-semibold uppercase tracking-[0.16em] text-violet-400">
                 Client Reviews
               </span>
-              <h2 className="mt-1 sm:mt-2 font-display text-base sm:text-xl lg:text-2xl font-bold text-white text-balance">
+              <h2 className="mt-0.5 sm:mt-1 font-display text-sm sm:text-lg lg:text-xl font-bold text-white text-balance">
                 What Our Clients Say
               </h2>
-              <p className="mt-1 sm:mt-2 max-w-xl text-[11px] sm:text-base text-gray-300">
+              <p className="mt-0.5 sm:mt-1 max-w-xl text-[10px] sm:text-xs text-gray-300">
                 Honest feedback from businesses and founders who worked with us.
               </p>
             </div>
@@ -138,7 +138,7 @@ export function FeedbackAndLogosSection({
           </div>
 
           {feedback.length === 0 ? (
-            <div className="rounded-2xl sm:rounded-3xl border border-dashed border-[var(--of-hairline-strong)] bg-[var(--of-surface-1)] p-6 sm:p-10 text-center space-y-2">
+            <div className="rounded-lg border border-dashed border-[var(--of-hairline-strong)] bg-[var(--of-surface-1)] p-6 sm:p-8 text-center space-y-2">
               <Quote className="w-6 h-6 sm:w-8 sm:h-8 text-violet-400 mx-auto" />
               <h3 className="font-display text-base sm:text-lg font-semibold text-white">
                 Client Reviews Coming Soon
@@ -166,7 +166,7 @@ export function FeedbackAndLogosSection({
                     feedback.length >= 4
                       ? "w-[70vw] max-w-[235px] sm:w-auto sm:max-w-none shrink-0 snap-start"
                       : "w-full"
-                  } rounded-xl sm:rounded-2xl border border-[var(--of-hairline)] bg-[var(--of-surface-1)] shadow-[0_18px_42px_-24px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.04)] p-3.5 sm:p-5 flex flex-col justify-between gap-3 sm:gap-4 hover:bg-[var(--of-surface-2)] hover:border-violet-500/40 transition`}
+                  } rounded-lg border border-[var(--of-hairline)] bg-[var(--of-surface-1)] shadow-[0_14px_32px_-20px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.04)] p-3 sm:p-4 flex flex-col justify-between gap-2.5 sm:gap-3 hover:bg-[var(--of-surface-2)] hover:border-violet-500/40 transition`}
                 >
                   <div className="space-y-2 sm:space-y-2.5">
                     <div className="flex items-center justify-between">
@@ -202,7 +202,7 @@ export function FeedbackAndLogosSection({
                       </p>
                     </div>
                     {item.projectTitle && (
-                      <span className="rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-0.5 sm:py-1 text-[10px] font-mono text-violet-300 break-words">
+                      <span className="rounded-md border border-[var(--of-hairline)] bg-[var(--of-surface-2)] px-2 py-0.5 text-[10px] font-mono text-violet-300 break-words">
                         {item.projectTitle}
                       </span>
                     )}

@@ -66,8 +66,6 @@ export function ProductsShowcase({
   const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
   const [expanded, setExpanded] = useState(false);
 
-  const INITIAL_VISIBLE_COUNT = 4;
-
   useEffect(() => {
     setExpanded(false);
   }, [selectedCategory, debouncedQuery]);
@@ -97,9 +95,22 @@ export function ProductsShowcase({
     });
   }, [products, selectedCategory, debouncedQuery]);
 
-  const visibleProducts = expanded
-    ? filteredProducts
-    : filteredProducts.slice(0, INITIAL_VISIBLE_COUNT);
+  function getResponsiveCollapseClass(index: number): string {
+    if (expanded) return "";
+    if (index < 2) return "";
+    if (index === 2) return "hidden sm:block";
+    if (index === 3) return "hidden lg:block";
+    return "hidden";
+  }
+
+  const productsGridClass =
+    filteredProducts.length === 1
+      ? "grid grid-cols-1 max-w-xs mx-auto gap-2 sm:gap-2.5"
+      : filteredProducts.length === 2
+        ? "grid grid-cols-2 max-w-xl mx-auto gap-2 sm:gap-2.5"
+        : filteredProducts.length === 3
+          ? "grid grid-cols-2 sm:grid-cols-3 max-w-4xl mx-auto gap-2 sm:gap-2.5"
+          : "grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2 sm:gap-2.5";
 
   function openProductModal(product: ProductItem) {
     setActiveProduct(product);
@@ -110,18 +121,18 @@ export function ProductsShowcase({
   return (
     <section
       id="products"
-      className="scroll-mt-14 sm:scroll-mt-20 py-5 sm:py-9 lg:py-11 border-b border-[var(--of-hairline)] bg-[var(--of-surface-1)]/60"
+      className="scroll-mt-12 sm:scroll-mt-14 py-4 sm:py-6 lg:py-7 border-b border-[var(--of-hairline)] bg-[var(--of-surface-1)]/60"
     >
       <div className="mx-auto max-w-6xl px-2.5 sm:px-5 lg:px-6">
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-2 sm:gap-4 mb-4 sm:mb-10">
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-1.5 sm:gap-2.5 mb-3 sm:mb-4">
           <div>
-            <span className="text-[10px] sm:text-xs font-semibold uppercase tracking-[0.16em] text-violet-400">
+            <span className="text-[9px] sm:text-[11px] font-semibold uppercase tracking-[0.16em] text-violet-400">
               Our Products
             </span>
-            <h2 className="mt-1 sm:mt-2 font-display text-base sm:text-xl lg:text-2xl font-bold text-white text-balance">
+            <h2 className="mt-0.5 sm:mt-1 font-display text-sm sm:text-lg lg:text-xl font-bold text-white text-balance">
               Ready-to-Deploy Products
             </h2>
-            <p className="mt-1 sm:mt-2 max-w-2xl text-[11px] sm:text-base text-gray-300">
+            <p className="mt-0.5 sm:mt-1 max-w-2xl text-[10px] sm:text-xs text-gray-300">
               Tap any product to explore specifications, full-size photos, and
               interactive 3D previews.
             </p>
@@ -139,7 +150,7 @@ export function ProductsShowcase({
 
         {/* Dynamic Category Filters + Debounced Search */}
         {products.length > 0 && (
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-4 mb-4 sm:mb-8">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3 mb-3 sm:mb-5">
             {categories.length > 1 ? (
               <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar sm:flex-wrap -mx-3 px-3 sm:mx-0 sm:px-0 pb-1">
                 {categories.map((category) => {
@@ -150,9 +161,9 @@ export function ProductsShowcase({
                       type="button"
                       aria-pressed={active}
                       onClick={() => setSelectedCategory(category)}
-                      className={`shrink-0 min-h-[38px] px-3 py-1.5 sm:px-4 sm:py-2 rounded-full text-[11px] sm:text-xs font-semibold border transition cursor-pointer ${
+                      className={`shrink-0 min-h-[34px] px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-md text-[11px] sm:text-xs font-semibold border transition cursor-pointer ${
                         active
-                          ? "border-violet-500 bg-violet-600 text-white shadow-[0_0_20px_rgba(124,58,237,0.35)]"
+                          ? "border-violet-500 bg-violet-600 text-white shadow-[0_0_14px_rgba(124,58,237,0.3)]"
                           : "border-[var(--of-hairline)] bg-[var(--of-surface-1)] text-gray-300 hover:text-white hover:bg-[var(--of-surface-2)] hover:border-[var(--of-hairline-strong)]"
                       }`}
                     >
@@ -175,7 +186,7 @@ export function ProductsShowcase({
                 onChange={(e) => setSearchQuery(e.target.value)}
                 aria-label="Search products"
                 placeholder="Search products or SKU..."
-                className="w-full rounded-xl border border-[var(--of-hairline)] bg-[var(--of-surface-1)] pl-8 pr-8 py-2 text-xs text-white placeholder:text-gray-400 focus:border-violet-500 focus:outline-none"
+                className="w-full rounded-md border border-[var(--of-hairline)] bg-[var(--of-surface-1)] pl-8 pr-8 py-1.5 text-xs text-white placeholder:text-gray-400 focus:border-violet-500 focus:outline-none"
               />
               {searchQuery && (
                 <button
@@ -192,7 +203,7 @@ export function ProductsShowcase({
         )}
 
         {filteredProducts.length === 0 ? (
-          <div className="rounded-2xl sm:rounded-3xl border border-dashed border-[var(--of-hairline-strong)] bg-[var(--of-surface-1)] p-8 sm:p-12 text-center space-y-2.5 sm:space-y-3">
+          <div className="rounded-lg border border-dashed border-[var(--of-hairline-strong)] bg-[var(--of-surface-1)] p-6 sm:p-10 text-center space-y-2">
             <Package className="w-7 h-7 sm:w-9 sm:h-9 text-violet-400 mx-auto" />
             <h3 className="font-display text-base sm:text-xl font-semibold text-white">
               {products.length === 0
@@ -223,8 +234,8 @@ export function ProductsShowcase({
           </div>
         ) : (
           <>
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2 sm:gap-3.5">
-              {visibleProducts.map((product) => {
+            <div className={productsGridClass}>
+              {filteredProducts.map((product, productIdx) => {
               const primaryImage = product.images?.[0];
 
               const productLightboxItems = (product.images || []).map((url, idx) => ({
@@ -237,7 +248,10 @@ export function ProductsShowcase({
               }));
 
               return (
-                <article key={product.id} className="group h-full">
+                <article
+                  key={product.id}
+                  className={`group h-full ${getResponsiveCollapseClass(productIdx)}`}
+                >
                   <SpotlightCard
                     spotlightColor="var(--of-accent)"
                     intensity={0.14}
@@ -253,7 +267,7 @@ export function ProductsShowcase({
                       } as CSSProperties
                     }
                   >
-                    <div className="w-full relative aspect-square sm:aspect-[16/10] bg-[#06070A] overflow-hidden border-b border-white/[0.06]">
+                    <div className="w-full relative aspect-[16/10] bg-[#06070A] overflow-hidden border-b border-white/[0.06]">
                       <button
                         type="button"
                         onClick={() => openProductModal(product)}
@@ -340,7 +354,7 @@ export function ProductsShowcase({
                       }}
                       className="w-full flex-1 flex flex-col justify-between text-left cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400 focus-visible:ring-inset"
                     >
-                      <div className="w-full p-2 sm:p-3.5 space-y-1 sm:space-y-1.5">
+                      <div className="w-full p-2 sm:p-2.5 space-y-1">
                         <div className="flex items-center justify-between gap-1 text-[9px] sm:text-[10px]">
                           <span className="hidden sm:inline font-mono text-gray-400 truncate">
                             {product.sku ? `SKU: ${product.sku}` : "Enterprise"}
@@ -359,7 +373,7 @@ export function ProductsShowcase({
                         </p>
                       </div>
 
-                      <div className="w-full px-2 pb-2 pt-1.5 sm:px-3.5 sm:pb-3 sm:pt-2 flex items-center justify-between gap-1 border-t border-[var(--of-hairline)]">
+                      <div className="w-full px-2 pb-2 pt-1.5 sm:px-2.5 sm:pb-2.5 sm:pt-1.5 flex items-center justify-between gap-1 border-t border-[var(--of-hairline)]">
                         <span className="text-[11px] sm:text-xs font-bold text-white tabular-nums truncate">
                           {product.price || "Quote"}
                         </span>
@@ -379,11 +393,11 @@ export function ProductsShowcase({
               );
             })}
             </div>
-            {filteredProducts.length > INITIAL_VISIBLE_COUNT && (
+            {filteredProducts.length > 2 && (
               <ShowcaseExpandBar
                 expanded={expanded}
                 totalCount={filteredProducts.length}
-                visibleCount={visibleProducts.length}
+                responsiveCounts={{ mobile: 2, tablet: 3, desktop: 4 }}
                 itemLabel="Products"
                 sectionId="products"
                 onToggle={() => setExpanded((prev) => !prev)}

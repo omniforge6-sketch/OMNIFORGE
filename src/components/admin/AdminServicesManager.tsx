@@ -638,7 +638,7 @@ export function AdminServicesManager({
             </div>
             <div>
               <label className="block text-xs text-gray-300 mb-1">
-                Primary Cover / Video URL (Cloudinary)
+                Service Card Cover Image / Video URL (shown on the Services cards &amp; detail view)
               </label>
               <div className="flex flex-wrap items-center gap-2">
                 <input

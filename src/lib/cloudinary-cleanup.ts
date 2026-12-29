@@ -17,6 +17,7 @@ const MEDIA_BEARING_COLLECTIONS = [
   "services",
   "products",
   "projects",
+  "team_members",
   "deliverables",
   "project_messages",
   "leads",

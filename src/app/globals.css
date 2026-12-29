@@ -29,7 +29,7 @@
   --of-accent-300: color-mix(in srgb, var(--of-accent, #7c3aed) 48%, #ffffff);
   --of-accent-400: color-mix(in srgb, var(--of-accent, #7c3aed) 74%, #ffffff);
   --of-accent-700: color-mix(in srgb, var(--of-accent, #7c3aed) 80%, #000000);
-  --of-card-radius: 1.25rem;
+  --of-card-radius: 0.625rem;
   --of-z-header: 40;
   --of-z-modal: 50;
   --of-z-lightbox: 80;

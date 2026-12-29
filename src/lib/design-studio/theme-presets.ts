@@ -139,10 +139,10 @@ export function themeToCssVariables(
   const safe = sanitizeSiteTheme(theme);
   const cardRadius =
     safe.radiusScale === "sharp"
-      ? "0.625rem"
+      ? "0.375rem"
       : safe.radiusScale === "pill"
-        ? "1.75rem"
-        : "1.25rem";
+        ? "1rem"
+        : "0.625rem";
 
   return {
     "--of-canvas": safe.canvasBg,

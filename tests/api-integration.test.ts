@@ -464,4 +464,47 @@ describe("Production API security, health, and boundary integration tests", () =
     });
     assert.equal(cronPostUnauth.status, 401);
   });
+
+  it("Serves public /team page & API without leaking emails and guards team mutations", async () => {
+    const [pageRes, publicApiRes, adminListRes, postRes, patchRes, deleteRes] =
+      await Promise.all([
+        fetchRoute("/team"),
+        fetchRoute("/api/team"),
+        fetchRoute("/api/team?all=true"),
+        fetchRoute("/api/team", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name: "Unauthorized", title: "Test" }),
+        }),
+        fetchRoute("/api/team/sample-id", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ isPinned: true }),
+        }),
+        fetchRoute("/api/team/sample-id", {
+          method: "DELETE",
+        }),
+      ]);
+
+    assert.equal(pageRes.status, 200);
+    const html = await pageRes.text();
+    assert.ok(html.includes("Meet the people building"));
+    assert.equal(html.includes("linkedEmail"), false);
+
+    assert.equal(publicApiRes.status, 200);
+    assert.ok(publicApiRes.headers.get("cache-control")?.includes("public"));
+    const apiJson = (await publicApiRes.json()) as {
+      members: Array<Record<string, unknown>>;
+    };
+    assert.ok(Array.isArray(apiJson.members));
+    for (const member of apiJson.members) {
+      assert.equal("linkedEmail" in member, false);
+      assert.equal("photoPublicId" in member, false);
+    }
+
+    assert.equal(adminListRes.status, 401);
+    assert.equal(postRes.status, 401);
+    assert.equal(patchRes.status, 401);
+    assert.equal(deleteRes.status, 401);
+  });
 });

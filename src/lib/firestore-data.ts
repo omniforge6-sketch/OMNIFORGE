@@ -18,8 +18,10 @@ import type {
   ProductItem,
   ProjectItem,
   PublicShowcasePayload,
+  PublicTeamPayload,
   ServiceItem,
   SiteSettings,
+  TeamMemberItem,
 } from "@/types/domain";
 
 export function invalidateShowcaseCache(): void {
@@ -28,6 +30,50 @@ export function invalidateShowcaseCache(): void {
   } catch {
     // Ignore outside request/route-handler execution contexts
   }
+}
+
+export function invalidateTeamCache(): void {
+  try {
+    revalidateTag("team", { expire: 0 });
+  } catch {
+    // Ignore outside request/route-handler execution contexts
+  }
+}
+
+export function sortTeamMembers(items: TeamMemberItem[]): TeamMemberItem[] {
+  return [...items].sort((a, b) => {
+    const pinDiff = (b.isPinned ? 1 : 0) - (a.isPinned ? 1 : 0);
+    if (pinDiff !== 0) return pinDiff;
+    const orderDiff = (a.order ?? 999) - (b.order ?? 999);
+    if (orderDiff !== 0) return orderDiff;
+    return String(b.createdAt || "").localeCompare(String(a.createdAt || ""));
+  });
+}
+
+export function sanitizePublicTeamMember(
+  item: TeamMemberItem
+): TeamMemberItem {
+  return {
+    id: item.id,
+    name: item.name || "",
+    title: item.title || "",
+    teamBadge:
+      item.teamBadge === "admin" || item.teamBadge === "lead"
+        ? item.teamBadge
+        : "member",
+    department: item.department || "",
+    bio: item.bio || "",
+    currentlyWorkingOn: item.currentlyWorkingOn || "",
+    photoUrl: item.photoUrl || "",
+    skills: Array.isArray(item.skills) ? item.skills : [],
+    ...(item.socialUrl ? { socialUrl: item.socialUrl } : {}),
+    isPinned: Boolean(item.isPinned),
+    active: item.active !== false,
+    order: typeof item.order === "number" ? item.order : 999,
+    createdAt: item.createdAt || "",
+    updatedAt: item.updatedAt || "",
+    createdBy: "",
+  };
 }
 
 function toPlainValue(value: unknown): unknown {
@@ -386,6 +432,86 @@ export async function getPublicShowcaseData(): Promise<PublicShowcasePayload> {
       cloudinaryConfigured: isCloudinaryConfigured(),
       mailerConfigured: isMailerConfigured(),
     });
+  }
+}
+
+async function fetchPublicTeamUncached(): Promise<PublicTeamPayload> {
+  const db = getAdminDb();
+  if (!db) {
+    throw new Error("Database unavailable for team fetch.");
+  }
+
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const teamBase = db
+      .collection("team_members")
+      .where("active", "==", true)
+      .select(
+        "name",
+        "title",
+        "teamBadge",
+        "department",
+        "bio",
+        "currentlyWorkingOn",
+        "photoUrl",
+        "skills",
+        "socialUrl",
+        "isPinned",
+        "active",
+        "order",
+        "createdAt",
+        "updatedAt"
+      );
+
+    const queryPromise = Promise.all([
+      getSiteSettingsOrThrow(),
+      getQueryWithIndexFallback(
+        teamBase.orderBy("order", "asc").limit(80),
+        teamBase.limit(100)
+      ),
+    ]);
+    queryPromise.catch(() => {});
+
+    const timeoutPromise = new Promise<never>((_, reject) => {
+      timeoutId = setTimeout(() => reject(new Error("Team read timeout")), 5000);
+    });
+
+    const [settings, teamSnap] = await Promise.race([queryPromise, timeoutPromise]);
+    const members = sortTeamMembers(
+      teamSnap.docs
+        .map((d) => {
+          const plain = toPlainValue(d.data()) as Partial<TeamMemberItem>;
+          return sanitizePublicTeamMember({
+            ...(plain as TeamMemberItem),
+            id: d.id,
+          });
+        })
+        .filter((m) => m.active !== false && Boolean(m.name.trim()))
+    ).slice(0, 80);
+
+    return {
+      settings: sanitizePublicSettings(settings),
+      members,
+    };
+  } finally {
+    if (timeoutId) clearTimeout(timeoutId);
+  }
+}
+
+const getCachedPublicTeam = unstable_cache(
+  fetchPublicTeamUncached,
+  ["omniforge-public-team-v1"],
+  { revalidate: 60, tags: ["team", "showcase"] }
+);
+
+export async function getPublicTeamData(): Promise<PublicTeamPayload> {
+  try {
+    return await getCachedPublicTeam();
+  } catch {
+    return {
+      settings: sanitizePublicSettings(DEFAULT_SITE_SETTINGS),
+      members: [],
+    };
   }
 }
 

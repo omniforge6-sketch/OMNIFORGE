@@ -406,3 +406,31 @@ export interface AdminNotificationItem {
   resolvedByEmail?: string;
   resolvedAt?: string;
 }
+
+export type TeamBadge = "admin" | "lead" | "member";
+
+export interface TeamMemberItem {
+  id: string;
+  name: string;
+  title: string;
+  teamBadge: TeamBadge;
+  department: string;
+  bio: string;
+  currentlyWorkingOn: string;
+  photoUrl: string;
+  photoPublicId?: string;
+  skills: string[];
+  socialUrl?: string;
+  linkedEmail?: string;
+  isPinned: boolean;
+  active: boolean;
+  order: number;
+  createdAt: string;
+  updatedAt: string;
+  createdBy: string;
+}
+
+export interface PublicTeamPayload {
+  settings: SiteSettings;
+  members: TeamMemberItem[];
+}
