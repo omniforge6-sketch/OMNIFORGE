@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CheckCircle2, Edit3, FolderKanban, Megaphone, Plus, Save, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, CheckCircle2, Edit3, FolderKanban, LayoutGrid, Megaphone, Plus, Save, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { AutoResizeImage } from "@/components/AutoResizeImage";
 import { CloudinaryUploadButton } from "@/components/CloudinaryUploadButton";
@@ -9,6 +9,7 @@ import { AVAILABLE_SERVICE_ICONS, ServiceIcon } from "@/components/ServiceIcon";
 import { useToast } from "@/context/ToastContext";
 import { isImageMediaUrl } from "@/lib/image-resize";
 import { usePendingUploads } from "@/lib/pending-uploads";
+import { computeServiceBentoLayout } from "@/lib/service-bento-layout";
 import { collectServiceImages, sanitizeHttpUrl } from "@/lib/validation-core";
 import { authFetch } from "@/lib/api-client";
 import type {
@@ -84,9 +85,71 @@ export function AdminServicesManager({
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [approvingId, setApprovingId] = useState<string | null>(null);
+  const [updatingLayoutId, setUpdatingLayoutId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [selectedCategoryTab, setSelectedCategoryTab] = useState<string>("All");
   const [newCategoryName, setNewCategoryName] = useState("");
+
+  const liveServices = useMemo(
+    () => services.filter((s) => s.published !== false).sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
+    [services]
+  );
+
+  async function handleQuickSpanChange(svc: ServiceItem, nextSpan: BentoSpan) {
+    if ((svc.bentoSpan || "standard") === nextSpan) return;
+    setUpdatingLayoutId(svc.id);
+    setError("");
+    try {
+      const res = await authFetch(`/api/services/${svc.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ bentoSpan: nextSpan }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Failed to update layout.");
+      toast.success(`"${svc.title}" set to ${nextSpan}.`);
+      await onRefresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to update card layout.");
+    } finally {
+      setUpdatingLayoutId(null);
+    }
+  }
+
+  async function handleMoveOrder(svc: ServiceItem, direction: -1 | 1) {
+    const ordered = [...services].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+    const idx = ordered.findIndex((s) => s.id === svc.id);
+    const swapIdx = idx + direction;
+    if (idx < 0 || swapIdx < 0 || swapIdx >= ordered.length) return;
+
+    const current = ordered[idx];
+    const neighbor = ordered[swapIdx];
+    const currentOrder = current.order ?? idx + 1;
+    const neighborOrder = neighbor.order ?? swapIdx + 1;
+    const nextCurrentOrder = currentOrder === neighborOrder ? swapIdx + 1 : neighborOrder;
+    const nextNeighborOrder = currentOrder === neighborOrder ? idx + 1 : currentOrder;
+
+    setUpdatingLayoutId(svc.id);
+    setError("");
+    try {
+      const [r1, r2] = await Promise.all([
+        authFetch(`/api/services/${current.id}`, {
+          method: "PATCH",
+          body: JSON.stringify({ order: nextCurrentOrder }),
+        }),
+        authFetch(`/api/services/${neighbor.id}`, {
+          method: "PATCH",
+          body: JSON.stringify({ order: nextNeighborOrder }),
+        }),
+      ]);
+      if (!r1.ok || !r2.ok) throw new Error("Failed to reorder services.");
+      toast.success("Service order updated.");
+      await onRefresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to reorder services.");
+    } finally {
+      setUpdatingLayoutId(null);
+    }
+  }
 
   function scrollToForm() {
     requestAnimationFrame(() =>
@@ -455,6 +518,61 @@ export function AdminServicesManager({
         </div>
       </div>
 
+      {/* Compact Closed-Rectangle Layout Preview & Quick Controls */}
+      {liveServices.length > 0 && (() => {
+        const previewLayout = computeServiceBentoLayout(liveServices);
+        return (
+          <div className="rounded-xl border border-violet-500/25 bg-[#11131A] p-3.5 sm:p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <LayoutGrid className="w-4 h-4 text-violet-400 shrink-0" aria-hidden="true" />
+                <div>
+                  <h3 className="font-display text-xs sm:text-sm font-bold text-white">
+                    Live Desktop Card Arrangement ({liveServices.length} Live)
+                  </h3>
+                  <p className="text-[10px] sm:text-[11px] text-gray-400">
+                    Cards automatically pack inside one tight rectangle with zero gaps — mix{" "}
+                    <strong className="text-gray-200">Tall (Vertical)</strong>,{" "}
+                    <strong className="text-gray-200">Standard</strong>, and{" "}
+                    <strong className="text-gray-200">Wide (Horizontal)</strong> freely.
+                  </p>
+                </div>
+              </div>
+              <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-medium text-emerald-300">
+                Auto-packed Rectangle
+              </span>
+            </div>
+
+            <div className={`${previewLayout.previewContainerClass} rounded-lg border border-white/10 bg-[#0B0C10] p-2`}>
+              {liveServices.map((svc, idx) => {
+                const p = previewLayout.placements[svc.id];
+                if (!p) return null;
+                return (
+                  <div
+                    key={svc.id}
+                    className={`${p.previewClass} rounded-md border border-violet-500/35 bg-violet-600/12 px-2 py-2 flex flex-col justify-between gap-1 min-h-[48px]`}
+                  >
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-[9px] font-mono text-violet-300">#{idx + 1}</span>
+                      <span className="text-[8px] font-semibold uppercase tracking-wider text-gray-300">
+                        {p.layoutMode === "tall"
+                          ? "Vertical"
+                          : p.layoutMode === "horizontal"
+                            ? "Horizontal"
+                            : "Compact"}
+                      </span>
+                    </div>
+                    <p className="text-[10px] font-semibold text-white truncate">
+                      {svc.title}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })()}
+
       {!formOpen && error && (
         <div
           role="alert"
@@ -596,9 +714,9 @@ export function AdminServicesManager({
                 }
                 className="w-full rounded-xl border border-white/10 bg-[#0B0C10] px-3 py-2 text-sm text-white focus:border-violet-500 focus:outline-none"
               >
-                <option value="standard">Standard (2 cols)</option>
-                <option value="wide">Wide (4 cols)</option>
-                <option value="tall">Tall (2 cols × 2 rows)</option>
+                <option value="standard">Standard (Compact)</option>
+                <option value="tall">Tall (Vertical — 2 rows)</option>
+                <option value="wide">Wide (Horizontal — 2× width)</option>
               </select>
             </div>
             <div>
@@ -1077,7 +1195,54 @@ export function AdminServicesManager({
                         })()}
                       </div>
 
-                      <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 sm:pt-3 border-t border-white/[0.06]">
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/[0.06]">
+                        <div className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-[#11131A] p-0.5">
+                          {(["standard", "tall", "wide"] as BentoSpan[]).map((span) => {
+                            const active = (svc.bentoSpan || "standard") === span;
+                            const label =
+                              span === "tall" ? "Tall" : span === "wide" ? "Wide" : "Std";
+                            return (
+                              <button
+                                key={span}
+                                type="button"
+                                disabled={updatingLayoutId === svc.id}
+                                onClick={() => void handleQuickSpanChange(svc, span)}
+                                className={`px-2 py-0.5 rounded text-[10px] font-semibold transition cursor-pointer disabled:opacity-50 ${
+                                  active
+                                    ? "bg-violet-600 text-white"
+                                    : "text-gray-400 hover:text-white hover:bg-white/[0.06]"
+                                }`}
+                              >
+                                {label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            disabled={updatingLayoutId === svc.id}
+                            aria-label={`Move ${svc.title} up`}
+                            title="Move earlier"
+                            onClick={() => void handleMoveOrder(svc, -1)}
+                            className="p-1 rounded-md border border-white/10 bg-[#11131A] text-gray-300 hover:text-white hover:border-violet-500/40 transition cursor-pointer disabled:opacity-40"
+                          >
+                            <ArrowUp className="w-3 h-3" aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={updatingLayoutId === svc.id}
+                            aria-label={`Move ${svc.title} down`}
+                            title="Move later"
+                            onClick={() => void handleMoveOrder(svc, 1)}
+                            className="p-1 rounded-md border border-white/10 bg-[#11131A] text-gray-300 hover:text-white hover:border-violet-500/40 transition cursor-pointer disabled:opacity-40"
+                          >
+                            <ArrowDown className="w-3 h-3" aria-hidden="true" />
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/[0.06]">
                         <span className="text-[11px] sm:text-xs text-gray-400 truncate">
                           {svc.startingPrice || "Custom"} ·{" "}
                           {svc.deliverables?.length || 0} deliverables ·{" "}

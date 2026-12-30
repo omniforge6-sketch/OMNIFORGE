@@ -38,7 +38,8 @@ export function isImageMediaUrl(
  */
 export function getAutoResizedImageUrl(
   rawUrl: string,
-  maxWidth: number = 1400
+  maxWidth: number = 1400,
+  quality: "auto" | "best" = "auto"
 ): string {
   const url = (rawUrl || "").trim();
   if (!url) return "";
@@ -64,8 +65,9 @@ export function getAutoResizedImageUrl(
     return url;
   }
 
+  const qToken = quality === "best" ? "q_auto:best" : "q_auto";
   const transform =
-    maxWidth > 0 ? `f_auto,q_auto,c_limit,w_${maxWidth}` : "f_auto,q_auto";
+    maxWidth > 0 ? `f_auto,${qToken},c_limit,w_${maxWidth}` : `f_auto,${qToken}`;
   return `${prefix}${transform}/${rest}`;
 }
 

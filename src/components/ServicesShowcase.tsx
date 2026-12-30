@@ -17,6 +17,7 @@ import { ServiceIcon } from "@/components/ServiceIcon";
 import { AutoResizeImage } from "@/components/AutoResizeImage";
 import { useAuth } from "@/context/AuthContext";
 import { getAutoResizedImageUrl } from "@/lib/image-resize";
+import { computeServiceBentoLayout } from "@/lib/service-bento-layout";
 import { collectServiceImages } from "@/lib/validation-core";
 import type { ProjectItem, ServiceItem } from "@/types/domain";
 
@@ -108,195 +109,215 @@ export function ServicesShowcase({
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-2 lg:grid-cols-6 lg:grid-flow-dense lg:auto-rows-[minmax(116px,auto)] gap-2 sm:gap-2.5">
-              {services.map((svc) => {
-                const isWide = svc.bentoSpan === "wide";
-                const isTall = svc.bentoSpan === "tall";
-                // Mobile/tablet (< lg): all 4 cards remain identical uniform 2x2 size.
-                // Desktop (lg+): restore the classic 6-column bento grid layout.
-                const desktopSpanClass = isWide
-                  ? "lg:col-span-4"
-                  : isTall
-                    ? "lg:col-span-2 lg:row-span-2"
-                    : "lg:col-span-2";
+            (() => {
+              const bentoLayout = computeServiceBentoLayout(services);
+              return (
+                <div className={bentoLayout.containerClass}>
+                  {services.map((svc) => {
+                    const placement = bentoLayout.placements[svc.id] || {
+                      gridClass: "lg:col-span-2",
+                      layoutMode: "stacked" as const,
+                      effectiveSpan: "standard" as const,
+                      previewClass: "col-span-2",
+                    };
+                    const isHorizontal = placement.layoutMode === "horizontal";
+                    const isTall = placement.layoutMode === "tall";
+                    const isNarrowHorizontal =
+                      isHorizontal &&
+                      services.length === 4 &&
+                      services.filter((s) => s.bentoSpan === "tall").length === 2;
 
-                const isSelected = activeService?.id === svc.id;
-                const matchingProjects = projects.filter(
-                  (p) =>
-                    p.serviceId === svc.id ||
-                    (p.category || "").toLowerCase() === (svc.category || "").toLowerCase()
-                ).length;
+                    const isSelected = activeService?.id === svc.id;
+                    const matchingProjects = projects.filter(
+                      (p) =>
+                        p.serviceId === svc.id ||
+                        (p.category || "").toLowerCase() === (svc.category || "").toLowerCase()
+                    ).length;
 
-                const servicePhotos = collectServiceImages(svc);
-                const cardImageUrl =
-                  servicePhotos.find((u) => !brokenCardMedia[u]) || "";
-                const hasCardVideo =
-                  !cardImageUrl &&
-                  svc.mediaType === "video" &&
-                  Boolean(svc.mediaUrl) &&
-                  !brokenCardMedia[svc.mediaUrl];
-                const hasCardMedia = Boolean(cardImageUrl || hasCardVideo);
+                    const servicePhotos = collectServiceImages(svc);
+                    const cardImageUrl =
+                      servicePhotos.find((u) => !brokenCardMedia[u]) || "";
+                    const hasCardVideo =
+                      !cardImageUrl &&
+                      svc.mediaType === "video" &&
+                      Boolean(svc.mediaUrl) &&
+                      !brokenCardMedia[svc.mediaUrl];
+                    const hasCardMedia = Boolean(cardImageUrl || hasCardVideo);
 
-                const renderHeader = () => (
-                  <div className="relative flex items-center justify-between gap-1.5 min-w-0">
-                    <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-md bg-violet-600/15 border border-violet-500/30 flex items-center justify-center text-violet-300 group-hover:bg-violet-600 group-hover:text-white transition shrink-0">
-                      <ServiceIcon name={svc.icon} className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
-                    </div>
-                    <span className="rounded-md border border-[var(--of-hairline)] bg-[var(--of-surface-2)] px-1.5 py-0.5 text-[8px] sm:text-[9px] font-mono text-gray-300 truncate max-w-[100px] sm:max-w-[125px]">
-                      {svc.category}
-                    </span>
-                  </div>
-                );
+                    const renderHeader = () => (
+                      <div className="relative flex items-center justify-between gap-1 min-w-0">
+                        <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-md bg-violet-600/15 border border-violet-500/30 flex items-center justify-center text-violet-300 group-hover:bg-violet-600 group-hover:text-white transition shrink-0">
+                          <ServiceIcon name={svc.icon} className="w-3 h-3" />
+                        </div>
+                        <span className="rounded-md border border-[var(--of-hairline)] bg-[var(--of-surface-2)] px-1.5 py-0.5 text-[8px] font-mono text-gray-300 truncate max-w-[88px] sm:max-w-[110px]">
+                          {svc.category}
+                        </span>
+                      </div>
+                    );
 
-                const renderMedia = (frameClass: string, maxTransform: number) =>
-                  hasCardMedia ? (
-                    <div
-                      className={`relative overflow-hidden rounded-md border border-[var(--of-hairline)] bg-[#06070A] ${frameClass}`}
-                    >
-                      {hasCardVideo ? (
-                        <>
-                          <video
-                            src={svc.mediaUrl}
-                            muted
-                            loop
-                            playsInline
-                            preload="metadata"
-                            onError={() =>
-                              setBrokenCardMedia((prev) => ({
-                                ...prev,
-                                [svc.mediaUrl]: true,
-                              }))
-                            }
-                            className="absolute inset-1 w-[calc(100%-0.5rem)] h-[calc(100%-0.5rem)] object-contain group-hover:scale-[1.03] motion-reduce:group-hover:scale-100 transition duration-500"
-                          />
-                          <span className="pointer-events-none absolute right-1 top-1 inline-flex items-center gap-0.5 rounded bg-black/80 border border-white/15 px-1.5 py-0.5 text-[8px] font-semibold text-white">
-                            <Play
-                              className="w-2 h-2 text-violet-400 fill-violet-400"
-                              aria-hidden="true"
-                            />
-                            Video
-                          </span>
-                        </>
-                      ) : (
-                        <>
-                          <img
-                            src={getAutoResizedImageUrl(cardImageUrl, maxTransform)}
-                            alt={svc.title}
-                            loading="lazy"
-                            decoding="async"
-                            onError={() =>
-                              setBrokenCardMedia((prev) => ({
-                                ...prev,
-                                [cardImageUrl]: true,
-                              }))
-                            }
-                            className="absolute inset-1 w-[calc(100%-0.5rem)] h-[calc(100%-0.5rem)] object-contain group-hover:scale-[1.03] motion-reduce:group-hover:scale-100 transition duration-500"
-                          />
-                          {servicePhotos.length > 1 && (
-                            <span className="pointer-events-none absolute right-1 bottom-1 inline-flex items-center gap-0.5 rounded bg-[#0b0c10]/85 border border-white/15 px-1 py-0.5 text-[8px] font-medium text-gray-200">
-                              <ImageIcon className="w-2.5 h-2.5 text-violet-300" aria-hidden="true" />
-                              {servicePhotos.length}
-                            </span>
+                    const renderMedia = (frameClass: string, maxTransform: number) =>
+                      hasCardMedia ? (
+                        <div
+                          className={`relative overflow-hidden rounded-md border border-[var(--of-hairline)] bg-[#06070A] ${frameClass}`}
+                        >
+                          {hasCardVideo ? (
+                            <>
+                              <video
+                                src={svc.mediaUrl}
+                                muted
+                                loop
+                                playsInline
+                                preload="metadata"
+                                onError={() =>
+                                  setBrokenCardMedia((prev) => ({
+                                    ...prev,
+                                    [svc.mediaUrl]: true,
+                                  }))
+                                }
+                                className="absolute inset-0.5 w-[calc(100%-0.25rem)] h-[calc(100%-0.25rem)] object-contain group-hover:scale-[1.03] motion-reduce:group-hover:scale-100 transition duration-500"
+                              />
+                              <span className="pointer-events-none absolute right-1 top-1 inline-flex items-center gap-0.5 rounded bg-black/80 border border-white/15 px-1 py-0.5 text-[7px] font-semibold text-white">
+                                <Play
+                                  className="w-2 h-2 text-violet-400 fill-violet-400"
+                                  aria-hidden="true"
+                                />
+                                Video
+                              </span>
+                            </>
+                          ) : (
+                            <>
+                              <img
+                                src={getAutoResizedImageUrl(cardImageUrl, maxTransform)}
+                                alt={svc.title}
+                                loading="lazy"
+                                decoding="async"
+                                onError={() =>
+                                  setBrokenCardMedia((prev) => ({
+                                    ...prev,
+                                    [cardImageUrl]: true,
+                                  }))
+                                }
+                                className="absolute inset-0.5 w-[calc(100%-0.25rem)] h-[calc(100%-0.25rem)] object-contain group-hover:scale-[1.03] motion-reduce:group-hover:scale-100 transition duration-500"
+                              />
+                              {servicePhotos.length > 1 && (
+                                <span className="pointer-events-none absolute right-1 bottom-1 inline-flex items-center gap-0.5 rounded bg-[#0b0c10]/85 border border-white/15 px-1 py-0.5 text-[7px] font-medium text-gray-200">
+                                  <ImageIcon className="w-2 h-2 text-violet-300" aria-hidden="true" />
+                                  {servicePhotos.length}
+                                </span>
+                              )}
+                            </>
                           )}
-                        </>
-                      )}
-                    </div>
-                  ) : (
-                    <div
-                      className={`relative rounded-md border border-[var(--of-hairline)] bg-[#06070A] flex items-center justify-center text-violet-400/70 ${frameClass}`}
-                    >
-                      <ServiceIcon name={svc.icon} className="w-6 h-6" />
-                    </div>
-                  );
-
-                const renderCopy = () => (
-                  <div className="relative flex-1 space-y-0.5 min-w-0">
-                    <h3
-                      className={`font-display text-[11px] sm:text-xs font-bold text-white group-hover:text-violet-200 transition leading-snug ${
-                        isTall ? "line-clamp-2 lg:line-clamp-3" : "line-clamp-2"
-                      }`}
-                    >
-                      {svc.title}
-                    </h3>
-                    <p
-                      className={`text-[9px] sm:text-[11px] text-gray-400 leading-snug ${
-                        isTall ? "line-clamp-2 lg:line-clamp-3" : "line-clamp-2"
-                      }`}
-                    >
-                      {svc.tagline}
-                    </p>
-                  </div>
-                );
-
-                const renderFooter = () => (
-                  <div className="relative mt-auto pt-1.5 border-t border-[var(--of-hairline)] flex items-center justify-between gap-1 text-[9px] sm:text-[11px] text-gray-400">
-                    <span className="truncate font-semibold text-white/90 sm:font-normal sm:text-gray-300">
-                      {svc.startingPrice || "Custom"}
-                    </span>
-                    <span className="inline-flex items-center gap-0.5 text-violet-300 font-medium shrink-0">
-                      <span className="hidden sm:inline">
-                        {matchingProjects > 0
-                          ? `${matchingProjects} Work${matchingProjects > 1 ? "s" : ""}`
-                          : "View"}
-                      </span>
-                      <span className="sm:hidden">View</span>
-                      <ArrowUpRight className="w-2.5 h-2.5 sm:w-3 sm:h-3" aria-hidden="true" />
-                    </span>
-                  </div>
-                );
-
-                const cardBaseClass = `${desktopSpanClass} group relative h-full overflow-hidden rounded-lg border text-left p-2 sm:p-2.5 transition duration-200 motion-reduce:transition-none cursor-pointer shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] ${
-                  isSelected
-                    ? "border-violet-500/75 bg-[var(--of-surface-2)] shadow-[0_0_18px_rgba(124,58,237,0.18)]"
-                    : "border-[var(--of-hairline)] bg-[var(--of-surface-1)] hover:border-[var(--of-hairline-strong)] hover:bg-[var(--of-surface-2)] hover:shadow-[0_10px_24px_rgba(0,0,0,0.4)]"
-                }`;
-
-                return (
-                  <button
-                    key={svc.id}
-                    type="button"
-                    aria-pressed={isSelected}
-                    onClick={() => handleBentoClick(svc.id)}
-                    className={
-                      isWide
-                        ? `${cardBaseClass} flex flex-col justify-between gap-1.5 sm:gap-2 lg:grid lg:grid-cols-12 lg:gap-3 lg:items-stretch`
-                        : `${cardBaseClass} flex flex-col justify-between gap-1.5 sm:gap-2`
-                    }
-                  >
-                    <div className="pointer-events-none absolute -right-10 -top-10 h-24 w-24 rounded-full bg-violet-600/10 blur-2xl group-hover:bg-violet-600/20 transition" />
-
-                    {isWide ? (
-                      <>
-                        {/* Mobile/tablet stays identical stacked card; desktop splits left text + right image */}
-                        <div className="flex flex-col justify-between gap-1.5 sm:gap-2 flex-1 min-w-0 lg:col-span-6">
-                          {renderHeader()}
-                          <div className="lg:hidden">
-                            {renderMedia("w-full aspect-[16/10]", 640)}
-                          </div>
-                          {renderCopy()}
-                          {renderFooter()}
                         </div>
-                        <div className="hidden lg:flex lg:col-span-6">
-                          {renderMedia("w-full h-full min-h-[120px]", 840)}
+                      ) : (
+                        <div
+                          className={`relative rounded-md border border-[var(--of-hairline)] bg-[#06070A] flex items-center justify-center text-violet-400/70 ${frameClass}`}
+                        >
+                          <ServiceIcon name={svc.icon} className="w-5 h-5" />
                         </div>
-                      </>
-                    ) : (
-                      <>
-                        {renderHeader()}
-                        {renderMedia(
-                          isTall
-                            ? "w-full aspect-[16/10] lg:flex-1 lg:aspect-auto lg:min-h-[148px]"
-                            : "w-full aspect-[16/10]",
-                          isTall ? 720 : 640
+                      );
+
+                    const renderCopy = () => (
+                      <div className="relative flex-1 space-y-0.5 min-w-0">
+                        <h3
+                          className={`font-display text-[10px] sm:text-[11px] font-bold text-white group-hover:text-violet-200 transition leading-tight ${
+                            isTall ? "line-clamp-2 lg:line-clamp-3" : "line-clamp-2"
+                          }`}
+                        >
+                          {svc.title}
+                        </h3>
+                        <p
+                          className={`text-[9px] sm:text-[10px] text-gray-400 leading-snug ${
+                            isTall ? "line-clamp-1 lg:line-clamp-3" : "line-clamp-1 lg:line-clamp-2"
+                          }`}
+                        >
+                          {svc.tagline}
+                        </p>
+                      </div>
+                    );
+
+                    const renderFooter = () => (
+                      <div className="relative mt-auto pt-1 border-t border-[var(--of-hairline)] flex items-center justify-between gap-1 text-[9px] sm:text-[10px] text-gray-400">
+                        <span className="truncate font-semibold text-white/90 sm:font-normal sm:text-gray-300">
+                          {svc.startingPrice || "Custom"}
+                        </span>
+                        <span className="inline-flex items-center gap-0.5 text-violet-300 font-medium shrink-0">
+                          <span className="hidden sm:inline">
+                            {matchingProjects > 0
+                              ? `${matchingProjects} Work${matchingProjects > 1 ? "s" : ""}`
+                              : "View"}
+                          </span>
+                          <span className="sm:hidden">View</span>
+                          <ArrowUpRight className="w-2.5 h-2.5" aria-hidden="true" />
+                        </span>
+                      </div>
+                    );
+
+                    const cardBaseClass = `${placement.gridClass} group relative h-full overflow-hidden rounded-lg border text-left p-1.5 sm:p-2 transition duration-200 motion-reduce:transition-none cursor-pointer shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] ${
+                      isSelected
+                        ? "border-violet-500/75 bg-[var(--of-surface-2)] shadow-[0_0_16px_rgba(124,58,237,0.18)]"
+                        : "border-[var(--of-hairline)] bg-[var(--of-surface-1)] hover:border-[var(--of-hairline-strong)] hover:bg-[var(--of-surface-2)] hover:shadow-[0_10px_24px_rgba(0,0,0,0.4)]"
+                    }`;
+
+                    return (
+                      <button
+                        key={svc.id}
+                        type="button"
+                        aria-pressed={isSelected}
+                        onClick={() => handleBentoClick(svc.id)}
+                        className={
+                          isHorizontal
+                            ? `${cardBaseClass} flex flex-col justify-between gap-1.5 lg:grid lg:grid-cols-12 lg:gap-2 lg:items-stretch`
+                            : `${cardBaseClass} flex flex-col justify-between gap-1.5`
+                        }
+                      >
+                        <div className="pointer-events-none absolute -right-10 -top-10 h-20 w-20 rounded-full bg-violet-600/10 blur-2xl group-hover:bg-violet-600/20 transition" />
+
+                        {isHorizontal ? (
+                          <>
+                            <div
+                              className={`flex flex-col justify-between gap-1 flex-1 min-w-0 ${
+                                isNarrowHorizontal ? "lg:col-span-7" : "lg:col-span-6"
+                              }`}
+                            >
+                              {renderHeader()}
+                              <div className="lg:hidden">
+                                {renderMedia("w-full aspect-[16/10]", 560)}
+                              </div>
+                              {renderCopy()}
+                              {renderFooter()}
+                            </div>
+                            <div
+                              className={`hidden lg:flex ${
+                                isNarrowHorizontal ? "lg:col-span-5" : "lg:col-span-6"
+                              }`}
+                            >
+                              {renderMedia(
+                                isNarrowHorizontal
+                                  ? "w-full h-full min-h-[78px]"
+                                  : "w-full h-full min-h-[96px]",
+                                isNarrowHorizontal ? 480 : 720
+                              )}
+                            </div>
+                          </>
+                        ) : (
+                          <>
+                            {renderHeader()}
+                            {renderMedia(
+                              isTall
+                                ? "w-full aspect-[16/10] lg:flex-1 lg:aspect-auto lg:min-h-[120px]"
+                                : "w-full aspect-[16/10] lg:aspect-[16/9]",
+                              isTall ? 680 : 560
+                            )}
+                            {renderCopy()}
+                            {renderFooter()}
+                          </>
                         )}
-                        {renderCopy()}
-                        {renderFooter()}
-                      </>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              );
+            })()
           )}
         </div>
       </section>

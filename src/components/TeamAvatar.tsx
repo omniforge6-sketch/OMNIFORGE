@@ -18,7 +18,7 @@ interface TeamAvatarProps {
   name: string;
   photoUrl?: string;
   caption?: string;
-  mode?: "showcase" | "thumbnail";
+  mode?: "showcase" | "thumbnail" | "circle";
   className?: string;
   badgeTone?: "admin" | "lead" | "member";
 }
@@ -62,12 +62,20 @@ export function TeamAvatar({
         role="img"
         aria-label={`${name || "Team member"} avatar`}
         className={`flex flex-col items-center justify-center bg-gradient-to-br ${fallbackTone} select-none ${
-          mode === "thumbnail" ? "rounded-xl w-12 h-12 shrink-0 border border-[var(--of-hairline)]" : "w-full h-full"
+          mode === "circle"
+            ? "rounded-full w-14 h-14 sm:w-16 sm:h-16 shrink-0"
+            : mode === "thumbnail"
+              ? "rounded-full w-10 h-10 shrink-0 border border-[var(--of-hairline)]"
+              : "w-full h-full"
         } ${className}`}
       >
         <span
           className={`font-display font-bold tracking-wider ${
-            mode === "thumbnail" ? "text-sm" : "text-3xl sm:text-4xl"
+            mode === "circle"
+              ? "text-sm sm:text-base"
+              : mode === "thumbnail"
+                ? "text-xs"
+                : "text-3xl sm:text-4xl"
           }`}
         >
           {initials}
@@ -76,11 +84,37 @@ export function TeamAvatar({
     );
   }
 
-  if (mode === "thumbnail") {
-    const thumbSrc = getAutoResizedImageUrl(trimmedUrl, 240);
+  if (mode === "circle") {
+    const circleSrc = getAutoResizedImageUrl(trimmedUrl, 480, "best");
+    const circleSrc2x = getAutoResizedImageUrl(trimmedUrl, 640, "best");
+    const srcSet =
+      circleSrc && circleSrc2x && circleSrc !== trimmedUrl
+        ? `${circleSrc} 480w, ${circleSrc2x} 640w`
+        : undefined;
     return (
       <div
-        className={`w-12 h-12 rounded-xl overflow-hidden border border-[var(--of-hairline)] bg-[#06070A] shrink-0 flex items-center justify-center ${className}`}
+        className={`w-14 h-14 sm:w-16 sm:h-16 rounded-full overflow-hidden bg-[#06070A] shrink-0 flex items-center justify-center ${className}`}
+      >
+        <img
+          ref={imgRef}
+          src={circleSrc || trimmedUrl}
+          srcSet={srcSet}
+          sizes="(max-width: 640px) 56px, 64px"
+          alt={name}
+          loading="lazy"
+          decoding="async"
+          onError={() => setFailed(true)}
+          className="w-full h-full object-cover object-top"
+        />
+      </div>
+    );
+  }
+
+  if (mode === "thumbnail") {
+    const thumbSrc = getAutoResizedImageUrl(trimmedUrl, 320, "best");
+    return (
+      <div
+        className={`w-10 h-10 rounded-full overflow-hidden border border-[var(--of-hairline)] bg-[#06070A] shrink-0 flex items-center justify-center ${className}`}
       >
         <img
           ref={imgRef}
@@ -89,7 +123,7 @@ export function TeamAvatar({
           loading="lazy"
           decoding="async"
           onError={() => setFailed(true)}
-          className="w-full h-full object-contain"
+          className="w-full h-full object-cover object-top"
         />
       </div>
     );
@@ -101,8 +135,8 @@ export function TeamAvatar({
       alt={name}
       caption={caption}
       fitMode="contain"
-      maxWidthTransform={960}
-      sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 380px"
+      maxWidthTransform={1600}
+      sizes="(max-width: 640px) 100vw, (max-width: 1024px) 80vw, 560px"
       containerClassName={`w-full h-full ${className}`}
       showExpandButton
       expandButtonPosition="bottom-right"
