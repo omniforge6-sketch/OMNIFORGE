@@ -65,6 +65,32 @@ const BADGE_META: Record<
   },
 };
 
+const TEAM_CATEGORY_ORDER = [
+  "Technical Team",
+  "Design Team",
+  "Social Media Team",
+  "Support Team",
+];
+
+function resolveTeamCategory(department?: string): string {
+  const clean = (department || "").trim();
+  const lower = clean.toLowerCase();
+  if (
+    !clean ||
+    lower === "members" ||
+    lower === "member" ||
+    lower === "team members" ||
+    lower === "general studio" ||
+    lower === "general"
+  ) {
+    return "Members";
+  }
+  const canonical = TEAM_CATEGORY_ORDER.find(
+    (name) => name.toLowerCase() === lower
+  );
+  return canonical || clean;
+}
+
 export function TeamPageClient({
   initialData,
   services,
@@ -81,13 +107,65 @@ export function TeamPageClient({
 
   const tieredSections = useMemo(() => {
     const admins = members.filter((m) => m.teamBadge === "admin");
-    const leads = members.filter((m) => m.teamBadge === "lead");
-    const teamMembers = members.filter((m) => m.teamBadge === "member");
-    return [
-      { id: "admin" as TeamBadge, title: "Admins", items: admins },
-      { id: "lead" as TeamBadge, title: "Team Leads", items: leads },
-      { id: "member" as TeamBadge, title: "Team Members", items: teamMembers },
-    ].filter((s) => s.items.length > 0);
+    const nonAdmins = members.filter((m) => m.teamBadge !== "admin");
+
+    const categoryMap = new Map<string, TeamMemberItem[]>();
+    for (const m of nonAdmins) {
+      const cat = resolveTeamCategory(m.department);
+      const bucket = categoryMap.get(cat) || [];
+      bucket.push(m);
+      categoryMap.set(cat, bucket);
+    }
+
+    const orderedCategories: { id: string; title: string; isAdmin: boolean; items: TeamMemberItem[] }[] = [];
+
+    if (admins.length > 0) {
+      orderedCategories.push({
+        id: "admin",
+        title: "Admins",
+        isAdmin: true,
+        items: admins,
+      });
+    }
+
+    for (const preset of TEAM_CATEGORY_ORDER) {
+      const items = categoryMap.get(preset);
+      if (items && items.length > 0) {
+        orderedCategories.push({
+          id: preset,
+          title: preset,
+          isAdmin: false,
+          items,
+        });
+        categoryMap.delete(preset);
+      }
+    }
+
+    const membersBucket = categoryMap.get("Members");
+    categoryMap.delete("Members");
+
+    // Any custom team categories created in the Admin Panel
+    for (const [customCat, items] of categoryMap.entries()) {
+      if (items.length > 0) {
+        orderedCategories.push({
+          id: customCat,
+          title: customCat,
+          isAdmin: false,
+          items,
+        });
+      }
+    }
+
+    if (membersBucket && membersBucket.length > 0) {
+      orderedCategories.push({
+        id: "Members",
+        title: "Members",
+        isAdmin: false,
+        items: membersBucket,
+      });
+    }
+
+    return orderedCategories;
   }, [members]);
 
   return (
@@ -142,14 +220,24 @@ export function TeamPageClient({
             ) : (
               <div className="space-y-6">
                 {tieredSections.map((section) => {
-                  const sectionBadge = BADGE_META[section.id];
+                  const sectionPillClass = section.isAdmin
+                    ? BADGE_META.admin.className
+                    : section.id === "Technical Team"
+                      ? "border-cyan-500/40 bg-cyan-500/15 text-cyan-200"
+                      : section.id === "Design Team"
+                        ? "border-fuchsia-500/40 bg-fuchsia-500/15 text-fuchsia-200"
+                        : section.id === "Social Media Team"
+                          ? "border-amber-500/40 bg-amber-500/15 text-amber-200"
+                          : section.id === "Support Team"
+                            ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-200"
+                            : BADGE_META.member.className;
                   return (
                     <div key={section.id} className="space-y-3">
                       <div className="flex justify-center">
                         <span
-                          className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] ${sectionBadge.className}`}
+                          className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] ${sectionPillClass}`}
                         >
-                          {section.id === "admin" && (
+                          {section.isAdmin && (
                             <Shield className="w-2.5 h-2.5" aria-hidden="true" />
                           )}
                           {section.title}
@@ -428,8 +516,8 @@ export function TeamPageClient({
                 </div>
               )}
 
-              <div className="pt-2 border-t border-[var(--of-hairline)] flex flex-wrap items-center justify-end gap-2">
-                {selectedMember.socialUrl && (
+              {selectedMember.socialUrl && (
+                <div className="pt-2 border-t border-[var(--of-hairline)] flex flex-wrap items-center justify-end gap-2">
                   <a
                     href={selectedMember.socialUrl}
                     target="_blank"
@@ -439,19 +527,8 @@ export function TeamPageClient({
                     External Profile
                     <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
                   </a>
-                )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectedMember(null);
-                    setHireModalOpen(true);
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 text-xs font-semibold text-white transition cursor-pointer"
-                >
-                  Work With Us
-                  <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
-                </button>
-              </div>
+                </div>
+              )}
             </div>
           );
         })()}

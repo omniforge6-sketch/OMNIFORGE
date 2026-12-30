@@ -41,13 +41,21 @@ interface AdminTeamManagerProps {
   onRefresh: () => Promise<void>;
 }
 
+const TEAM_CATEGORY_PRESETS = [
+  "Technical Team",
+  "Design Team",
+  "Social Media Team",
+  "Support Team",
+  "Members",
+];
+
 const DEPARTMENT_SUGGESTIONS = [
+  ...TEAM_CATEGORY_PRESETS,
   "Leadership & Strategy",
   "IoT & Hardware",
   "Web Development",
   "Video Editing",
   "Room Decoration",
-  "Design & UI/UX",
   "Operations",
 ];
 
@@ -81,7 +89,7 @@ function emptyForm(nextOrder: number): MemberFormState {
     name: "",
     title: "",
     teamBadge: "member",
-    department: "Web Development",
+    department: "Technical Team",
     bio: "",
     currentlyWorkingOn: "",
     photoUrl: "",
@@ -747,7 +755,7 @@ export function AdminTeamManager({
                   type="text"
                   value={form.department}
                   onChange={(e) => updateField("department", e.target.value)}
-                  placeholder="e.g. IoT & Hardware"
+                  placeholder="e.g. Technical Team"
                   className="w-full rounded-xl border border-[var(--of-hairline)] bg-[#0b0c10] px-3 py-2 text-sm text-white focus:border-violet-500 focus:outline-none"
                 />
                 <datalist id="team-dept-suggestions">
@@ -755,6 +763,27 @@ export function AdminTeamManager({
                     <option key={dept} value={dept} />
                   ))}
                 </datalist>
+                <div className="mt-1.5 flex flex-wrap gap-1">
+                  {TEAM_CATEGORY_PRESETS.map((preset) => {
+                    const active =
+                      form.department.trim().toLowerCase() ===
+                      preset.toLowerCase();
+                    return (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => updateField("department", preset)}
+                        className={`rounded-md border px-2 py-0.5 text-[10px] font-medium transition cursor-pointer ${
+                          active
+                            ? "border-violet-400 bg-violet-600 text-white"
+                            : "border-white/10 bg-[#0b0c10] text-gray-300 hover:border-violet-400/50 hover:text-white"
+                        }`}
+                      >
+                        {preset}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
               <div>
                 <label
