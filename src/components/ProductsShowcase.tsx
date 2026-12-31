@@ -12,6 +12,7 @@ import {
   Maximize2,
   Package,
   Search,
+  ShoppingBag,
   X,
 } from "lucide-react";
 import { AutoResizeImage } from "@/components/AutoResizeImage";
@@ -22,8 +23,19 @@ import SpotlightCard from "@/components/react-bits/SpotlightCard";
 import { useAuth } from "@/context/AuthContext";
 import { useImageLightbox } from "@/context/ImageLightboxContext";
 import { getAutoResizedImageUrl } from "@/lib/image-resize";
+import {
+  DEFAULT_PAYMENT_SETTINGS,
+  formatInr,
+  parseInrPrice,
+  sanitizePaymentSettings,
+} from "@/lib/payment";
 import { useDebouncedValue } from "@/lib/use-debounce";
-import type { ProductItem } from "@/types/domain";
+import type { PaymentSettings, ProductItem } from "@/types/domain";
+
+const BuyProductModal = dynamic(
+  () => import("@/components/BuyProductModal").then((mod) => mod.BuyProductModal),
+  { ssr: false }
+);
 
 const loadProduct3DViewer = () => import("@/components/Product3DViewer");
 
@@ -42,25 +54,31 @@ const Product3DViewer = dynamic(
 
 interface ProductsShowcaseProps {
   products: ProductItem[];
-  onRequestProduct: (product: ProductItem) => void;
+  paymentSettings?: PaymentSettings;
 }
 
 const AVAILABILITY_LABEL: Record<ProductItem["availability"], string> = {
   in_stock: "In Stock",
   made_to_order: "Made to Order",
-  enterprise_quote: "Enterprise Ready",
+  enterprise_quote: "Ready to Buy",
 };
 
 export function ProductsShowcase({
   products,
-  onRequestProduct,
+  paymentSettings,
 }: ProductsShowcaseProps) {
   const { user } = useAuth();
   const { openGallery } = useImageLightbox();
+  const payment = useMemo(
+    () => sanitizePaymentSettings(paymentSettings || DEFAULT_PAYMENT_SETTINGS),
+    [paymentSettings]
+  );
+  const shippingCharge = payment.shippingChargeInr;
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [searchQuery, setSearchQuery] = useState("");
   const debouncedQuery = useDebouncedValue(searchQuery, 200);
   const [activeProduct, setActiveProduct] = useState<ProductItem | null>(null);
+  const [buyingProduct, setBuyingProduct] = useState<ProductItem | null>(null);
   const [viewMode, setViewMode] = useState<"3d" | "images">("images");
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
@@ -343,24 +361,24 @@ export function ProductsShowcase({
                       )}
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() => openProductModal(product)}
-                      onMouseEnter={() => {
-                        if (product.model3dUrl) void loadProduct3DViewer();
-                      }}
-                      onFocus={() => {
-                        if (product.model3dUrl) void loadProduct3DViewer();
-                      }}
-                      className="w-full flex-1 flex flex-col justify-between text-left cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400 focus-visible:ring-inset"
-                    >
-                      <div className="w-full p-2 sm:p-2.5 space-y-1">
+                    <div className="w-full flex-1 flex flex-col justify-between">
+                      <button
+                        type="button"
+                        onClick={() => openProductModal(product)}
+                        onMouseEnter={() => {
+                          if (product.model3dUrl) void loadProduct3DViewer();
+                        }}
+                        onFocus={() => {
+                          if (product.model3dUrl) void loadProduct3DViewer();
+                        }}
+                        className="w-full flex-1 p-2 sm:p-2.5 space-y-1 text-left cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400 focus-visible:ring-inset"
+                      >
                         <div className="flex items-center justify-between gap-1 text-[9px] sm:text-[10px]">
                           <span className="hidden sm:inline font-mono text-gray-400 truncate">
-                            {product.sku ? `SKU: ${product.sku}` : "Enterprise"}
+                            {product.sku ? `SKU: ${product.sku}` : "Direct Buy"}
                           </span>
                           <span className="rounded-full bg-emerald-500/15 border border-emerald-500/30 px-1.5 py-0.5 font-medium text-emerald-300 shrink-0 truncate">
-                            {AVAILABILITY_LABEL[product.availability] || "Enterprise"}
+                            {AVAILABILITY_LABEL[product.availability] || "Ready"}
                           </span>
                         </div>
 
@@ -371,23 +389,29 @@ export function ProductsShowcase({
                         <p className="text-[10px] sm:text-xs text-gray-400 line-clamp-1 sm:line-clamp-2 leading-snug sm:leading-relaxed">
                           {product.tagline}
                         </p>
-                      </div>
+                      </button>
 
-                      <div className="w-full px-2 pb-2 pt-1.5 sm:px-2.5 sm:pb-2.5 sm:pt-1.5 flex items-center justify-between gap-1 border-t border-[var(--of-hairline)]">
-                        <span className="text-[11px] sm:text-xs font-bold text-white tabular-nums truncate">
-                          {product.price || "Quote"}
-                        </span>
-                        <span className="text-[10px] sm:text-[11px] font-medium text-violet-300 inline-flex items-center gap-0.5 shrink-0">
-                          <span className="hidden sm:inline">
-                            {product.model3dUrl ? "Inspect 3D" : "Inspect Specs"}
+                      <div className="w-full px-2 pb-2 pt-1.5 sm:px-2.5 sm:pb-2.5 sm:pt-1.5 flex items-center justify-between gap-1.5 border-t border-[var(--of-hairline)]">
+                        <div className="min-w-0">
+                          <span className="block text-[11px] sm:text-xs font-bold text-white tabular-nums truncate">
+                            {product.price || "INR"}
                           </span>
-                          <span className="sm:hidden">
-                            {product.model3dUrl ? "3D" : "View"}
+                          <span className="block text-[9px] sm:text-[10px] text-emerald-300 tabular-nums truncate">
+                            {shippingCharge > 0
+                              ? `+ ${formatInr(shippingCharge)} shipping`
+                              : "Free shipping"}
                           </span>
-                          <ArrowUpRight className="w-3 h-3 sm:w-3.5 sm:h-3.5" aria-hidden="true" />
-                        </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setBuyingProduct(product)}
+                          className="inline-flex items-center gap-1 rounded-lg bg-violet-600 hover:bg-violet-500 px-2.5 py-1.5 text-[10px] sm:text-[11px] font-semibold text-white transition cursor-pointer shrink-0"
+                        >
+                          <ShoppingBag className="w-3 h-3" aria-hidden="true" />
+                          <span>Buy Now</span>
+                        </button>
                       </div>
-                    </button>
+                    </div>
                   </SpotlightCard>
                 </article>
               );
@@ -578,9 +602,14 @@ export function ProductsShowcase({
 
               <div className="pt-4 border-t border-white/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
-                  <p className="text-xs text-gray-400">Pricing / Licensing</p>
+                  <p className="text-xs text-gray-400">Direct Buy Price (INR)</p>
                   <p className="font-display text-lg font-bold text-white tabular-nums">
-                    {activeProduct.price || "Enterprise Quote"}
+                    {activeProduct.price || "₹—"}
+                    <span className="ml-2 text-xs font-medium text-emerald-300">
+                      {shippingCharge > 0
+                        ? `+ ${formatInr(shippingCharge)} shipping`
+                        : "Free shipping"}
+                    </span>
                   </p>
                 </div>
                 <button
@@ -588,17 +617,29 @@ export function ProductsShowcase({
                   onClick={() => {
                     const selected = activeProduct;
                     setActiveProduct(null);
-                    onRequestProduct(selected);
+                    setBuyingProduct(selected);
                   }}
                   className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-xs sm:text-sm font-semibold text-white transition cursor-pointer"
                 >
-                  Order / Request Enterprise Quote
-                  <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
+                  <ShoppingBag className="w-4 h-4" aria-hidden="true" />
+                  {(() => {
+                    const parsedPrice = parseInrPrice(activeProduct.price);
+                    return parsedPrice !== null
+                      ? `Buy Now · ${formatInr(parsedPrice + shippingCharge)}`
+                      : "Buy Now";
+                  })()}
                 </button>
               </div>
           </div>
         )}
       </ModalDialog>
+
+      <BuyProductModal
+        open={Boolean(buyingProduct)}
+        onClose={() => setBuyingProduct(null)}
+        product={buyingProduct}
+        paymentSettings={payment}
+      />
     </section>
   );
 }

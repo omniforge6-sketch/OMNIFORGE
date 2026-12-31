@@ -138,6 +138,9 @@ service cloud.firestore {
     }
 
     // Server-only operational & security collections
+    match /orders/{orderId} {
+      allow read, write: if false;
+    }
     match /system_config/{docId} {
       allow read, write: if false;
     }

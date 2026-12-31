@@ -285,6 +285,47 @@ export interface SiteThemeConfig {
   updatedAt?: string;
 }
 
+export interface PaymentSettings {
+  upiEnabled: boolean;
+  upiId: string;
+  upiPayeeName: string;
+  shippingChargeInr: number;
+  upiQrUrl?: string;
+  upiQrPublicId?: string;
+  instructions?: string;
+}
+
+export type ProductOrderStatus =
+  | "pending_verification"
+  | "paid"
+  | "shipped"
+  | "delivered"
+  | "cancelled";
+
+export interface ProductOrderItem {
+  id: string;
+  orderCode: string;
+  productId: string;
+  productName: string;
+  productSku?: string;
+  productImageUrl?: string;
+  quantity: number;
+  unitPriceInr: number;
+  shippingInr: number;
+  totalInr: number;
+  currency: "INR";
+  customerName: string;
+  customerMobile: string;
+  address: string;
+  pinCode: string;
+  upiIdUsed: string;
+  upiTransactionRef: string;
+  status: ProductOrderStatus;
+  adminNote?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface SiteSettings {
   brandName: string;
   brandLogoUrl?: string;
@@ -302,6 +343,7 @@ export interface SiteSettings {
   socialLinks?: SocialLinkItem[];
   theme?: SiteThemeConfig;
   featureFlags?: FeatureFlagsConfig;
+  payment?: PaymentSettings;
   updatedAt: string;
 }
 
@@ -386,11 +428,11 @@ export interface BroadcastItem {
   createdAt: string;
 }
 
-export type AdminNotificationTarget = "service" | "product" | "project";
+export type AdminNotificationTarget = "service" | "product" | "project" | "order";
 
 export interface AdminNotificationItem {
   id: string;
-  type: "member_submission";
+  type: "member_submission" | "product_order";
   itemType: AdminNotificationTarget;
   itemId: string;
   itemTitle: string;

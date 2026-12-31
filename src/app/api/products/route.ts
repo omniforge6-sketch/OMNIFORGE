@@ -322,7 +322,7 @@ export async function POST(req: NextRequest) {
       slug: toSlug(body.slug ? String(body.slug) : name) || ref.id,
       category,
       sku: clampString(body.sku, 80),
-      price: clampString(body.price || "Enterprise Quote", 80),
+      price: clampString(body.price || "₹1,999", 80),
       availability,
       tagline,
       description: clampString(body.description || tagline, 4000),

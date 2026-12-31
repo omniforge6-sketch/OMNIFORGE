@@ -19,6 +19,7 @@ const BACKUP_COLLECTIONS = [
   "site_settings",
   "services",
   "products",
+  "orders",
   "projects",
   "leads",
   "feedback",

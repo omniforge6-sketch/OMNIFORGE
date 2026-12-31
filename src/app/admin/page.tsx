@@ -8,6 +8,7 @@ import {
   Database,
   FolderKanban,
   Inbox,
+  IndianRupee,
   Layers,
   LayoutDashboard,
   Loader2,
@@ -39,6 +40,10 @@ const AdminServicesManager = dynamic(
 );
 const AdminProductsManager = dynamic(
   () => import("@/components/admin/AdminProductsManager").then((m) => m.AdminProductsManager),
+  { loading: TabFallback }
+);
+const AdminPaymentsManager = dynamic(
+  () => import("@/components/admin/AdminPaymentsManager").then((m) => m.AdminPaymentsManager),
   { loading: TabFallback }
 );
 const AdminPortfolioManager = dynamic(
@@ -119,6 +124,7 @@ import type {
   FeedbackItem,
   LeadItem,
   ProductItem,
+  ProductOrderItem,
   ProjectItem,
   RoleAssignment,
   ServiceItem,
@@ -137,6 +143,7 @@ const VALID_ADMIN_TABS = new Set([
   "verification",
   "messages",
   "products",
+  "payments",
   "social",
   "notify",
   "team",
@@ -162,6 +169,7 @@ function AdminDashboardContent() {
   const [seeding, setSeeding] = useState(false);
   const [services, setServices] = useState<ServiceItem[]>([]);
   const [products, setProducts] = useState<ProductItem[]>([]);
+  const [orders, setOrders] = useState<ProductOrderItem[]>([]);
   const [projects, setProjects] = useState<ProjectItem[]>([]);
   const [leads, setLeads] = useState<LeadItem[]>([]);
   const [deliverables, setDeliverables] = useState<DeliverableSubmission[]>([]);
@@ -243,6 +251,19 @@ function AdminDashboardContent() {
     }
   }, []);
 
+  const loadOrdersFromApi = useCallback(async () => {
+    try {
+      const res = await authFetch(`/api/orders?limit=${Math.max(queryLimit, 50)}`);
+      if (!res.ok) return;
+      const data = await res.json().catch(() => ({}));
+      if (Array.isArray(data.orders)) {
+        setOrders(data.orders as ProductOrderItem[]);
+      }
+    } catch {
+      // Ignore secondary orders fetch failures
+    }
+  }, [queryLimit]);
+
   const loadFallbackFromApi = useCallback(async () => {
     try {
       setError("");
@@ -320,13 +341,13 @@ function AdminDashboardContent() {
       if (notifyRes.ok) setBroadcasts(notifyData.broadcasts || []);
       if (alertsRes.ok) setAdminNotifications(alertsData.notifications || []);
       if (setRes.ok && setData.settings) setSettings(normalizeSiteSettings(setData.settings));
-      await loadTeamFromApi();
+      await Promise.all([loadTeamFromApi(), loadOrdersFromApi()]);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load admin data.");
     } finally {
       setLoading(false);
     }
-  }, [queryLimit, loadTeamFromApi]);
+  }, [queryLimit, loadTeamFromApi, loadOrdersFromApi]);
 
   const fetchStaticCatalog = useCallback(
     async (forceServer = false) => {
@@ -398,9 +419,9 @@ function AdminDashboardContent() {
           )
       );
       if (rawSettings) setSettings(normalizeSiteSettings(rawSettings));
-      await loadTeamFromApi();
+      await Promise.all([loadTeamFromApi(), loadOrdersFromApi()]);
     },
-    [queryLimit, loadFallbackFromApi, loadTeamFromApi]
+    [queryLimit, loadFallbackFromApi, loadTeamFromApi, loadOrdersFromApi]
   );
 
   // Lazy fetch broadcasts or refresh tab-specific API fallback
@@ -719,6 +740,12 @@ function AdminDashboardContent() {
       badge: products.length,
     },
     {
+      id: "payments",
+      label: "Payment & Orders",
+      icon: <IndianRupee className="w-4 h-4" />,
+      badge: orders.filter((o) => o.status === "pending_verification").length,
+    },
+    {
       id: "social",
       label: "Social Media",
       icon: <Share2 className="w-4 h-4" />,
@@ -1021,6 +1048,16 @@ function AdminDashboardContent() {
               products={products}
               onRefresh={handleRefresh}
             />
+          )}
+
+          {activeTab === "payments" && (
+            <SectionErrorBoundary sectionName="Payment & Orders Manager">
+              <AdminPaymentsManager
+                settings={settings}
+                orders={orders}
+                onRefresh={handleRefresh}
+              />
+            </SectionErrorBoundary>
           )}
 
           {activeTab === "social" && (

@@ -21,6 +21,7 @@ import {
 import { getFirebaseDb } from "@/lib/firebase/client";
 import { DEFAULT_SITE_SETTINGS, DEFAULT_SOCIAL_LINKS } from "@/lib/constants";
 import { sanitizeSiteTheme } from "@/lib/design-studio/theme-presets";
+import { sanitizePaymentSettings } from "@/lib/payment";
 import type {
   DeliverableSubmission,
   FeedbackItem,
@@ -450,6 +451,7 @@ export function normalizeSiteSettings(
       ? raw.socialLinks
       : DEFAULT_SOCIAL_LINKS,
     theme: sanitizeSiteTheme(raw.theme),
+    payment: sanitizePaymentSettings(raw.payment),
   };
 }
 

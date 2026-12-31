@@ -56,6 +56,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/context/ToastContext";
 import { authFetch } from "@/lib/api-client";
 import { isApprovedPublishedItem } from "@/lib/catalog-approval";
+import { DEFAULT_PAYMENT_SETTINGS } from "@/lib/payment";
 import { getFirebaseDb } from "@/lib/firebase/client";
 import {
   clearLocalCacheKeys,
@@ -77,6 +78,7 @@ import type {
   DeliverableSubmission,
   FeedbackItem,
   LeadItem,
+  PaymentSettings,
   ProductItem,
   ProjectItem,
   RequestType,
@@ -141,6 +143,9 @@ function ClientPortalContent() {
   const [projects, setProjects] = useState<ProjectItem[]>([]);
   const [services, setServices] = useState<ServiceItem[]>([]);
   const [products, setProducts] = useState<ProductItem[]>([]);
+  const [paymentSettings, setPaymentSettings] = useState<PaymentSettings>(
+    DEFAULT_PAYMENT_SETTINGS
+  );
   const [hireModalOpen, setHireModalOpen] = useState(false);
   const [hireConfig, setHireConfig] = useState<{
     requestType: RequestType;
@@ -158,6 +163,20 @@ function ClientPortalContent() {
   const [portalError, setPortalError] = useState("");
   const userEmail = user?.email || "";
   const firebaseUid = firebaseUser?.uid || "";
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/public/showcase")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!active || !data?.settings?.payment) return;
+        setPaymentSettings(data.settings.payment as PaymentSettings);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const loadDeliverablesFromApi = useCallback(async () => {
     try {
@@ -1044,13 +1063,7 @@ function ClientPortalContent() {
             <div className="rounded-3xl overflow-hidden border border-white/[0.08]">
               <ProductsShowcase
                 products={products}
-                onRequestProduct={(prod) => {
-                  setHireConfig({
-                    requestType: "custom",
-                    preselectedSubject: `Enterprise Product Quote: ${prod.name}${prod.sku ? ` (${prod.sku})` : ""}`,
-                  });
-                  setHireModalOpen(true);
-                }}
+                paymentSettings={paymentSettings}
               />
             </div>
           )}

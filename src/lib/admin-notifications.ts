@@ -21,7 +21,7 @@ export async function notifyAdminsOfMemberSubmission(
   db: Firestore,
   req: NextRequest,
   params: {
-    itemType: AdminNotificationTarget;
+    itemType: Exclude<AdminNotificationTarget, "order">;
     itemId: string;
     itemTitle: string;
     category: string;

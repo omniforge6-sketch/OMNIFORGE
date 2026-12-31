@@ -11,6 +11,7 @@ import { isFirebaseClientConfigured } from "@/lib/firebase/client";
 import { DEFAULT_SITE_SETTINGS, DEFAULT_SOCIAL_LINKS } from "@/lib/constants";
 import { sanitizeSiteTheme } from "@/lib/design-studio/theme-presets";
 import { resolveFeatureFlags } from "@/lib/feature-flags";
+import { sanitizePaymentSettings } from "@/lib/payment";
 import { isApprovedPublishedItem } from "@/lib/admin-notifications";
 import { clampRating } from "@/lib/validation";
 import type {
@@ -125,6 +126,7 @@ export async function getSiteSettingsOrThrow(): Promise<SiteSettings> {
     socialLinks: hasSocialLinks ? plain.socialLinks! : DEFAULT_SOCIAL_LINKS,
     theme: sanitizeSiteTheme(plain.theme),
     featureFlags: resolveFeatureFlags(plain.featureFlags),
+    payment: sanitizePaymentSettings(plain.payment),
   };
 }
 
@@ -143,10 +145,19 @@ export async function getSiteSettings(): Promise<SiteSettings> {
 }
 
 function sanitizePublicSettings(settings: SiteSettings): SiteSettings {
+  const safePayment = sanitizePaymentSettings(settings.payment);
   return {
     ...settings,
     notificationEmails: [],
     featureFlags: resolveFeatureFlags(settings.featureFlags),
+    payment: {
+      upiEnabled: safePayment.upiEnabled,
+      upiId: safePayment.upiId,
+      upiPayeeName: safePayment.upiPayeeName,
+      shippingChargeInr: safePayment.shippingChargeInr,
+      ...(safePayment.upiQrUrl ? { upiQrUrl: safePayment.upiQrUrl } : {}),
+      instructions: safePayment.instructions,
+    },
   };
 }
 

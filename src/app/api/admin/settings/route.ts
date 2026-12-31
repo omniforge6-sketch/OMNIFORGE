@@ -7,6 +7,11 @@ import {
 } from "@/lib/feature-flags";
 import { resolveStoredPublicId } from "@/lib/cloudinary-assets";
 import {
+  DEFAULT_PAYMENT_SETTINGS,
+  isValidUpiId,
+  sanitizePaymentSettings,
+} from "@/lib/payment";
+import {
   getSiteSettingsOrThrow,
   invalidateShowcaseCache,
 } from "@/lib/firestore-data";
@@ -158,6 +163,79 @@ export async function PATCH(req: NextRequest) {
       nextSocialLinks = sanitizedList;
     }
 
+    let nextPayment = sanitizePaymentSettings(current.payment || DEFAULT_PAYMENT_SETTINGS);
+    if (body.payment && typeof body.payment === "object") {
+      const rawPay = body.payment as Record<string, unknown>;
+      const rawUpiId =
+        rawPay.upiId !== undefined ? String(rawPay.upiId || "").trim() : nextPayment.upiId;
+      if (rawUpiId && !isValidUpiId(rawUpiId)) {
+        return attachObservabilityHeaders(
+          NextResponse.json(
+            {
+              error: "Enter a valid UPI ID (for example, yourname@okaxis or omniforge@ybl).",
+            },
+            { status: 400 }
+          ),
+          startedAt,
+          reqId
+        );
+      }
+      const nextQrUrl =
+        rawPay.upiQrUrl !== undefined
+          ? sanitizeHttpUrl(String(rawPay.upiQrUrl || ""), { allowRelative: false })
+          : nextPayment.upiQrUrl || "";
+      if (
+        rawPay.upiQrUrl !== undefined &&
+        String(rawPay.upiQrUrl || "").trim() &&
+        !nextQrUrl
+      ) {
+        return attachObservabilityHeaders(
+          NextResponse.json(
+            { error: "Invalid UPI QR image URL. Use a valid https:// image URL." },
+            { status: 400 }
+          ),
+          startedAt,
+          reqId
+        );
+      }
+      const nextQrPublicId =
+        rawPay.upiQrUrl !== undefined
+          ? resolveStoredPublicId(rawPay.upiQrPublicId, nextQrUrl) || ""
+          : nextPayment.upiQrPublicId || "";
+      const rawShipping =
+        rawPay.shippingChargeInr !== undefined
+          ? Number(rawPay.shippingChargeInr)
+          : nextPayment.shippingChargeInr;
+      if (!Number.isFinite(rawShipping) || rawShipping < 0 || rawShipping > 100_000) {
+        return attachObservabilityHeaders(
+          NextResponse.json(
+            { error: "Shipping charge must be between ₹0 and ₹1,00,000." },
+            { status: 400 }
+          ),
+          startedAt,
+          reqId
+        );
+      }
+      nextPayment = sanitizePaymentSettings({
+        upiEnabled:
+          typeof rawPay.upiEnabled === "boolean"
+            ? rawPay.upiEnabled
+            : nextPayment.upiEnabled,
+        upiId: rawUpiId,
+        upiPayeeName:
+          typeof rawPay.upiPayeeName === "string"
+            ? rawPay.upiPayeeName
+            : nextPayment.upiPayeeName,
+        shippingChargeInr: Math.round(rawShipping),
+        upiQrUrl: nextQrUrl,
+        ...(nextQrPublicId ? { upiQrPublicId: nextQrPublicId } : {}),
+        instructions:
+          typeof rawPay.instructions === "string"
+            ? rawPay.instructions
+            : nextPayment.instructions,
+      });
+    }
+
     const nextSettings: SiteSettings = {
       ...DEFAULT_SITE_SETTINGS,
       ...current,
@@ -254,6 +332,7 @@ export async function PATCH(req: NextRequest) {
               ...(body.featureFlags as Record<string, unknown>),
             })
           : resolveFeatureFlags(current.featureFlags),
+      payment: nextPayment,
       updatedAt: new Date().toISOString(),
     };
 

@@ -23,6 +23,7 @@ const ALLOWED_FOLDERS = new Set([
   "hero",
   "logos",
   "social-icons",
+  "payment-qr",
   "team",
   "updates",
   "uploads",

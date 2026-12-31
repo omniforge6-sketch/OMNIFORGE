@@ -161,13 +161,6 @@ export function LandingPageClient({
     setHireModalOpen(true);
   }
 
-  function handleRequestProduct(product: ProductItem) {
-    const label = product.sku
-      ? `${product.name} (SKU: ${product.sku})`
-      : product.name;
-    openHireModal(undefined, label);
-  }
-
   function openFeedbackModal(projectId?: string) {
     setPreselectedProjectId(projectId);
     setFeedbackModalOpen(true);
@@ -243,7 +236,7 @@ export function LandingPageClient({
         {showProducts && (
           <ProductsShowcase
             products={products}
-            onRequestProduct={handleRequestProduct}
+            paymentSettings={settings.payment}
           />
         )}
 

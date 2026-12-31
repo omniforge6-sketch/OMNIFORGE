@@ -1,5 +1,6 @@
 import { DEFAULT_SITE_THEME } from "@/lib/design-studio/theme-presets";
 import { DEFAULT_FEATURE_FLAGS } from "@/lib/feature-flags";
+import { DEFAULT_PAYMENT_SETTINGS } from "@/lib/payment";
 import type { SiteSettings, SocialLinkItem } from "@/types/domain";
 
 export const DEFAULT_SOCIAL_LINKS: SocialLinkItem[] = [
@@ -62,5 +63,6 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   socialLinks: DEFAULT_SOCIAL_LINKS,
   theme: DEFAULT_SITE_THEME,
   featureFlags: DEFAULT_FEATURE_FLAGS,
+  payment: DEFAULT_PAYMENT_SETTINGS,
   updatedAt: new Date(0).toISOString(),
 };
