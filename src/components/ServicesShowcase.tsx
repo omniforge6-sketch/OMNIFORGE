@@ -71,18 +71,18 @@ export function ServicesShowcase({
       {/* 1. BENTO-GRID OVERVIEW */}
       <section
         id="services"
-        className="scroll-mt-12 sm:scroll-mt-14 py-4 sm:py-6 lg:py-7 border-b border-white/[0.06]"
+        className="scroll-mt-12 sm:scroll-mt-14 py-4 sm:py-6 lg:py-12 border-b border-white/[0.06]"
       >
         <div className="mx-auto max-w-6xl px-2.5 sm:px-5 lg:px-6">
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-1.5 sm:gap-2.5 mb-3 sm:mb-4">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-1.5 sm:gap-2.5 mb-3 sm:mb-4 lg:mb-6">
             <div>
               <span className="text-[9px] sm:text-[11px] font-semibold uppercase tracking-[0.16em] text-violet-400">
                 Our Services
               </span>
-              <h2 className="mt-0.5 sm:mt-1 font-display text-sm sm:text-lg lg:text-xl font-bold text-white text-balance">
+              <h2 className="mt-0.5 sm:mt-1 font-display text-sm sm:text-lg lg:text-2xl font-bold text-white text-balance">
                 Everything We Build Under One Roof
               </h2>
-              <p className="mt-0.5 sm:mt-1 max-w-2xl text-[10px] sm:text-xs text-gray-300">
+              <p className="mt-0.5 sm:mt-1 max-w-2xl text-[10px] sm:text-xs lg:text-sm text-gray-300">
                 Tap any service below to view what is included, pricing, and delivery time.
               </p>
             </div>
@@ -145,11 +145,11 @@ export function ServicesShowcase({
                     const hasCardMedia = Boolean(cardImageUrl || hasCardVideo);
 
                     const renderHeader = () => (
-                      <div className="relative flex items-center justify-between gap-1 min-w-0">
-                        <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-md bg-violet-600/15 border border-violet-500/30 flex items-center justify-center text-violet-300 group-hover:bg-violet-600 group-hover:text-white transition shrink-0">
-                          <ServiceIcon name={svc.icon} className="w-3 h-3" />
+                      <div className="relative flex items-center justify-between gap-1 lg:gap-2 min-w-0">
+                        <div className="w-5 h-5 sm:w-6 sm:h-6 lg:w-9 lg:h-9 rounded-md lg:rounded-xl bg-violet-600/15 border border-violet-500/30 flex items-center justify-center text-violet-300 group-hover:bg-violet-600 group-hover:text-white transition shrink-0">
+                          <ServiceIcon name={svc.icon} className="w-3 h-3 lg:w-4 lg:h-4" />
                         </div>
-                        <span className="rounded-md border border-[var(--of-hairline)] bg-[var(--of-surface-2)] px-1.5 py-0.5 text-[8px] font-mono text-gray-300 truncate max-w-[88px] sm:max-w-[110px]">
+                        <span className="rounded-md lg:rounded-lg border border-[var(--of-hairline)] bg-[var(--of-surface-2)] px-1.5 py-0.5 lg:px-2.5 lg:py-1 text-[8px] lg:text-[11px] font-mono text-gray-300 truncate max-w-[88px] sm:max-w-[110px] lg:max-w-[170px]">
                           {svc.category}
                         </span>
                       </div>
@@ -217,17 +217,17 @@ export function ServicesShowcase({
                       );
 
                     const renderCopy = () => (
-                      <div className="relative flex-1 space-y-0.5 min-w-0">
+                      <div className="relative flex-1 space-y-0.5 lg:space-y-1.5 min-w-0">
                         <h3
-                          className={`font-display text-[10px] sm:text-[11px] font-bold text-white group-hover:text-violet-200 transition leading-tight ${
+                          className={`font-display text-[10px] sm:text-[11px] lg:text-base font-bold text-white group-hover:text-violet-200 transition leading-tight lg:leading-snug ${
                             isTall ? "line-clamp-2 lg:line-clamp-3" : "line-clamp-2"
                           }`}
                         >
                           {svc.title}
                         </h3>
                         <p
-                          className={`text-[9px] sm:text-[10px] text-gray-400 leading-snug ${
-                            isTall ? "line-clamp-1 lg:line-clamp-3" : "line-clamp-1 lg:line-clamp-2"
+                          className={`text-[9px] sm:text-[10px] lg:text-xs text-gray-400 leading-snug lg:leading-relaxed ${
+                            isTall ? "line-clamp-1 lg:line-clamp-4" : "line-clamp-1 lg:line-clamp-3"
                           }`}
                         >
                           {svc.tagline}
@@ -236,23 +236,23 @@ export function ServicesShowcase({
                     );
 
                     const renderFooter = () => (
-                      <div className="relative mt-auto pt-1 border-t border-[var(--of-hairline)] flex items-center justify-between gap-1 text-[9px] sm:text-[10px] text-gray-400">
-                        <span className="truncate font-semibold text-white/90 sm:font-normal sm:text-gray-300">
+                      <div className="relative mt-auto pt-1 lg:pt-2.5 border-t border-[var(--of-hairline)] flex items-center justify-between gap-1 lg:gap-2 text-[9px] sm:text-[10px] lg:text-xs text-gray-400">
+                        <span className="truncate font-semibold text-white/90 sm:font-medium sm:text-gray-200">
                           {svc.startingPrice || "Custom"}
                         </span>
-                        <span className="inline-flex items-center gap-0.5 text-violet-300 font-medium shrink-0">
+                        <span className="inline-flex items-center gap-0.5 lg:gap-1 text-violet-300 font-medium shrink-0">
                           <span className="hidden sm:inline">
                             {matchingProjects > 0
                               ? `${matchingProjects} Work${matchingProjects > 1 ? "s" : ""}`
                               : "View"}
                           </span>
                           <span className="sm:hidden">View</span>
-                          <ArrowUpRight className="w-2.5 h-2.5" aria-hidden="true" />
+                          <ArrowUpRight className="w-2.5 h-2.5 lg:w-3.5 lg:h-3.5" aria-hidden="true" />
                         </span>
                       </div>
                     );
 
-                    const cardBaseClass = `${placement.gridClass} group relative h-full overflow-hidden rounded-lg border text-left p-1.5 sm:p-2 transition duration-200 motion-reduce:transition-none cursor-pointer shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] ${
+                    const cardBaseClass = `${placement.gridClass} group relative h-full overflow-hidden rounded-lg lg:rounded-2xl border text-left p-1.5 sm:p-2 lg:p-4 transition duration-200 motion-reduce:transition-none cursor-pointer shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] ${
                       isSelected
                         ? "border-violet-500/75 bg-[var(--of-surface-2)] shadow-[0_0_16px_rgba(124,58,237,0.18)]"
                         : "border-[var(--of-hairline)] bg-[var(--of-surface-1)] hover:border-[var(--of-hairline-strong)] hover:bg-[var(--of-surface-2)] hover:shadow-[0_10px_24px_rgba(0,0,0,0.4)]"
@@ -266,8 +266,8 @@ export function ServicesShowcase({
                         onClick={() => handleBentoClick(svc.id)}
                         className={
                           isHorizontal
-                            ? `${cardBaseClass} flex flex-col justify-between gap-1.5 lg:grid lg:grid-cols-12 lg:gap-2 lg:items-stretch`
-                            : `${cardBaseClass} flex flex-col justify-between gap-1.5`
+                            ? `${cardBaseClass} flex flex-col justify-between gap-1.5 lg:grid lg:grid-cols-12 lg:gap-4 lg:items-stretch`
+                            : `${cardBaseClass} flex flex-col justify-between gap-1.5 lg:gap-3`
                         }
                       >
                         <div className="pointer-events-none absolute -right-10 -top-10 h-20 w-20 rounded-full bg-violet-600/10 blur-2xl group-hover:bg-violet-600/20 transition" />
@@ -275,7 +275,7 @@ export function ServicesShowcase({
                         {isHorizontal ? (
                           <>
                             <div
-                              className={`flex flex-col justify-between gap-1 flex-1 min-w-0 ${
+                              className={`flex flex-col justify-between gap-1 lg:gap-2.5 flex-1 min-w-0 ${
                                 isNarrowHorizontal ? "lg:col-span-7" : "lg:col-span-6"
                               }`}
                             >
@@ -293,9 +293,9 @@ export function ServicesShowcase({
                             >
                               {renderMedia(
                                 isNarrowHorizontal
-                                  ? "w-full h-full min-h-[78px]"
-                                  : "w-full h-full min-h-[96px]",
-                                isNarrowHorizontal ? 480 : 720
+                                  ? "w-full h-full min-h-[160px]"
+                                  : "w-full h-full min-h-[185px]",
+                                isNarrowHorizontal ? 640 : 840
                               )}
                             </div>
                           </>
@@ -304,9 +304,9 @@ export function ServicesShowcase({
                             {renderHeader()}
                             {renderMedia(
                               isTall
-                                ? "w-full aspect-[16/10] lg:flex-1 lg:aspect-auto lg:min-h-[120px]"
-                                : "w-full aspect-[16/10] lg:aspect-[16/9]",
-                              isTall ? 680 : 560
+                                ? "w-full aspect-[16/10] lg:flex-1 lg:aspect-auto lg:min-h-[260px]"
+                                : "w-full aspect-[16/10] lg:aspect-[16/10]",
+                              isTall ? 800 : 680
                             )}
                             {renderCopy()}
                             {renderFooter()}

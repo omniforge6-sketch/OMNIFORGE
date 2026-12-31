@@ -34,12 +34,12 @@ export function computeServiceBentoLayout(
   if (count !== 4) {
     const containerClass =
       count === 1
-        ? "grid grid-cols-1 max-w-xs mx-auto gap-1.5 sm:gap-2"
+        ? "grid grid-cols-1 max-w-xs lg:max-w-md mx-auto gap-1.5 sm:gap-2 lg:gap-4"
         : count === 2
-          ? "grid grid-cols-2 max-w-xl mx-auto gap-1.5 sm:gap-2"
+          ? "grid grid-cols-2 max-w-xl lg:max-w-4xl mx-auto gap-1.5 sm:gap-2 lg:gap-4"
           : count === 3
-            ? "grid grid-cols-2 lg:grid-cols-3 gap-1.5 sm:gap-2"
-            : "grid grid-cols-2 lg:grid-cols-6 lg:grid-flow-dense lg:auto-rows-[minmax(96px,auto)] gap-1.5 sm:gap-2";
+            ? "grid grid-cols-2 lg:grid-cols-3 gap-1.5 sm:gap-2 lg:gap-4"
+            : "grid grid-cols-2 lg:grid-cols-6 lg:grid-flow-dense lg:auto-rows-[minmax(195px,auto)] gap-1.5 sm:gap-2 lg:gap-4";
 
     services.forEach((svc) => {
       const span: BentoSpan =
@@ -119,7 +119,7 @@ export function computeServiceBentoLayout(
 
     return {
       containerClass:
-        "grid grid-cols-2 lg:grid-cols-6 lg:auto-rows-[minmax(96px,auto)] gap-1.5 sm:gap-2",
+        "grid grid-cols-2 lg:grid-cols-6 lg:auto-rows-[minmax(195px,auto)] gap-1.5 sm:gap-2 lg:gap-4",
       previewContainerClass: "grid grid-cols-6 grid-rows-2 gap-1.5",
       placements,
     };
@@ -189,7 +189,7 @@ export function computeServiceBentoLayout(
 
     return {
       containerClass:
-        "grid grid-cols-2 lg:grid-cols-6 lg:auto-rows-[minmax(96px,auto)] gap-1.5 sm:gap-2",
+        "grid grid-cols-2 lg:grid-cols-6 lg:auto-rows-[minmax(195px,auto)] gap-1.5 sm:gap-2 lg:gap-4",
       previewContainerClass: "grid grid-cols-6 grid-rows-2 gap-1.5",
       placements,
     };
@@ -224,7 +224,7 @@ export function computeServiceBentoLayout(
 
     return {
       containerClass:
-        "grid grid-cols-2 lg:grid-cols-6 lg:auto-rows-[minmax(96px,auto)] gap-1.5 sm:gap-2",
+        "grid grid-cols-2 lg:grid-cols-6 lg:auto-rows-[minmax(195px,auto)] gap-1.5 sm:gap-2 lg:gap-4",
       previewContainerClass: "grid grid-cols-6 grid-rows-2 gap-1.5",
       placements,
     };
@@ -242,7 +242,7 @@ export function computeServiceBentoLayout(
     });
 
     return {
-      containerClass: "grid grid-cols-2 gap-1.5 sm:gap-2",
+      containerClass: "grid grid-cols-2 gap-1.5 sm:gap-2 lg:gap-4",
       previewContainerClass: "grid grid-cols-2 grid-rows-2 gap-1.5",
       placements,
     };
@@ -259,7 +259,7 @@ export function computeServiceBentoLayout(
   });
 
   return {
-    containerClass: "grid grid-cols-2 lg:grid-cols-4 gap-1.5 sm:gap-2",
+    containerClass: "grid grid-cols-2 lg:grid-cols-4 gap-1.5 sm:gap-2 lg:gap-4",
     previewContainerClass: "grid grid-cols-4 gap-1.5",
     placements,
   };
