@@ -20,6 +20,7 @@ import { checkRateLimit } from "@/lib/rate-limit";
 import {
   attachObservabilityHeaders,
   getRequestId,
+  logServerEvent,
   safeApiError,
 } from "@/lib/server-logger";
 import {
@@ -456,6 +457,148 @@ export async function POST(req: NextRequest) {
     await releaseIdempotencyKey(idemDocId);
     return safeApiError(err, "Failed to send message.", {
       route: "/api/messages:POST",
+      req,
+      actorUid: user.uid,
+      requestId: reqId,
+    });
+  }
+}
+
+async function deleteMatchingDocsInBatches(
+  db: FirebaseFirestore.Firestore,
+  baseQuery: FirebaseFirestore.Query,
+  maxBatches = 25
+): Promise<number> {
+  let deleted = 0;
+  for (let i = 0; i < maxBatches; i += 1) {
+    const snap = await baseQuery.limit(400).get();
+    if (snap.empty) break;
+    const batch = db.batch();
+    snap.docs.forEach((docSnap) => batch.delete(docSnap.ref));
+    await batch.commit();
+    deleted += snap.size;
+    if (snap.size < 400) break;
+  }
+  return deleted;
+}
+
+export async function DELETE(req: NextRequest) {
+  const startedAt = Date.now();
+  const reqId = getRequestId(req);
+  const authResult = await requireRole(req, ["admin"]);
+  if (authResult.errorResponse) return authResult.errorResponse;
+
+  const { user } = authResult;
+  const db = getAdminDb();
+  if (!db) {
+    return attachObservabilityHeaders(
+      NextResponse.json({ error: "Database unavailable." }, { status: 503 }),
+      startedAt,
+      reqId
+    );
+  }
+
+  const rl = await checkRateLimit({
+    bucket: "admin-messages-delete",
+    identifier: user.uid,
+    limit: 30,
+    windowMs: 5 * 60_000,
+  });
+  if (!rl.allowed) {
+    return attachObservabilityHeaders(rl.response, startedAt, reqId);
+  }
+
+  try {
+    const threadId = String(req.nextUrl.searchParams.get("threadId") || "").trim();
+    const rawMode = String(req.nextUrl.searchParams.get("mode") || "messages_only").trim();
+    const mode: "messages_only" | "thread_and_client" =
+      rawMode === "thread_and_client" ? "thread_and_client" : "messages_only";
+
+    const parts = threadId.split(":");
+    if (parts.length !== 2) {
+      return attachObservabilityHeaders(
+        NextResponse.json({ error: "Valid threadId is required." }, { status: 400 }),
+        startedAt,
+        reqId
+      );
+    }
+
+    const [prefix, targetId] = parts;
+    if (
+      (prefix !== "lead" && prefix !== "project") ||
+      !isValidFirestoreId(targetId)
+    ) {
+      return attachObservabilityHeaders(
+        NextResponse.json({ error: "Invalid threadId." }, { status: 400 }),
+        startedAt,
+        reqId
+      );
+    }
+
+    if (mode === "thread_and_client" && prefix !== "lead") {
+      return attachObservabilityHeaders(
+        NextResponse.json(
+          {
+            error:
+              "Portfolio projects cannot be deleted from Messages. Use Clear Messages Only here, or delete the project in the Portfolio tab.",
+          },
+          { status: 400 }
+        ),
+        startedAt,
+        reqId
+      );
+    }
+
+    const deletedMessages = await deleteMatchingDocsInBatches(
+      db,
+      db.collection("project_messages").where("threadId", "==", threadId)
+    );
+
+    let deletedLead = false;
+    let deletedDeliverables = 0;
+
+    if (mode === "thread_and_client" && prefix === "lead") {
+      deletedDeliverables = await deleteMatchingDocsInBatches(
+        db,
+        db
+          .collection("deliverables")
+          .where("targetType", "==", "lead")
+          .where("targetId", "==", targetId)
+      );
+
+      const leadRef = db.collection("leads").doc(targetId);
+      const leadSnap = await leadRef.get();
+      if (leadSnap.exists) {
+        await leadRef.delete();
+        deletedLead = true;
+      }
+    }
+
+    logServerEvent("INFO", "messages.thread_deleted", {
+      requestId: reqId,
+      actorUid: user.uid,
+      threadId,
+      mode,
+      deletedMessages,
+      deletedDeliverables,
+      deletedLead,
+    });
+
+    return attachObservabilityHeaders(
+      NextResponse.json({
+        ok: true,
+        threadId,
+        mode,
+        deletedMessages,
+        deletedDeliverables,
+        deletedLead,
+      }),
+      startedAt,
+      reqId
+    );
+  } catch (err) {
+    return safeApiError(err, "Failed to delete conversation.", {
+      route: "/api/messages:DELETE",
       req,
       actorUid: user.uid,
       requestId: reqId,

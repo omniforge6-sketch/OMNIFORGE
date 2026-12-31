@@ -11,6 +11,7 @@ import {
   Send,
   ShieldCheck,
   Sparkles,
+  Trash2,
   X,
 } from "lucide-react";
 import {
@@ -24,11 +25,14 @@ import {
 import { Button } from "@/components/ui/Button";
 import { AutoResizeImage } from "@/components/AutoResizeImage";
 import { CloudinaryUploadButton } from "@/components/CloudinaryUploadButton";
+import { ModalDialog } from "@/components/ModalDialog";
+import { useToast } from "@/context/ToastContext";
 import { authFetch } from "@/lib/api-client";
 import { isImageMediaUrl } from "@/lib/image-resize";
 import { usePendingUploads } from "@/lib/pending-uploads";
 import { getFirebaseDb } from "@/lib/firebase/client";
 import {
+  clearLocalCacheKeys,
   normalizeProjectMessage,
   readLocalCache,
   sortByCreatedAsc,
@@ -60,6 +64,10 @@ interface ProjectMessagingHubProps {
   rulesFallback?: boolean;
   title?: string;
   subtitle?: string;
+  onThreadDeleted?: (
+    threadId: string,
+    mode: "messages_only" | "thread_and_client"
+  ) => void | Promise<void>;
 }
 
 const ROLE_BADGE: Record<UserRole, string> = {
@@ -103,10 +111,17 @@ export function ProjectMessagingHub({
   rulesFallback = false,
   title = "Project Message Box & Real-Time Chat",
   subtitle = "Communicate directly with clients, team members, and admins per project.",
+  onThreadDeleted,
 }: ProjectMessagingHubProps) {
+  const toast = useToast();
   const [selectedThreadId, setSelectedThreadId] = useState<string>(
     initialThreadId || threads[0]?.threadId || ""
   );
+  const [deleteTargetThread, setDeleteTargetThread] =
+    useState<ThreadSummaryItem | null>(null);
+  const [deletingMode, setDeletingMode] = useState<
+    "messages_only" | "thread_and_client" | null
+  >(null);
   const [messages, setMessages] = useState<ProjectMessageItem[]>([]);
   const [loadingMessages, setLoadingMessages] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -320,6 +335,49 @@ export function ProjectMessagingHub({
     setRefreshing(false);
   }
 
+  async function handleDeleteThread(
+    thread: ThreadSummaryItem,
+    mode: "messages_only" | "thread_and_client"
+  ) {
+    setDeletingMode(mode);
+    setError("");
+    try {
+      const res = await authFetch(
+        `/api/messages?threadId=${encodeURIComponent(thread.threadId)}&mode=${mode}`,
+        { method: "DELETE" }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || "Unable to delete chat.");
+      }
+
+      const cacheKey = `msgs_${currentUserRole}_${normalizedUserEmail}_${thread.threadId}`;
+      clearLocalCacheKeys([cacheKey]);
+
+      if (activeThread?.threadId === thread.threadId) {
+        setMessages([]);
+        if (mode === "thread_and_client") {
+          setSelectedThreadId("");
+        }
+      }
+
+      setDeleteTargetThread(null);
+      toast.success(
+        mode === "thread_and_client" ? "Chat window deleted" : "Chat history cleared",
+        mode === "thread_and_client"
+          ? `Removed "${thread.title}" and ${data.deletedMessages ?? 0} message(s).`
+          : `Deleted ${data.deletedMessages ?? 0} message(s) in "${thread.title}".`
+      );
+      await onThreadDeleted?.(thread.threadId, mode);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Failed to delete chat.";
+      setError(msg);
+      toast.error("Delete failed", msg);
+    } finally {
+      setDeletingMode(null);
+    }
+  }
+
   async function handleSend(e: React.FormEvent) {
     e.preventDefault();
     if (!activeThread || (!draftText.trim() && !attachment)) return;
@@ -521,28 +579,43 @@ export function ProjectMessagingHub({
             {threads.map((t) => {
               const isSelected = activeThread?.threadId === t.threadId;
               return (
-                <button
+                <div
                   key={t.threadId}
-                  type="button"
-                  onClick={() => setSelectedThreadId(t.threadId)}
-                  className={`w-full text-left rounded-xl border p-3 transition cursor-pointer ${
+                  className={`flex items-stretch gap-1.5 rounded-xl border p-2.5 transition ${
                     isSelected
                       ? "border-violet-500/70 bg-violet-600/15"
                       : "border-white/[0.06] bg-[#0B0C10] hover:border-white/20"
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs sm:text-sm font-semibold text-white truncate">
-                      {t.title}
-                    </span>
-                    <span className="rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[10px] capitalize text-violet-200 shrink-0">
-                      {(t.status || "new").replace("_", " ")}
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-gray-400 truncate mt-1">
-                    {t.subtitle}
-                  </p>
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedThreadId(t.threadId)}
+                    className="flex-1 min-w-0 text-left cursor-pointer focus:outline-none"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs sm:text-sm font-semibold text-white truncate">
+                        {t.title}
+                      </span>
+                      <span className="rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[10px] capitalize text-violet-200 shrink-0">
+                        {(t.status || "new").replace("_", " ")}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-gray-400 truncate mt-1">
+                      {t.subtitle}
+                    </p>
+                  </button>
+                  {currentUserRole === "admin" && (
+                    <button
+                      type="button"
+                      onClick={() => setDeleteTargetThread(t)}
+                      aria-label={`Delete chat window ${t.title}`}
+                      title="Delete chat window"
+                      className="self-center p-1.5 rounded-lg border border-transparent text-gray-400 hover:text-rose-300 hover:border-rose-500/30 hover:bg-rose-500/10 transition cursor-pointer shrink-0"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
               );
             })}
           </div>
@@ -572,6 +645,17 @@ export function ProjectMessagingHub({
                       {!refreshing && <RefreshCw className="w-3 h-3" aria-hidden="true" />}
                       Refresh
                     </Button>
+                    {currentUserRole === "admin" && (
+                      <Button
+                        variant="destructive"
+                        size="xs"
+                        onClick={() => setDeleteTargetThread(activeThread)}
+                        aria-label={`Delete chat window ${activeThread.title}`}
+                      >
+                        <Trash2 className="w-3 h-3" aria-hidden="true" />
+                        <span className="hidden sm:inline">Delete Chat</span>
+                      </Button>
+                    )}
                     <span
                       className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[10px] font-mono ${
                         apiFallback
@@ -817,6 +901,96 @@ export function ProjectMessagingHub({
           </div>
         </div>
       )}
+
+      {/* Admin Delete Chat / Client Thread Confirmation Modal */}
+      <ModalDialog
+        open={Boolean(deleteTargetThread)}
+        onClose={() => {
+          if (!deletingMode) setDeleteTargetThread(null);
+        }}
+        titleId="delete-chat-modal-title"
+        closeLabel="Close delete chat dialog"
+        maxWidthClass="max-w-md"
+      >
+        {deleteTargetThread && (
+          <div className="space-y-4">
+            <div className="pr-8">
+              <div className="inline-flex items-center gap-1.5 rounded-full border border-rose-500/35 bg-rose-500/15 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-rose-300">
+                <Trash2 className="w-3 h-3" aria-hidden="true" />
+                Delete Chat Window
+              </div>
+              <h3
+                id="delete-chat-modal-title"
+                className="mt-2 font-display text-lg font-bold text-white break-words"
+              >
+                {deleteTargetThread.title}
+              </h3>
+              <p className="mt-1 text-xs text-gray-400 break-words">
+                {deleteTargetThread.subtitle}
+                {deleteTargetThread.clientEmail
+                  ? ` · ${deleteTargetThread.clientEmail}`
+                  : ""}
+              </p>
+            </div>
+
+            {deleteTargetThread.targetType === "lead" ? (
+              <p className="text-xs text-gray-300 leading-relaxed">
+                Choose whether to clear only the chat messages, or delete the{" "}
+                <strong className="text-white">complete chat window and client request</strong>{" "}
+                (including linked deliverables). The user&apos;s login account stays intact.
+              </p>
+            ) : (
+              <p className="text-xs text-gray-300 leading-relaxed">
+                This will permanently clear all chat messages for this portfolio project
+                thread while keeping the live portfolio project intact.
+              </p>
+            )}
+
+            <div className="flex flex-col gap-2 pt-1">
+              {deleteTargetThread.targetType === "lead" && (
+                <Button
+                  variant="destructive"
+                  size="md"
+                  loading={deletingMode === "thread_and_client"}
+                  disabled={Boolean(deletingMode)}
+                  onClick={() =>
+                    void handleDeleteThread(deleteTargetThread, "thread_and_client")
+                  }
+                  className="w-full"
+                >
+                  {deletingMode !== "thread_and_client" && (
+                    <Trash2 className="w-4 h-4" aria-hidden="true" />
+                  )}
+                  Delete Complete Chat &amp; Client Request
+                </Button>
+              )}
+
+              <Button
+                variant="secondary"
+                size="md"
+                loading={deletingMode === "messages_only"}
+                disabled={Boolean(deletingMode)}
+                onClick={() =>
+                  void handleDeleteThread(deleteTargetThread, "messages_only")
+                }
+                className="w-full"
+              >
+                Clear Chat Messages Only
+              </Button>
+
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={Boolean(deletingMode)}
+                onClick={() => setDeleteTargetThread(null)}
+                className="w-full"
+              >
+                Cancel
+              </Button>
+            </div>
+          </div>
+        )}
+      </ModalDialog>
     </div>
   );
 }

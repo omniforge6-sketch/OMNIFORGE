@@ -1166,6 +1166,22 @@ function AdminDashboardContent() {
                 rulesFallback={rulesFallbackNotice}
                 title="Real-Time Project Message Hub (Admin)"
                 subtitle="Communicate across any client request or portfolio project and review automated delivery messages."
+                onThreadDeleted={async (threadId, mode) => {
+                  if (activeThreadId === threadId) {
+                    setActiveThreadId(null);
+                  }
+                  if (mode === "thread_and_client" && threadId.startsWith("lead:")) {
+                    const leadId = threadId.slice("lead:".length);
+                    setLeads((prev) => prev.filter((l) => l.id !== leadId));
+                    setDeliverables((prev) =>
+                      prev.filter(
+                        (d) => !(d.targetType === "lead" && d.targetId === leadId)
+                      )
+                    );
+                    clearLocalCacheKeys([`admin_leads_${queryLimit}`]);
+                  }
+                  await handleRefresh();
+                }}
               />
             </SectionErrorBoundary>
           )}
