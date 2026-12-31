@@ -319,10 +319,10 @@ export async function sendLeadNotificationEmail(
       <div style="background:#11131A;border:1px solid #1F2430;border-radius:12px;padding:20px;margin-bottom:20px;">
         <p style="margin:0 0 10px;"><strong style="color:#A78BFA;">Client:</strong> ${escapeHtml(lead.clientName)} (${escapeHtml(lead.clientEmail)})</p>
         ${lead.company ? `<p style="margin:0 0 10px;"><strong style="color:#A78BFA;">Company:</strong> ${escapeHtml(lead.company)}</p>` : ""}
-        ${lead.clientPhone ? `<p style="margin:0 0 10px;"><strong style="color:#A78BFA;">Phone:</strong> ${escapeHtml(lead.clientPhone)}</p>` : ""}
-        <p style="margin:0 0 10px;"><strong style="color:#A78BFA;">Services:</strong> ${escapeHtml(servicesList)}</p>
-        <p style="margin:0 0 10px;"><strong style="color:#A78BFA;">Budget:</strong> ${escapeHtml(lead.budget || "Not specified")}</p>
-        <p style="margin:0;"><strong style="color:#A78BFA;">Timeline:</strong> ${escapeHtml(lead.timeline || "Flexible")}</p>
+        ${lead.clientPhone ? `<p style="margin:0 0 10px;"><strong style="color:#A78BFA;">Contact:</strong> ${escapeHtml(lead.clientPhone)}</p>` : ""}
+        <p style="margin:0${lead.budget || lead.timeline ? " 0 10px" : ""};"><strong style="color:#A78BFA;">Service:</strong> ${escapeHtml(servicesList)}</p>
+        ${lead.budget ? `<p style="margin:0${lead.timeline ? " 0 10px" : ""};"><strong style="color:#A78BFA;">Budget:</strong> ${escapeHtml(lead.budget)}</p>` : ""}
+        ${lead.timeline ? `<p style="margin:0;"><strong style="color:#A78BFA;">Timeline:</strong> ${escapeHtml(lead.timeline)}</p>` : ""}
       </div>
       <div style="background:#11131A;border:1px solid #1F2430;border-radius:12px;padding:20px;margin-bottom:24px;">
         <p style="color:#A78BFA;font-weight:600;margin:0 0 8px;">Project Requirements:</p>

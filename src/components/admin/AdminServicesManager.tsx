@@ -36,7 +36,7 @@ const EMPTY_FORM = {
   icon: "Cpu",
   bentoSpan: "standard" as BentoSpan,
   deliverablesText: "",
-  startingPrice: "$1,500+",
+  startingPrice: "₹5,000+",
   turnaround: "2–4 weeks",
   mediaUrl: "",
   mediaType: "image" as "image" | "video",
@@ -720,11 +720,12 @@ export function AdminServicesManager({
               </select>
             </div>
             <div>
-              <label className="block text-xs text-gray-300 mb-1">Starting Price</label>
+              <label className="block text-xs text-gray-300 mb-1">Starting Price (INR ₹)</label>
               <input
                 type="text"
                 value={form.startingPrice}
                 onChange={(e) => setForm({ ...form, startingPrice: e.target.value })}
+                placeholder="₹5,000+"
                 className="w-full rounded-xl border border-white/10 bg-[#0B0C10] px-3 py-2 text-sm text-white focus:border-violet-500 focus:outline-none"
               />
             </div>

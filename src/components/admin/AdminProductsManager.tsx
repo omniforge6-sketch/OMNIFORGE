@@ -33,7 +33,7 @@ const EMPTY_PRODUCT = {
   name: "",
   category: "Enterprise Hardware",
   sku: "",
-  price: "$1,999",
+  price: "₹1,999",
   availability: "enterprise_quote" as ProductAvailability,
   tagline: "",
   description: "",
@@ -469,12 +469,12 @@ export function AdminProductsManager({
               />
             </div>
             <div>
-              <label className="block text-xs text-gray-300 mb-1">Price / Tier</label>
+              <label className="block text-xs text-gray-300 mb-1">Price / Tier (INR ₹)</label>
               <input
                 type="text"
                 value={form.price}
                 onChange={(e) => setForm({ ...form, price: e.target.value })}
-                placeholder="$1,999 / Enterprise"
+                placeholder="₹1,999 / Enterprise"
                 className="w-full rounded-xl border border-white/10 bg-[#0B0C10] px-3.5 py-2 text-sm text-white focus:border-violet-500 focus:outline-none"
               />
             </div>

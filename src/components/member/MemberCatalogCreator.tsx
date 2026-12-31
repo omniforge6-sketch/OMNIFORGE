@@ -143,7 +143,7 @@ export function MemberCatalogCreator({
     icon: "Cpu",
     bentoSpan: "standard" as BentoSpan,
     deliverablesText: "",
-    startingPrice: "$1,500+",
+    startingPrice: "₹5,000+",
     turnaround: "2–4 weeks",
     mediaUrl: "",
     mediaType: "image" as "image" | "video",
@@ -156,7 +156,7 @@ export function MemberCatalogCreator({
     name: "",
     category: "Enterprise Hardware",
     sku: "",
-    price: "$1,999",
+    price: "₹1,999",
     availability: "enterprise_quote" as ProductAvailability,
     tagline: "",
     description: "",
@@ -260,7 +260,7 @@ export function MemberCatalogCreator({
       icon: "Cpu",
       bentoSpan: "standard",
       deliverablesText: "",
-      startingPrice: "$1,500+",
+      startingPrice: "₹5,000+",
       turnaround: "2–4 weeks",
       mediaUrl: "",
       mediaType: "image",
@@ -271,7 +271,7 @@ export function MemberCatalogCreator({
       name: "",
       category: "Enterprise Hardware",
       sku: "",
-      price: "$1,999",
+      price: "₹1,999",
       availability: "enterprise_quote",
       tagline: "",
       description: "",
@@ -315,7 +315,7 @@ export function MemberCatalogCreator({
         icon: s.icon || "Cpu",
         bentoSpan: s.bentoSpan || "standard",
         deliverablesText: (s.deliverables || []).join("\n"),
-        startingPrice: s.startingPrice || "$1,500+",
+        startingPrice: s.startingPrice || "₹5,000+",
         turnaround: s.turnaround || "2–4 weeks",
         mediaUrl: s.mediaUrl || "",
         mediaType: s.mediaType === "video" ? "video" : "image",
@@ -328,7 +328,7 @@ export function MemberCatalogCreator({
         name: p.name,
         category: p.category,
         sku: p.sku || "",
-        price: p.price || "$1,999",
+        price: p.price || "₹1,999",
         availability: p.availability || "enterprise_quote",
         tagline: p.tagline,
         description: p.description || "",
@@ -840,7 +840,7 @@ export function MemberCatalogCreator({
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
                 <label className="block text-xs text-gray-300 mb-1">
-                  Starting Price
+                  Starting Price (INR ₹)
                 </label>
                 <input
                   type="text"
@@ -848,7 +848,7 @@ export function MemberCatalogCreator({
                   onChange={(e) =>
                     setSvcForm({ ...svcForm, startingPrice: e.target.value })
                   }
-                  placeholder="$1,500+"
+                  placeholder="₹5,000+"
                   className="w-full rounded-xl border border-[#23252A] bg-[#08090C] px-3.5 py-2 text-sm text-white focus:border-violet-500 focus:outline-none"
                 />
               </div>
@@ -1156,12 +1156,12 @@ export function MemberCatalogCreator({
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
-                <label className="block text-xs text-gray-300 mb-1">Price *</label>
+                <label className="block text-xs text-gray-300 mb-1">Price (INR ₹) *</label>
                 <input
                   type="text"
                   value={prodForm.price}
                   onChange={(e) => setProdForm({ ...prodForm, price: e.target.value })}
-                  placeholder="$1,999"
+                  placeholder="₹1,999"
                   className="w-full rounded-xl border border-[#23252A] bg-[#08090C] px-3.5 py-2 text-sm text-white focus:border-violet-500 focus:outline-none"
                 />
               </div>

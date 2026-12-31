@@ -1144,8 +1144,8 @@ function ClientPortalContent() {
 
                         <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-white/[0.06] text-xs text-gray-400">
                           <div className="flex flex-wrap gap-4">
-                            <span>Budget: {lead.budget || "Flexible"}</span>
-                            <span>Timeline: {lead.timeline || "Standard"}</span>
+                            {lead.budget && <span>Budget: {lead.budget}</span>}
+                            {lead.timeline && <span>Timeline: {lead.timeline}</span>}
                             <span>
                               Submitted: {new Date(lead.createdAt).toLocaleDateString()}
                             </span>
