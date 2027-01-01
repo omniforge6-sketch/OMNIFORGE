@@ -213,6 +213,7 @@ async function fetchShowcaseDataUncached(): Promise<PublicShowcasePayload> {
         "icon",
         "bentoSpan",
         "deliverables",
+        "detailGroups",
         "startingPrice",
         "turnaround",
         "mediaUrl",
@@ -322,6 +323,7 @@ async function fetchShowcaseDataUncached(): Promise<PublicShowcasePayload> {
           ...(plain as Omit<ServiceItem, "id">),
           id: d.id,
           deliverables: Array.isArray(plain.deliverables) ? plain.deliverables : [],
+          ...(Array.isArray(plain.detailGroups) ? { detailGroups: plain.detailGroups } : {}),
           images: Array.isArray(plain.images) ? plain.images : [],
         };
       })

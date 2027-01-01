@@ -18,6 +18,7 @@ import {
 import { triggerOptionalServiceLaunchNotification } from "@/lib/broadcast-service";
 import { resolveFeatureFlags } from "@/lib/feature-flags";
 import { getSiteSettings, invalidateShowcaseCache } from "@/lib/firestore-data";
+import { sanitizeServiceDetailGroups } from "@/lib/service-catalog-details";
 import { checkRateLimit } from "@/lib/rate-limit";
 import {
   attachObservabilityHeaders,
@@ -100,6 +101,7 @@ export async function GET(req: NextRequest) {
         "icon",
         "bentoSpan",
         "deliverables",
+        "detailGroups",
         "startingPrice",
         "turnaround",
         "mediaUrl",
@@ -123,6 +125,7 @@ export async function GET(req: NextRequest) {
             "icon",
             "bentoSpan",
             "deliverables",
+            "detailGroups",
             "startingPrice",
             "turnaround",
             "mediaUrl",
@@ -283,6 +286,11 @@ export async function POST(req: NextRequest) {
           .filter(Boolean)
       : [];
 
+    const hasDetailGroups = Array.isArray(body.detailGroups);
+    const detailGroups = hasDetailGroups
+      ? sanitizeServiceDetailGroups(body.detailGroups)
+      : undefined;
+
     const now = new Date().toISOString();
     const ref = db.collection("services").doc();
     const isMemberSubmission = user.role === "member";
@@ -298,6 +306,7 @@ export async function POST(req: NextRequest) {
       icon: clampString(body.icon || "Layers", 40) || "Layers",
       bentoSpan,
       deliverables,
+      ...(hasDetailGroups ? { detailGroups } : {}),
       startingPrice: clampString(body.startingPrice || "Custom Quote", 80),
       turnaround: clampString(body.turnaround || "2–4 weeks", 80),
       mediaUrl,

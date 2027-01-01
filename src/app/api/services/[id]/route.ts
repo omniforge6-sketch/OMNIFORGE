@@ -11,6 +11,7 @@ import {
 } from "@/lib/cloudinary-assets";
 import { triggerOptionalServiceLaunchNotification } from "@/lib/broadcast-service";
 import { invalidateShowcaseCache } from "@/lib/firestore-data";
+import { sanitizeServiceDetailGroups } from "@/lib/service-catalog-details";
 import {
   attachObservabilityHeaders,
   getRequestId,
@@ -152,6 +153,9 @@ export async function PATCH(
           .slice(0, 25)
           .map((d: unknown) => clampString(d, 160))
           .filter(Boolean);
+      }
+      if (Array.isArray(body.detailGroups)) {
+        updates.detailGroups = sanitizeServiceDetailGroups(body.detailGroups);
       }
       if (typeof body.startingPrice === "string")
         updates.startingPrice = clampString(body.startingPrice, 80);

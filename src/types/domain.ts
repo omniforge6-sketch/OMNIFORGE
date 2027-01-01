@@ -25,6 +25,11 @@ export type CatalogApprovalStatus = "pending" | "approved" | "rejected";
 
 export type BentoSpan = "wide" | "tall" | "standard";
 
+export interface ServiceDetailGroup {
+  title: string;
+  items: string[];
+}
+
 export interface ServiceItem {
   id: string;
   title: string;
@@ -35,6 +40,7 @@ export interface ServiceItem {
   icon: string;
   bentoSpan: BentoSpan;
   deliverables: string[];
+  detailGroups?: ServiceDetailGroup[];
   startingPrice: string;
   turnaround: string;
   mediaUrl: string;

@@ -10,6 +10,10 @@ import { useToast } from "@/context/ToastContext";
 import { isImageMediaUrl } from "@/lib/image-resize";
 import { usePendingUploads } from "@/lib/pending-uploads";
 import { computeServiceBentoLayout } from "@/lib/service-bento-layout";
+import {
+  getDefaultServiceCapabilityGroups,
+  getServiceCapabilityGroups,
+} from "@/lib/service-catalog-details";
 import { collectServiceImages, sanitizeHttpUrl } from "@/lib/validation-core";
 import { authFetch } from "@/lib/api-client";
 import type {
@@ -76,6 +80,9 @@ export function AdminServicesManager({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
+  const [detailGroups, setDetailGroups] = useState<
+    Array<{ title: string; itemsText: string }>
+  >([]);
   const [manualServiceImageUrl, setManualServiceImageUrl] = useState("");
   const [notifyClients, setNotifyClients] = useState(false);
   const [notifyAudience, setNotifyAudience] =
@@ -85,69 +92,163 @@ export function AdminServicesManager({
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [approvingId, setApprovingId] = useState<string | null>(null);
-  const [updatingLayoutId, setUpdatingLayoutId] = useState<string | null>(null);
+  const [savingLayout, setSavingLayout] = useState(false);
+  const [draftLayout, setDraftLayout] = useState<
+    Record<string, { bentoSpan: BentoSpan; order: number }>
+  >({});
   const [error, setError] = useState("");
   const [selectedCategoryTab, setSelectedCategoryTab] = useState<string>("All");
   const [newCategoryName, setNewCategoryName] = useState("");
 
+  const serverLayoutMap = useMemo(() => {
+    const map: Record<string, { bentoSpan: BentoSpan; order: number }> = {};
+    services.forEach((s, idx) => {
+      map[s.id] = {
+        bentoSpan:
+          s.bentoSpan === "wide" || s.bentoSpan === "tall"
+            ? s.bentoSpan
+            : "standard",
+        order: typeof s.order === "number" ? s.order : idx + 1,
+      };
+    });
+    return map;
+  }, [services]);
+
+  const changedLayoutIds = useMemo(() => {
+    const changed: string[] = [];
+    for (const svc of services) {
+      const server = serverLayoutMap[svc.id];
+      const draft = draftLayout[svc.id];
+      if (!server || !draft) continue;
+      if (draft.bentoSpan !== server.bentoSpan || draft.order !== server.order) {
+        changed.push(svc.id);
+      }
+    }
+    return changed;
+  }, [services, serverLayoutMap, draftLayout]);
+
+  const layoutDirty = changedLayoutIds.length > 0;
+
+  useEffect(() => {
+    if (!layoutDirty) {
+      setDraftLayout(serverLayoutMap);
+    }
+  }, [serverLayoutMap, layoutDirty]);
+
+  const getDraftSpan = (svc: ServiceItem): BentoSpan =>
+    draftLayout[svc.id]?.bentoSpan ||
+    (svc.bentoSpan === "wide" || svc.bentoSpan === "tall"
+      ? svc.bentoSpan
+      : "standard");
+
+  const getDraftOrder = (svc: ServiceItem): number =>
+    draftLayout[svc.id]?.order ?? svc.order ?? 999;
+
   const liveServices = useMemo(
-    () => services.filter((s) => s.published !== false).sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
-    [services]
+    () =>
+      services
+        .filter((s) => s.published !== false)
+        .map((s) => ({
+          ...s,
+          bentoSpan:
+            draftLayout[s.id]?.bentoSpan ||
+            (s.bentoSpan === "wide" || s.bentoSpan === "tall"
+              ? s.bentoSpan
+              : "standard"),
+          order: draftLayout[s.id]?.order ?? s.order ?? 999,
+        }))
+        .sort((a, b) => (a.order ?? 999) - (b.order ?? 999)),
+    [services, draftLayout]
   );
 
-  async function handleQuickSpanChange(svc: ServiceItem, nextSpan: BentoSpan) {
-    if ((svc.bentoSpan || "standard") === nextSpan) return;
-    setUpdatingLayoutId(svc.id);
+  function stageSpanChange(svc: ServiceItem, nextSpan: BentoSpan) {
     setError("");
-    try {
-      const res = await authFetch(`/api/services/${svc.id}`, {
-        method: "PATCH",
-        body: JSON.stringify({ bentoSpan: nextSpan }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || "Failed to update layout.");
-      toast.success(`"${svc.title}" set to ${nextSpan}.`);
-      await onRefresh();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to update card layout.");
-    } finally {
-      setUpdatingLayoutId(null);
-    }
+    setLaunchNotice("");
+    setDraftLayout((prev) => {
+      const current = prev[svc.id] || serverLayoutMap[svc.id] || {
+        bentoSpan: "standard" as BentoSpan,
+        order: svc.order ?? 1,
+      };
+      return {
+        ...prev,
+        [svc.id]: { ...current, bentoSpan: nextSpan },
+      };
+    });
   }
 
-  async function handleMoveOrder(svc: ServiceItem, direction: -1 | 1) {
-    const ordered = [...services].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  function stageMoveOrder(svc: ServiceItem, direction: -1 | 1, onlyLive = false) {
+    const baseList = onlyLive
+      ? services.filter((s) => s.published !== false)
+      : [...services];
+    const ordered = [...baseList].sort(
+      (a, b) =>
+        (draftLayout[a.id]?.order ?? a.order ?? 999) -
+        (draftLayout[b.id]?.order ?? b.order ?? 999)
+    );
     const idx = ordered.findIndex((s) => s.id === svc.id);
     const swapIdx = idx + direction;
     if (idx < 0 || swapIdx < 0 || swapIdx >= ordered.length) return;
 
-    const current = ordered[idx];
-    const neighbor = ordered[swapIdx];
-    const currentOrder = current.order ?? idx + 1;
-    const neighborOrder = neighbor.order ?? swapIdx + 1;
-    const nextCurrentOrder = currentOrder === neighborOrder ? swapIdx + 1 : neighborOrder;
-    const nextNeighborOrder = currentOrder === neighborOrder ? idx + 1 : currentOrder;
-
-    setUpdatingLayoutId(svc.id);
     setError("");
+    setLaunchNotice("");
+    const reordered = [...ordered];
+    const [moved] = reordered.splice(idx, 1);
+    reordered.splice(swapIdx, 0, moved);
+
+    setDraftLayout((prev) => {
+      const next = { ...prev };
+      reordered.forEach((item, pos) => {
+        const existing = next[item.id] || serverLayoutMap[item.id] || {
+          bentoSpan: "standard" as BentoSpan,
+          order: pos + 1,
+        };
+        next[item.id] = { ...existing, order: pos + 1 };
+      });
+      return next;
+    });
+  }
+
+  function handleResetLayout() {
+    setDraftLayout(serverLayoutMap);
+    setError("");
+  }
+
+  async function handleSaveLayout() {
+    if (!layoutDirty) return;
+    setSavingLayout(true);
+    setError("");
+    setLaunchNotice("");
     try {
-      const [r1, r2] = await Promise.all([
-        authFetch(`/api/services/${current.id}`, {
-          method: "PATCH",
-          body: JSON.stringify({ order: nextCurrentOrder }),
-        }),
-        authFetch(`/api/services/${neighbor.id}`, {
-          method: "PATCH",
-          body: JSON.stringify({ order: nextNeighborOrder }),
-        }),
-      ]);
-      if (!r1.ok || !r2.ok) throw new Error("Failed to reorder services.");
-      toast.success("Service order updated.");
+      const results = await Promise.all(
+        changedLayoutIds.map((id) =>
+          authFetch(`/api/services/${id}`, {
+            method: "PATCH",
+            body: JSON.stringify({
+              bentoSpan: draftLayout[id].bentoSpan,
+              order: draftLayout[id].order,
+            }),
+          })
+        )
+      );
+      if (results.some((r) => !r.ok)) {
+        throw new Error("Some card layout updates failed. Please retry.");
+      }
+      setLaunchNotice(
+        `Saved layout preview to website (${changedLayoutIds.length} card${
+          changedLayoutIds.length === 1 ? "" : "s"
+        } updated).`
+      );
+      toast.success(
+        "Service card layout published!",
+        `Updated ${changedLayoutIds.length} card${changedLayoutIds.length === 1 ? "" : "s"} on the live website.`
+      );
       await onRefresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to reorder services.");
+      const msg = err instanceof Error ? err.message : "Failed to save card layout.";
+      setError(msg);
+      toast.error("Save failed", msg);
     } finally {
-      setUpdatingLayoutId(null);
+      setSavingLayout(false);
     }
   }
 
@@ -219,6 +320,7 @@ export function AdminServicesManager({
             : "",
       order: services.length + 1,
     });
+    setDetailGroups([]);
     setManualServiceImageUrl("");
     setNotifyClients(false);
     setNotifyMessage("");
@@ -246,6 +348,12 @@ export function AdminServicesManager({
       order: svc.order ?? 1,
       published: svc.published !== false,
     });
+    setDetailGroups(
+      getServiceCapabilityGroups(svc).map((g) => ({
+        title: g.title,
+        itemsText: g.items.join("\n"),
+      }))
+    );
     setManualServiceImageUrl("");
     setNotifyClients(false);
     setNotifyMessage("");
@@ -283,6 +391,16 @@ export function AdminServicesManager({
         .map((line) => line.trim())
         .filter(Boolean);
 
+      const sanitizedDetailGroups = detailGroups
+        .map((g) => ({
+          title: g.title.trim(),
+          items: g.itemsText
+            .split("\n")
+            .map((line) => line.trim())
+            .filter(Boolean),
+        }))
+        .filter((g) => g.title || g.items.length > 0);
+
       const pendingManualUrls = manualServiceImageUrl
         .split(/\r?\n/)
         .map((u) => sanitizeHttpUrl(u, { allowRelative: true }))
@@ -319,6 +437,7 @@ export function AdminServicesManager({
           icon: form.icon,
           bentoSpan: form.bentoSpan,
           deliverables,
+          detailGroups: sanitizedDetailGroups,
           startingPrice: form.startingPrice.trim(),
           turnaround: form.turnaround.trim(),
           mediaUrl: effectiveMediaUrl,
@@ -518,56 +637,199 @@ export function AdminServicesManager({
         </div>
       </div>
 
-      {/* Compact Closed-Rectangle Layout Preview & Quick Controls */}
+      {/* Bigger Interactive Preview & Draft Save Controls */}
       {liveServices.length > 0 && (() => {
         const previewLayout = computeServiceBentoLayout(liveServices);
         return (
-          <div className="rounded-xl border border-violet-500/25 bg-[#11131A] p-3.5 sm:p-4 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <LayoutGrid className="w-4 h-4 text-violet-400 shrink-0" aria-hidden="true" />
+          <div
+            className={`rounded-2xl border p-4 sm:p-5 space-y-4 transition ${
+              layoutDirty
+                ? "border-amber-500/50 bg-[#151722] shadow-[0_0_24px_rgba(245,158,11,0.12)]"
+                : "border-violet-500/25 bg-[#11131A]"
+            }`}
+          >
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="flex items-start gap-2.5">
+                <LayoutGrid className="w-5 h-5 text-violet-400 shrink-0 mt-0.5" aria-hidden="true" />
                 <div>
-                  <h3 className="font-display text-xs sm:text-sm font-bold text-white">
-                    Live Desktop Card Arrangement ({liveServices.length} Live)
+                  <h3 className="font-display text-sm sm:text-base font-bold text-white">
+                    Desktop Service Card Preview ({liveServices.length} Live)
                   </h3>
-                  <p className="text-[10px] sm:text-[11px] text-gray-400">
-                    Cards automatically pack inside one tight rectangle with zero gaps — mix{" "}
-                    <strong className="text-gray-200">Tall (Vertical)</strong>,{" "}
-                    <strong className="text-gray-200">Standard</strong>, and{" "}
-                    <strong className="text-gray-200">Wide (Horizontal)</strong> freely.
+                  <p className="text-xs text-gray-300 mt-0.5">
+                    Arrange cards below first (<strong className="text-white">Std</strong>,{" "}
+                    <strong className="text-white">Tall</strong>,{" "}
+                    <strong className="text-white">Wide</strong> or{" "}
+                    <strong className="text-white">↑ / ↓</strong>), check the preview,
+                    and click <strong className="text-violet-300">Save Changes</strong> to
+                    push to the website.
                   </p>
                 </div>
               </div>
-              <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-medium text-emerald-300">
-                Auto-packed Rectangle
+              <span
+                className={`rounded-full border px-3 py-1 text-[11px] font-semibold shrink-0 ${
+                  layoutDirty
+                    ? "border-amber-500/45 bg-amber-500/15 text-amber-200"
+                    : "border-emerald-500/35 bg-emerald-500/10 text-emerald-300"
+                }`}
+              >
+                {layoutDirty
+                  ? `Preview Draft (${changedLayoutIds.length} unsaved)`
+                  : "Live on Website"}
               </span>
             </div>
 
-            <div className={`${previewLayout.previewContainerClass} rounded-lg border border-white/10 bg-[#0B0C10] p-2`}>
+            <div
+              className={`${previewLayout.previewContainerClass.replace(/\bgap-\S+/g, "")} gap-2.5 sm:gap-3 rounded-xl border border-white/10 bg-[#0B0C10] p-3 sm:p-4 auto-rows-[minmax(125px,auto)]`}
+            >
               {liveServices.map((svc, idx) => {
                 const p = previewLayout.placements[svc.id];
                 if (!p) return null;
+                const activeSpan = getDraftSpan(svc);
+                const thumbUrl = collectServiceImages(svc)[0];
+                const isModified = changedLayoutIds.includes(svc.id);
                 return (
                   <div
                     key={svc.id}
-                    className={`${p.previewClass} rounded-md border border-violet-500/35 bg-violet-600/12 px-2 py-2 flex flex-col justify-between gap-1 min-h-[48px]`}
+                    className={`${p.previewClass} rounded-xl border p-3 flex flex-col justify-between gap-2.5 min-h-[125px] transition ${
+                      isModified
+                        ? "border-amber-400/60 bg-amber-500/10"
+                        : "border-violet-500/40 bg-violet-600/12"
+                    }`}
                   >
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="text-[9px] font-mono text-violet-300">#{idx + 1}</span>
-                      <span className="text-[8px] font-semibold uppercase tracking-wider text-gray-300">
-                        {p.layoutMode === "tall"
-                          ? "Vertical"
-                          : p.layoutMode === "horizontal"
-                            ? "Horizontal"
-                            : "Compact"}
-                      </span>
+                    {p.layoutMode === "stacked" ? (
+                      <div className="flex-1 flex flex-col justify-between gap-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1 text-[10px] font-mono text-violet-300">
+                            #{idx + 1} · COMPACT
+                          </span>
+                          <span className="hidden sm:inline-block rounded-md border border-white/15 bg-[#0B0C10]/80 px-2 py-0.5 text-[10px] font-mono text-gray-200 shrink-0 truncate max-w-[110px]">
+                            {svc.category}
+                          </span>
+                        </div>
+                        <div className="flex-1 flex items-center justify-center my-auto">
+                          {thumbUrl && isImageMediaUrl(thumbUrl, "image") ? (
+                            <img
+                              src={thumbUrl}
+                              alt={svc.title}
+                              className="w-full h-16 rounded-lg object-contain border border-white/15 bg-[#06070A] p-0.5"
+                            />
+                          ) : (
+                            <div className="w-full h-16 rounded-lg bg-violet-600/20 border border-violet-500/35 flex items-center justify-center text-violet-200">
+                              <ServiceIcon name={svc.icon} className="w-5 h-5" />
+                            </div>
+                          )}
+                        </div>
+                        <p className="text-xs sm:text-sm font-bold text-white leading-snug line-clamp-2">
+                          {svc.title}
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          {thumbUrl && isImageMediaUrl(thumbUrl, "image") ? (
+                            <img
+                              src={thumbUrl}
+                              alt={svc.title}
+                              className="w-9 h-9 rounded-lg object-cover border border-white/15 bg-[#06070A] shrink-0"
+                            />
+                          ) : (
+                            <div className="w-9 h-9 rounded-lg bg-violet-600/25 border border-violet-500/40 flex items-center justify-center text-violet-200 shrink-0">
+                              <ServiceIcon name={svc.icon} className="w-4 h-4" />
+                            </div>
+                          )}
+                          <div className="min-w-0">
+                            <span className="inline-flex items-center gap-1 text-[10px] font-mono text-violet-300">
+                              #{idx + 1} ·{" "}
+                              {p.layoutMode === "tall" ? "VERTICAL" : "HORIZONTAL"}
+                            </span>
+                            <p className="text-xs sm:text-sm font-bold text-white leading-snug line-clamp-2">
+                              {svc.title}
+                            </p>
+                          </div>
+                        </div>
+                        <span className="hidden sm:inline-block rounded-md border border-white/15 bg-[#0B0C10]/80 px-2 py-0.5 text-[10px] font-mono text-gray-200 shrink-0">
+                          {svc.category}
+                        </span>
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center justify-between gap-1.5 pt-2 border-t border-white/10">
+                      <div className="inline-flex items-center gap-0.5 rounded-lg border border-white/15 bg-[#0B0C10] p-0.5">
+                        {(["standard", "tall", "wide"] as BentoSpan[]).map((span) => {
+                          const active = activeSpan === span;
+                          const label =
+                            span === "tall" ? "Tall" : span === "wide" ? "Wide" : "Std";
+                          return (
+                            <button
+                              key={span}
+                              type="button"
+                              disabled={savingLayout}
+                              onClick={() => stageSpanChange(svc, span)}
+                              className={`px-2 py-1 rounded text-[10px] font-semibold transition cursor-pointer disabled:opacity-50 ${
+                                active
+                                  ? "bg-violet-600 text-white"
+                                  : "text-gray-300 hover:text-white hover:bg-white/[0.08]"
+                              }`}
+                            >
+                              {label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <div className="inline-flex items-center gap-1">
+                        <button
+                          type="button"
+                          disabled={savingLayout || idx === 0}
+                          aria-label={`Move ${svc.title} earlier`}
+                          onClick={() => stageMoveOrder(svc, -1, true)}
+                          className="p-1.5 rounded-lg border border-white/15 bg-[#0B0C10] text-gray-200 hover:text-white hover:border-violet-400 transition cursor-pointer disabled:opacity-30"
+                        >
+                          <ArrowUp className="w-3 h-3" aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={savingLayout || idx === liveServices.length - 1}
+                          aria-label={`Move ${svc.title} later`}
+                          onClick={() => stageMoveOrder(svc, 1, true)}
+                          className="p-1.5 rounded-lg border border-white/15 bg-[#0B0C10] text-gray-200 hover:text-white hover:border-violet-400 transition cursor-pointer disabled:opacity-30"
+                        >
+                          <ArrowDown className="w-3 h-3" aria-hidden="true" />
+                        </button>
+                      </div>
                     </div>
-                    <p className="text-[10px] font-semibold text-white truncate">
-                      {svc.title}
-                    </p>
                   </div>
                 );
               })}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-white/[0.08]">
+              <p className="text-[11px] sm:text-xs text-gray-300">
+                {layoutDirty
+                  ? "Preview updated! Website visitors still see the previous layout until you save."
+                  : "Change any card size or order above to preview before publishing."}
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                {layoutDirty && (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    disabled={savingLayout}
+                    onClick={handleResetLayout}
+                  >
+                    Reset Preview
+                  </Button>
+                )}
+                <Button
+                  variant="primary"
+                  size="sm"
+                  loading={savingLayout}
+                  disabled={!layoutDirty || savingLayout}
+                  onClick={() => void handleSaveLayout()}
+                >
+                  {!savingLayout && <Save className="w-3.5 h-3.5" aria-hidden="true" />}
+                  {savingLayout ? "Saving..." : "Save Changes"}
+                </Button>
+              </div>
             </div>
           </div>
         );
@@ -976,6 +1238,153 @@ export function AdminServicesManager({
             />
           </div>
 
+          {/* Admin-managed "View" Section Details (Sub-Services & Capabilities) */}
+          <div className="rounded-2xl border border-violet-500/30 bg-[#0B0C10] p-4 space-y-3">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <h4 className="text-xs sm:text-sm font-semibold text-white">
+                  &ldquo;View&rdquo; Section Details (Sub-Services &amp; Features)
+                </h4>
+                <p className="text-[11px] text-gray-400 mt-0.5">
+                  Everything listed here appears when visitors click{" "}
+                  <strong className="text-violet-300">View</strong> on this service card.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const defaults = getDefaultServiceCapabilityGroups({
+                      category: form.category,
+                      slug: "",
+                      title: form.title,
+                    });
+                    if (defaults.length === 0) {
+                      setError(
+                        "No built-in template matched this category. Click + Add Group to create custom sections."
+                      );
+                      return;
+                    }
+                    setError("");
+                    setDetailGroups(
+                      defaults.map((g) => ({
+                        title: g.title,
+                        itemsText: g.items.join("\n"),
+                      }))
+                    );
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/[0.04] hover:bg-white/[0.1] px-2.5 py-1.5 text-[11px] font-medium text-gray-200 transition cursor-pointer"
+                >
+                  Load Defaults
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setDetailGroups((prev) => [
+                      ...prev,
+                      { title: "", itemsText: "" },
+                    ])
+                  }
+                  className="inline-flex items-center gap-1 rounded-lg border border-violet-500/45 bg-violet-600/20 hover:bg-violet-600/35 px-2.5 py-1.5 text-[11px] font-semibold text-violet-100 transition cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                  Add Group
+                </button>
+              </div>
+            </div>
+
+            {detailGroups.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-white/15 bg-[#11131A]/70 p-4 text-center text-[11px] text-gray-400">
+                No custom &ldquo;View&rdquo; groups yet. Click{" "}
+                <strong className="text-white">Load Defaults</strong> to start from
+                the built-in list or{" "}
+                <strong className="text-white">+ Add Group</strong> to create your own.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {detailGroups.map((group, idx) => (
+                  <div
+                    key={`detail-group-${idx}`}
+                    className="rounded-xl border border-white/10 bg-[#11131A] p-3 space-y-2"
+                  >
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="text"
+                        aria-label={`Group ${idx + 1} title`}
+                        value={group.title}
+                        onChange={(e) =>
+                          setDetailGroups((prev) =>
+                            prev.map((item, i) =>
+                              i === idx ? { ...item, title: e.target.value } : item
+                            )
+                          )
+                        }
+                        placeholder="Group title (e.g., Authentication & Security)"
+                        className="flex-1 min-w-0 rounded-lg border border-white/10 bg-[#0B0C10] px-2.5 py-1.5 text-xs font-semibold text-white placeholder:text-gray-400 focus:border-violet-500 focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        disabled={idx === 0}
+                        aria-label={`Move group ${idx + 1} up`}
+                        onClick={() =>
+                          setDetailGroups((prev) => {
+                            if (idx === 0) return prev;
+                            const next = [...prev];
+                            [next[idx - 1], next[idx]] = [next[idx], next[idx - 1]];
+                            return next;
+                          })
+                        }
+                        className="p-1.5 rounded-lg border border-white/10 text-gray-300 hover:bg-white/10 disabled:opacity-30 cursor-pointer"
+                      >
+                        <ArrowUp className="w-3 h-3" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={idx === detailGroups.length - 1}
+                        aria-label={`Move group ${idx + 1} down`}
+                        onClick={() =>
+                          setDetailGroups((prev) => {
+                            if (idx >= prev.length - 1) return prev;
+                            const next = [...prev];
+                            [next[idx], next[idx + 1]] = [next[idx + 1], next[idx]];
+                            return next;
+                          })
+                        }
+                        className="p-1.5 rounded-lg border border-white/10 text-gray-300 hover:bg-white/10 disabled:opacity-30 cursor-pointer"
+                      >
+                        <ArrowDown className="w-3 h-3" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Delete group ${idx + 1}`}
+                        onClick={() =>
+                          setDetailGroups((prev) => prev.filter((_, i) => i !== idx))
+                        }
+                        className="p-1.5 rounded-lg border border-rose-500/30 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20 cursor-pointer"
+                      >
+                        <Trash2 className="w-3 h-3" aria-hidden="true" />
+                      </button>
+                    </div>
+                    <textarea
+                      rows={5}
+                      aria-label={`Group ${idx + 1} items (one per line)`}
+                      value={group.itemsText}
+                      onChange={(e) =>
+                        setDetailGroups((prev) =>
+                          prev.map((item, i) =>
+                            i === idx ? { ...item, itemsText: e.target.value } : item
+                          )
+                        )
+                      }
+                      placeholder={"One service/item per line...\nFirebase Authentication\nGoogle OAuth"}
+                      className="w-full rounded-lg border border-white/10 bg-[#0B0C10] px-2.5 py-2 text-xs text-gray-100 placeholder:text-gray-400 focus:border-violet-500 focus:outline-none"
+                    />
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
           {form.published && (
             <div className="rounded-2xl border border-violet-500/30 bg-[#0B0C10] p-4 space-y-3">
               <label className="flex items-start gap-2.5 text-xs text-gray-200 cursor-pointer">
@@ -1199,15 +1608,15 @@ export function AdminServicesManager({
                       <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/[0.06]">
                         <div className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-[#11131A] p-0.5">
                           {(["standard", "tall", "wide"] as BentoSpan[]).map((span) => {
-                            const active = (svc.bentoSpan || "standard") === span;
+                            const active = getDraftSpan(svc) === span;
                             const label =
                               span === "tall" ? "Tall" : span === "wide" ? "Wide" : "Std";
                             return (
                               <button
                                 key={span}
                                 type="button"
-                                disabled={updatingLayoutId === svc.id}
-                                onClick={() => void handleQuickSpanChange(svc, span)}
+                                disabled={savingLayout}
+                                onClick={() => stageSpanChange(svc, span)}
                                 className={`px-2 py-0.5 rounded text-[10px] font-semibold transition cursor-pointer disabled:opacity-50 ${
                                   active
                                     ? "bg-violet-600 text-white"
@@ -1219,23 +1628,26 @@ export function AdminServicesManager({
                             );
                           })}
                         </div>
-                        <div className="inline-flex items-center gap-1">
+                        <div className="inline-flex items-center gap-1.5">
+                          <span className="text-[10px] font-mono text-gray-400">
+                            #{getDraftOrder(svc)}
+                          </span>
                           <button
                             type="button"
-                            disabled={updatingLayoutId === svc.id}
+                            disabled={savingLayout}
                             aria-label={`Move ${svc.title} up`}
-                            title="Move earlier"
-                            onClick={() => void handleMoveOrder(svc, -1)}
+                            title="Move earlier in preview"
+                            onClick={() => stageMoveOrder(svc, -1)}
                             className="p-1 rounded-md border border-white/10 bg-[#11131A] text-gray-300 hover:text-white hover:border-violet-500/40 transition cursor-pointer disabled:opacity-40"
                           >
                             <ArrowUp className="w-3 h-3" aria-hidden="true" />
                           </button>
                           <button
                             type="button"
-                            disabled={updatingLayoutId === svc.id}
+                            disabled={savingLayout}
                             aria-label={`Move ${svc.title} down`}
-                            title="Move later"
-                            onClick={() => void handleMoveOrder(svc, 1)}
+                            title="Move later in preview"
+                            onClick={() => stageMoveOrder(svc, 1)}
                             className="p-1 rounded-md border border-white/10 bg-[#11131A] text-gray-300 hover:text-white hover:border-violet-500/40 transition cursor-pointer disabled:opacity-40"
                           >
                             <ArrowDown className="w-3 h-3" aria-hidden="true" />
