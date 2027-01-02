@@ -55,6 +55,14 @@ html {
   scrollbar-color: #2a3242 #0b0c10;
 }
 
+/* Scale the entire website by +10% on desktop (>= 1024px) using root rem sizing
+   so fixed modals, sticky headers, and pointer/3D coordinates stay exact. */
+@media (min-width: 1024px) {
+  html {
+    font-size: 110%;
+  }
+}
+
 @layer base {
   body {
     background-color: var(--of-canvas, #0b0c10);

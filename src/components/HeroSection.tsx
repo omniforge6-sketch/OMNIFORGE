@@ -141,11 +141,11 @@ export function HeroSection({
 
           {/* Asymmetric Right Column (5 cols) */}
           <div className="lg:col-span-5">
-            <div className="linear-panel relative max-w-[295px] mx-auto sm:max-w-none rounded-lg p-2 sm:p-3.5">
-              <div className="flex items-center justify-between border-b border-[var(--of-hairline)] pb-1.5 sm:pb-2.5 mb-1.5 sm:mb-3">
-                <div className="flex items-center gap-1 sm:gap-2">
-                  <Sparkles className="w-3 h-3 sm:w-4 sm:h-4 text-violet-400" aria-hidden="true" />
-                  <span className="text-[9px] sm:text-xs font-medium uppercase tracking-wider text-gray-300">
+            <div className="linear-panel relative rounded-lg p-2.5 sm:p-3.5">
+              <div className="flex items-center justify-between border-b border-[var(--of-hairline)] pb-2 sm:pb-2.5 mb-2 sm:mb-3">
+                <div className="flex items-center gap-1.5 sm:gap-2">
+                  <Sparkles className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-violet-400" aria-hidden="true" />
+                  <span className="text-[10px] sm:text-xs font-medium uppercase tracking-wider text-gray-300">
                     {settings.heroMediaUrl
                       ? "Studio Showcase"
                       : featuredProject
@@ -153,7 +153,7 @@ export function HeroSection({
                         : "What We Build"}
                   </span>
                 </div>
-                <span className="text-[8.5px] sm:text-[11px] font-medium text-violet-200 bg-violet-500/15 border border-violet-500/30 px-2 sm:px-2.5 py-0.5 rounded-full">
+                <span className="text-[9px] sm:text-[11px] font-medium text-violet-200 bg-violet-500/15 border border-violet-500/30 px-2.5 py-0.5 rounded-full">
                   Featured
                 </span>
               </div>
@@ -167,7 +167,7 @@ export function HeroSection({
                       muted
                       loop
                       playsInline
-                      className="w-full h-auto max-h-[120px] sm:max-h-[260px] object-contain"
+                      className="w-full h-auto max-h-[200px] sm:max-h-[260px] object-contain"
                     />
                   ) : (
                     <AutoResizeImage
@@ -177,14 +177,14 @@ export function HeroSection({
                       priority
                       fitMode="fluid"
                       containerClassName="w-full"
-                      imgClassName="max-h-[120px] sm:max-h-[260px]"
+                      imgClassName="max-h-[200px] sm:max-h-[260px]"
                       expandButtonPosition="top-right"
                     />
                   )}
                 </div>
               ) : featuredProject && featuredProject.media?.[0]?.url ? (
-                <div className="space-y-1.5 sm:space-y-2.5">
-                  <div className="overflow-hidden rounded-md sm:rounded-lg border border-[var(--of-hairline)] bg-[#06070A] flex items-center justify-center">
+                <div className="space-y-2.5">
+                  <div className="overflow-hidden rounded-lg border border-[var(--of-hairline)] bg-[#06070A] flex items-center justify-center">
                     {featuredProject.media[0].type === "video" ? (
                       <video
                         src={featuredProject.media[0].url}
@@ -192,7 +192,7 @@ export function HeroSection({
                         muted
                         loop
                         playsInline
-                        className="w-full h-auto max-h-[115px] sm:max-h-[240px] object-contain"
+                        className="w-full h-auto max-h-[190px] sm:max-h-[240px] object-contain"
                       />
                     ) : (
                       <AutoResizeImage
@@ -209,16 +209,16 @@ export function HeroSection({
                         priority
                         fitMode="fluid"
                         containerClassName="w-full"
-                        imgClassName="max-h-[115px] sm:max-h-[240px]"
+                        imgClassName="max-h-[190px] sm:max-h-[240px]"
                         expandButtonPosition="top-right"
                       />
                     )}
                   </div>
                   <div>
-                    <span className="text-[9px] sm:text-[11px] uppercase tracking-wider text-violet-300 font-semibold">
+                    <span className="text-[11px] uppercase tracking-wider text-violet-300 font-semibold">
                       {featuredProject.category}
                     </span>
-                    <h3 className="font-display text-xs sm:text-lg font-bold text-white mt-0.5 leading-snug">
+                    <h3 className="font-display text-lg font-bold text-white mt-0.5">
                       {featuredProject.title}
                     </h3>
                     {(() => {
@@ -232,7 +232,7 @@ export function HeroSection({
                             ? descClean
                             : "";
                       return secondaryText ? (
-                        <p className="text-[10px] sm:text-xs text-gray-400 mt-0.5 sm:mt-1 line-clamp-1 sm:line-clamp-2">
+                        <p className="text-xs text-gray-400 mt-1 line-clamp-2">
                           {secondaryText}
                         </p>
                       ) : null;

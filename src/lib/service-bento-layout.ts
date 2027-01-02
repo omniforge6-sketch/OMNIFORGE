@@ -34,9 +34,9 @@ export function computeServiceBentoLayout(
   if (count !== 4) {
     const containerClass =
       count === 1
-        ? "grid grid-cols-1 max-w-xs lg:max-w-[364px] mx-auto gap-1.5 sm:gap-2 lg:gap-3"
+        ? "grid grid-cols-1 max-w-xs lg:max-w-md mx-auto gap-1.5 sm:gap-2 lg:gap-3"
         : count === 2
-          ? "grid grid-cols-2 max-w-xl lg:max-w-[726px] mx-auto gap-1.5 sm:gap-2 lg:gap-3"
+          ? "grid grid-cols-2 max-w-xl lg:max-w-4xl mx-auto gap-1.5 sm:gap-2 lg:gap-3"
           : count === 3
             ? "grid grid-cols-2 lg:grid-cols-3 gap-1.5 sm:gap-2 lg:gap-3"
             : "grid grid-cols-2 lg:grid-cols-6 lg:grid-flow-dense lg:auto-rows-[minmax(158px,auto)] gap-1.5 sm:gap-2 lg:gap-3";

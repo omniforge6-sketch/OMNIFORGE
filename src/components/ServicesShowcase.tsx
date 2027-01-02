@@ -77,7 +77,7 @@ export function ServicesShowcase({
         id="services"
         className="scroll-mt-12 sm:scroll-mt-14 py-4 sm:py-6 lg:py-8 border-b border-white/[0.06]"
       >
-        <div className="mx-auto max-w-[1036px] px-2.5 sm:px-5 lg:px-6">
+        <div className="mx-auto max-w-6xl px-2.5 sm:px-5 lg:px-6">
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-1.5 sm:gap-2.5 mb-3 sm:mb-4 lg:mb-4">
             <div>
               <span className="text-[9px] sm:text-[11px] font-semibold uppercase tracking-[0.16em] text-violet-400">
@@ -285,7 +285,7 @@ export function ServicesShowcase({
                             >
                               {renderHeader()}
                               <div className="lg:hidden shrink-0 w-full">
-                                {renderMedia("w-full aspect-[16/9]", 560)}
+                                {renderMedia("w-full aspect-[4/3]", 640)}
                               </div>
                               <div className="space-y-1.5 shrink-0 lg:flex-1 lg:flex lg:flex-col lg:justify-between min-w-0">
                                 {renderCopy(false)}
@@ -299,9 +299,9 @@ export function ServicesShowcase({
                             >
                               {renderMedia(
                                 isNarrowHorizontal
-                                  ? "w-full h-full min-h-[130px]"
-                                  : "w-full h-full min-h-[150px]",
-                                isNarrowHorizontal ? 540 : 680
+                                  ? "w-full h-full min-h-[148px]"
+                                  : "w-full h-full min-h-[170px]",
+                                isNarrowHorizontal ? 600 : 760
                               )}
                             </div>
                           </>
@@ -319,9 +319,9 @@ export function ServicesShowcase({
                             >
                               {renderMedia(
                                 isTall
-                                  ? "w-full aspect-[16/9] lg:flex-1 lg:aspect-auto lg:min-h-[210px]"
-                                  : "w-full aspect-[16/9] lg:my-auto",
-                                isTall ? 660 : 560
+                                  ? "w-full aspect-[4/3] lg:flex-1 lg:aspect-auto lg:min-h-[235px]"
+                                  : "w-full aspect-[4/3] lg:my-auto",
+                                isTall ? 720 : 640
                               )}
                             </div>
                             <div className="space-y-1.5 shrink-0 w-full min-w-0">
@@ -454,7 +454,7 @@ export function ServicesShowcase({
                 </div>
 
                 {activeService.deliverables && activeService.deliverables.length > 0 && (
-                  <div>
+                  <div className="hidden sm:block">
                     <p className="text-[8.5px] sm:text-[10px] font-mono uppercase tracking-wider text-gray-400 mb-1 sm:mb-2">
                       Core Deliverables
                     </p>
@@ -568,7 +568,7 @@ export function ServicesShowcase({
                             controls
                             muted
                             playsInline
-                            className="w-full h-auto max-h-[120px] sm:max-h-[215px] object-contain"
+                            className="w-full h-auto max-h-[220px] sm:max-h-[240px] object-contain"
                           />
                         ) : (
                           <AutoResizeImage
@@ -590,7 +590,7 @@ export function ServicesShowcase({
                             galleryIndex={safePhotoIdx}
                             fitMode="fluid"
                             containerClassName="w-full"
-                            imgClassName="max-h-[120px] sm:max-h-[215px]"
+                            imgClassName="max-h-[220px] sm:max-h-[240px]"
                             expandButtonPosition="top-right"
                           />
                         )}
