@@ -149,6 +149,21 @@ function sanitizePublicSettings(settings: SiteSettings): SiteSettings {
   return {
     ...settings,
     notificationEmails: [],
+    contactEmail:
+      typeof settings.contactEmail === "string" && settings.contactEmail.trim()
+        ? settings.contactEmail.trim()
+        : "omniforgesupport@gmail.com",
+    contactPhone: typeof settings.contactPhone === "string" ? settings.contactPhone.trim() : "",
+    contactNote:
+      typeof settings.contactNote === "string" && settings.contactNote.trim()
+        ? settings.contactNote.trim()
+        : "Reach out anytime for project support, service questions, or orders.",
+    ...(typeof settings.privacyPolicyText === "string" && settings.privacyPolicyText.trim()
+      ? { privacyPolicyText: settings.privacyPolicyText }
+      : {}),
+    ...(typeof settings.termsOfServiceText === "string" && settings.termsOfServiceText.trim()
+      ? { termsOfServiceText: settings.termsOfServiceText }
+      : {}),
     featureFlags: resolveFeatureFlags(settings.featureFlags),
     payment: {
       upiEnabled: safePayment.upiEnabled,

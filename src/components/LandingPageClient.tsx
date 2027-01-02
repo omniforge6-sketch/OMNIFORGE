@@ -267,7 +267,7 @@ export function LandingPageClient({
                   Tell us what you want to build in 60 seconds. Our team will review
                   your project brief and follow up promptly.
                 </p>
-                <div className="pt-0.5 grid grid-cols-2 sm:flex sm:flex-wrap justify-center gap-2 sm:gap-2.5">
+                <div className="pt-0.5 flex flex-wrap justify-center gap-2 sm:gap-2.5">
                   <button
                     type="button"
                     onClick={() => openHireModal()}
@@ -276,21 +276,21 @@ export function LandingPageClient({
                     Hire Us Now
                     <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
                   </button>
-                  <Link
-                    href={user ? getDashboardPathForRole(user.role) : "/login"}
-                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:px-4 sm:py-2 rounded-lg sm:rounded-xl border border-white/15 bg-white/[0.04] hover:bg-white/[0.08] text-[11px] sm:text-xs font-medium text-gray-200 transition"
-                  >
-                    <ShieldCheck className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-violet-400 shrink-0" aria-hidden="true" />
-                    <span className="truncate">
-                      {user
-                        ? user.role === "admin"
-                          ? "Admin Panel"
-                          : user.role === "member"
+                  {user?.role !== "admin" && (
+                    <Link
+                      href={user ? getDashboardPathForRole(user.role) : "/login"}
+                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:px-4 sm:py-2 rounded-lg sm:rounded-xl border border-white/15 bg-white/[0.04] hover:bg-white/[0.08] text-[11px] sm:text-xs font-medium text-gray-200 transition"
+                    >
+                      <ShieldCheck className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-violet-400 shrink-0" aria-hidden="true" />
+                      <span className="truncate">
+                        {user
+                          ? user.role === "member"
                             ? "Member Area"
                             : "Client Portal"
-                        : "Sign In"}
-                    </span>
-                  </Link>
+                          : "Sign In"}
+                      </span>
+                    </Link>
+                  )}
                 </div>
               </div>
             </div>
@@ -362,16 +362,14 @@ export function LandingPageClient({
                 Our Team
               </Link>
               {user ? (
-                <Link
-                  href={getDashboardPathForRole(user.role)}
-                  className="text-violet-300 hover:text-white font-medium transition"
-                >
-                  {user.role === "admin"
-                    ? "Admin Panel"
-                    : user.role === "member"
-                      ? "Member Workspace"
-                      : "Client Portal"}
-                </Link>
+                user.role !== "admin" && (
+                  <Link
+                    href={getDashboardPathForRole(user.role)}
+                    className="text-violet-300 hover:text-white font-medium transition"
+                  >
+                    {user.role === "member" ? "Member Workspace" : "Client Portal"}
+                  </Link>
+                )
               ) : (
                 <Link href="/login" className="hover:text-white transition">
                   Sign In
@@ -382,6 +380,9 @@ export function LandingPageClient({
                   Initial Setup
                 </Link>
               )}
+              <Link href="/contact" className="hover:text-white transition">
+                Contact
+              </Link>
               <Link href="/privacy" className="hover:text-white transition">
                 Privacy Policy
               </Link>

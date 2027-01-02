@@ -344,6 +344,11 @@ export interface SiteSettings {
   heroMediaType: "image" | "video";
   requireFeedbackModeration: boolean;
   notificationEmails: string[];
+  contactEmail?: string;
+  contactPhone?: string;
+  contactNote?: string;
+  privacyPolicyText?: string;
+  termsOfServiceText?: string;
   clientLogos: ClientLogoItem[];
   socialSectionTitle?: string;
   socialLinks?: SocialLinkItem[];

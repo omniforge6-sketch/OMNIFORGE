@@ -19,6 +19,10 @@ import { CloudinaryUploadButton } from "@/components/CloudinaryUploadButton";
 import { useToast } from "@/context/ToastContext";
 import { authFetch } from "@/lib/api-client";
 import { DEFAULT_FEATURE_FLAGS } from "@/lib/feature-flags";
+import {
+  DEFAULT_PRIVACY_POLICY_TEXT,
+  DEFAULT_TERMS_OF_SERVICE_TEXT,
+} from "@/lib/legal-defaults";
 import { isImageMediaUrl } from "@/lib/image-resize";
 import { usePendingUploads } from "@/lib/pending-uploads";
 import type {
@@ -56,6 +60,15 @@ export function AdminFeedbackAndSettings({
     heroMediaType: settings.heroMediaType || "image",
     requireFeedbackModeration: settings.requireFeedbackModeration !== false,
     notificationEmailsText: (settings.notificationEmails || []).join(", "),
+    contactEmail: settings.contactEmail || "omniforgesupport@gmail.com",
+    contactPhone: settings.contactPhone || "",
+    contactNote:
+      settings.contactNote ||
+      "Reach out anytime for project support, service questions, or orders.",
+    privacyPolicyText:
+      settings.privacyPolicyText?.trim() || DEFAULT_PRIVACY_POLICY_TEXT,
+    termsOfServiceText:
+      settings.termsOfServiceText?.trim() || DEFAULT_TERMS_OF_SERVICE_TEXT,
     clientLogos: settings.clientLogos || ([] as ClientLogoItem[]),
     featureFlags: {
       ...DEFAULT_FEATURE_FLAGS,
@@ -184,6 +197,15 @@ export function AdminFeedbackAndSettings({
       heroMediaType: settings.heroMediaType || "image",
       requireFeedbackModeration: settings.requireFeedbackModeration !== false,
       notificationEmailsText: (settings.notificationEmails || []).join(", "),
+      contactEmail: settings.contactEmail || "omniforgesupport@gmail.com",
+      contactPhone: settings.contactPhone || "",
+      contactNote:
+        settings.contactNote ||
+        "Reach out anytime for project support, service questions, or orders.",
+      privacyPolicyText:
+        settings.privacyPolicyText?.trim() || DEFAULT_PRIVACY_POLICY_TEXT,
+      termsOfServiceText:
+        settings.termsOfServiceText?.trim() || DEFAULT_TERMS_OF_SERVICE_TEXT,
       clientLogos: settings.clientLogos || ([] as ClientLogoItem[]),
       featureFlags: {
         ...DEFAULT_FEATURE_FLAGS,
@@ -403,6 +425,11 @@ export function AdminFeedbackAndSettings({
             heroMediaType: form.heroMediaType,
             requireFeedbackModeration: form.requireFeedbackModeration,
             notificationEmails,
+            contactEmail: form.contactEmail.trim(),
+            contactPhone: form.contactPhone.trim(),
+            contactNote: form.contactNote.trim(),
+            privacyPolicyText: form.privacyPolicyText,
+            termsOfServiceText: form.termsOfServiceText,
             clientLogos: resolvedLogos,
             featureFlags: form.featureFlags,
           }),
@@ -838,6 +865,133 @@ export function AdminFeedbackAndSettings({
               }
               placeholder="alerts@studio.com, sales@studio.com"
               className="w-full rounded-xl border border-white/10 bg-[#0B0C10] px-3.5 py-2 text-xs text-white"
+            />
+          </div>
+        </div>
+
+        {/* Public Contact Page & Support Email */}
+        <div className="rounded-2xl border border-violet-500/25 bg-[#0B0C10] p-4 space-y-3">
+          <div>
+            <p className="text-xs font-semibold text-white">
+              Public Contact Page &amp; Support Email
+            </p>
+            <p className="text-[11px] text-gray-400 mt-0.5">
+              Displayed when visitors click <strong className="text-violet-300">Contact</strong>{" "}
+              at the bottom of the website (<code className="text-violet-300">/contact</code>).
+            </p>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="settings-contact-email" className="block text-xs text-gray-300 mb-1">
+                Public Support Email
+              </label>
+              <input
+                id="settings-contact-email"
+                type="email"
+                value={form.contactEmail}
+                onChange={(e) =>
+                  updateFormFields({ contactEmail: e.target.value })
+                }
+                placeholder="omniforgesupport@gmail.com"
+                className="w-full rounded-xl border border-white/10 bg-[#11131A] px-3.5 py-2 text-xs text-white placeholder:text-gray-400 focus:border-violet-500 focus:outline-none"
+              />
+            </div>
+            <div>
+              <label htmlFor="settings-contact-phone" className="block text-xs text-gray-300 mb-1">
+                Support Phone / WhatsApp (Optional)
+              </label>
+              <input
+                id="settings-contact-phone"
+                type="text"
+                value={form.contactPhone}
+                onChange={(e) =>
+                  updateFormFields({ contactPhone: e.target.value })
+                }
+                placeholder="+91 98765 43210"
+                className="w-full rounded-xl border border-white/10 bg-[#11131A] px-3.5 py-2 text-xs text-white placeholder:text-gray-400 focus:border-violet-500 focus:outline-none"
+              />
+            </div>
+          </div>
+          <div>
+            <label htmlFor="settings-contact-note" className="block text-xs text-gray-300 mb-1">
+              Contact Note / Availability
+            </label>
+            <input
+              id="settings-contact-note"
+              type="text"
+              value={form.contactNote}
+              onChange={(e) =>
+                updateFormFields({ contactNote: e.target.value })
+              }
+              placeholder="Reach out anytime for project support, service questions, or orders."
+              className="w-full rounded-xl border border-white/10 bg-[#11131A] px-3.5 py-2 text-xs text-white placeholder:text-gray-400 focus:border-violet-500 focus:outline-none"
+            />
+          </div>
+        </div>
+
+        {/* Admin-Managed Privacy Policy & Terms of Service */}
+        <div className="rounded-2xl border border-violet-500/25 bg-[#0B0C10] p-4 space-y-4">
+          <div>
+            <p className="text-xs font-semibold text-white">
+              Privacy Policy &amp; Terms of Service Editor
+            </p>
+            <p className="text-[11px] text-gray-400 mt-0.5">
+              Edit <code className="text-violet-300">/privacy</code> and{" "}
+              <code className="text-violet-300">/terms</code> directly. Use{" "}
+              <code className="text-gray-200">## Heading</code> for section titles and{" "}
+              <code className="text-gray-200">- Item</code> for bullet points.
+            </p>
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <label htmlFor="settings-privacy-policy" className="text-xs font-medium text-gray-200">
+                Privacy Policy Text
+              </label>
+              <button
+                type="button"
+                onClick={() =>
+                  updateFormFields({ privacyPolicyText: DEFAULT_PRIVACY_POLICY_TEXT })
+                }
+                className="text-[11px] text-violet-300 hover:text-violet-200 cursor-pointer"
+              >
+                Reset to Default
+              </button>
+            </div>
+            <textarea
+              id="settings-privacy-policy"
+              rows={8}
+              value={form.privacyPolicyText}
+              onChange={(e) =>
+                updateFormFields({ privacyPolicyText: e.target.value })
+              }
+              className="w-full rounded-xl border border-white/10 bg-[#11131A] px-3.5 py-2.5 text-xs font-mono leading-relaxed text-gray-100 focus:border-violet-500 focus:outline-none"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <label htmlFor="settings-terms" className="text-xs font-medium text-gray-200">
+                Terms of Service Text
+              </label>
+              <button
+                type="button"
+                onClick={() =>
+                  updateFormFields({ termsOfServiceText: DEFAULT_TERMS_OF_SERVICE_TEXT })
+                }
+                className="text-[11px] text-violet-300 hover:text-violet-200 cursor-pointer"
+              >
+                Reset to Default
+              </button>
+            </div>
+            <textarea
+              id="settings-terms"
+              rows={8}
+              value={form.termsOfServiceText}
+              onChange={(e) =>
+                updateFormFields({ termsOfServiceText: e.target.value })
+              }
+              className="w-full rounded-xl border border-white/10 bg-[#11131A] px-3.5 py-2.5 text-xs font-mono leading-relaxed text-gray-100 focus:border-violet-500 focus:outline-none"
             />
           </div>
         </div>

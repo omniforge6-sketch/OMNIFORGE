@@ -236,6 +236,22 @@ export async function PATCH(req: NextRequest) {
       });
     }
 
+    let nextContactEmail = current.contactEmail ?? "omniforgesupport@gmail.com";
+    if (typeof body.contactEmail === "string") {
+      const candidateEmail = normalizeEmail(body.contactEmail);
+      if (candidateEmail && !isValidEmailAddress(candidateEmail)) {
+        return attachObservabilityHeaders(
+          NextResponse.json(
+            { error: "Enter a valid public support email address." },
+            { status: 400 }
+          ),
+          startedAt,
+          reqId
+        );
+      }
+      nextContactEmail = candidateEmail || "omniforgesupport@gmail.com";
+    }
+
     const nextSettings: SiteSettings = {
       ...DEFAULT_SITE_SETTINGS,
       ...current,
@@ -296,6 +312,23 @@ export async function PATCH(req: NextRequest) {
             )
           )
         : current.notificationEmails,
+      contactEmail: nextContactEmail,
+      contactPhone:
+        typeof body.contactPhone === "string"
+          ? clampString(body.contactPhone, 40)
+          : current.contactPhone || "",
+      contactNote:
+        typeof body.contactNote === "string"
+          ? clampString(body.contactNote, 300)
+          : current.contactNote || "",
+      privacyPolicyText:
+        typeof body.privacyPolicyText === "string"
+          ? clampString(body.privacyPolicyText, 20000)
+          : current.privacyPolicyText || "",
+      termsOfServiceText:
+        typeof body.termsOfServiceText === "string"
+          ? clampString(body.termsOfServiceText, 20000)
+          : current.termsOfServiceText || "",
       clientLogos: Array.isArray(body.clientLogos)
         ? body.clientLogos
             .filter(
