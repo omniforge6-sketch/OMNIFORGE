@@ -36,6 +36,8 @@ export function PublicChatWidget({
   onOpenHireUs,
 }: PublicChatWidgetProps) {
   const [open, setOpen] = useState(false);
+  const [dismissed, setDismissed] = useState(false);
+  const [bottomOffset, setBottomOffset] = useState<number | null>(null);
   const [input, setInput] = useState("");
   const [honeypot, setHoneypot] = useState("");
   const [sending, setSending] = useState(false);
@@ -51,6 +53,40 @@ export function PublicChatWidget({
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    try {
+      if (window.sessionStorage.getItem("omniforge_chat_dismissed") === "1") {
+        setDismissed(true);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  // Dynamically lift the floating widget above the footer so it never covers
+  // the bottom Terms / Privacy Policy links when scrolled to the bottom.
+  useEffect(() => {
+    const updateBottomOffset = () => {
+      const base = window.innerWidth < 768 ? 68 : 24;
+      const footer = document.querySelector("footer");
+      if (!footer) {
+        setBottomOffset(base);
+        return;
+      }
+      const rect = footer.getBoundingClientRect();
+      const visibleFooterPx = Math.max(0, window.innerHeight - rect.top);
+      setBottomOffset(visibleFooterPx > 0 ? Math.max(base, Math.round(visibleFooterPx + 12)) : base);
+    };
+
+    updateBottomOffset();
+    window.addEventListener("scroll", updateBottomOffset, { passive: true });
+    window.addEventListener("resize", updateBottomOffset);
+    return () => {
+      window.removeEventListener("scroll", updateBottomOffset);
+      window.removeEventListener("resize", updateBottomOffset);
+    };
+  }, [dismissed]);
 
   useEffect(() => {
     if (!open) return;
@@ -149,8 +185,23 @@ export function PublicChatWidget({
     ]);
   }
 
+  function handleDismiss() {
+    setOpen(false);
+    setDismissed(true);
+    try {
+      window.sessionStorage.setItem("omniforge_chat_dismissed", "1");
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  if (dismissed) return null;
+
   return (
-    <div className="fixed bottom-[4.25rem] right-6 md:bottom-6 md:right-6 z-40 flex flex-col items-end gap-2">
+    <div
+      style={bottomOffset !== null ? { bottom: `${bottomOffset}px` } : undefined}
+      className="fixed bottom-[4.25rem] right-4 sm:right-6 md:bottom-6 z-40 flex flex-col items-end gap-2 transition-[bottom] duration-150 motion-reduce:transition-none"
+    >
       {open && (
         <section
           role="dialog"
@@ -320,27 +371,41 @@ export function PublicChatWidget({
         </section>
       )}
 
-      <button
-        ref={triggerRef}
-        type="button"
-        aria-expanded={open}
-        aria-label={open ? "Close AI chat assistant" : "Open AI information chat"}
-        onClick={() => setOpen((prev) => !prev)}
-        className="inline-flex items-center gap-1.5 rounded-full border border-violet-400/40 bg-violet-600 hover:bg-violet-500 active:scale-[0.98] px-2.5 py-1.5 sm:px-3 sm:py-1.5 text-[11px] font-semibold text-white shadow-[0_8px_24px_rgba(124,58,237,0.4)] transition cursor-pointer"
-      >
-        {open ? (
-          <>
-            <X className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span className="hidden sm:inline">Close Chat</span>
-          </>
-        ) : (
-          <>
-            <Sparkles className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <MessageSquare className="w-3.5 h-3.5 sm:hidden shrink-0" aria-hidden="true" />
-            <span className="hidden sm:inline">Ask AI</span>
-          </>
+      <div className="flex items-center gap-1.5">
+        {!open && (
+          <button
+            type="button"
+            onClick={handleDismiss}
+            aria-label="Remove AI chat button"
+            title="Hide AI chat"
+            className="inline-flex items-center justify-center w-6 h-6 rounded-full border border-white/20 bg-[#11131A]/95 hover:bg-rose-600/90 hover:border-rose-400 text-gray-300 hover:text-white shadow-md transition cursor-pointer shrink-0"
+          >
+            <X className="w-3 h-3" aria-hidden="true" />
+          </button>
         )}
-      </button>
+
+        <button
+          ref={triggerRef}
+          type="button"
+          aria-expanded={open}
+          aria-label={open ? "Close AI chat assistant" : "Open AI information chat"}
+          onClick={() => setOpen((prev) => !prev)}
+          className="inline-flex items-center gap-1.5 rounded-full border border-violet-400/40 bg-violet-600 hover:bg-violet-500 active:scale-[0.98] px-2.5 py-1.5 sm:px-3 sm:py-1.5 text-[11px] font-semibold text-white shadow-[0_8px_24px_rgba(124,58,237,0.4)] transition cursor-pointer"
+        >
+          {open ? (
+            <>
+              <X className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span className="hidden sm:inline">Close Chat</span>
+            </>
+          ) : (
+            <>
+              <Sparkles className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <MessageSquare className="w-3.5 h-3.5 sm:hidden shrink-0" aria-hidden="true" />
+              <span className="hidden sm:inline">Ask AI</span>
+            </>
+          )}
+        </button>
+      </div>
     </div>
   );
 }

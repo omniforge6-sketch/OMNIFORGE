@@ -98,12 +98,18 @@ export async function uploadBufferToCloudinary(
     ? "authenticated"
     : "upload";
 
+  const allowedFormats =
+    resourceType === "raw"
+      ? SIGNED_MODEL_ALLOWED_FORMATS.split(",")
+      : SIGNED_MEDIA_ALLOWED_FORMATS.split(",");
+
   return new Promise((resolve, reject) => {
     const stream = cloudinary.uploader.upload_stream(
       {
         folder: targetFolder,
         resource_type: resourceType,
         type: deliveryType,
+        allowed_formats: allowedFormats,
         timeout: 30000,
       },
       (error, result) => {
